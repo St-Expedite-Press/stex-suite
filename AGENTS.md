@@ -227,16 +227,19 @@ lock, telemetry store, or credential store, and no A0 workflow requires it.
   state implicitly. TexGraph v3 endpoints are compatibility adapters over
   `stex.hermes.turn.v1`; retired provider-roster endpoints stay `410 Gone`.
 
-## Agent configuration and models
+## Model configuration
 
-The company (team) configuration is one shared capability, hosted on the VM
-([D-016](docs/program/DECISIONS.md); contract
-`stex.hermes.agent-config.v1` in `protocol/hermes/`).
+The model configuration is one shared capability, hosted on the VM
+([D-016, D-031](docs/program/DECISIONS.md); contract
+`stex.hermes.model-config.v1` in `protocol/hermes/`, which retired
+`stex.hermes.agent-config.v1`).
 
-- **One owner.** `stex-igor/services/inference` owns personas, equipped
-  skills, default models, per-task models, the model catalog cache and the
-  change history. Applications keep no model settings of their own, and no
-  second roster, role registry or model router exists anywhere.
+- **One owner.** `stex-igor/services/inference` owns the four application
+  agents' default models (Igor, Frige, Seaxneat, Knowledge), per-task model
+  overrides, Igor's free mode, the model catalog cache and the change
+  history. Applications keep no model settings of their own, and no second
+  roster, role registry or model router exists anywhere. Agents are fixed:
+  there is no persona, skill loadout or agent creation to configure.
 - **One screen, many doors.** The Igor application serves "The Company"
   (`/team` hosted, `/igor/team` in Pantheon). Pantheon's shell links to it
   as a global setting, and each application's menu opens it filtered to its
@@ -251,11 +254,13 @@ The company (team) configuration is one shared capability, hosted on the VM
   `stex-igor/deploy/hermes/apply-igor-profile.sh`, with no fallback providers
   and no multi-model presets. Never use a session `/model` command: it
   overrides per-request selection.
-- **Configuration grants nothing.** The eight profile ids, their discipline,
-  mission, runtime state and allowed skills are fixed by their
-  specifications. Editing a persona, loadout or model never activates a
-  parked profile, enables a toolset, widens a budget or authorizes a paid
-  call. Persona text is always followed by the fixed STEX boundaries.
+- **Configuration grants nothing.** The four agents, their tasks and their
+  identity lines are fixed by the contract; the eight Hermes profiles stay
+  fixed by their specifications, and every agent runs on the `igor` profile
+  until per-application profiles are separately authorized. Choosing a model
+  never adds an agent, activates a parked profile, enables a toolset, widens
+  a budget or authorizes a paid call. Each turn's identity line is always
+  followed by the fixed STEX boundaries.
 - **Only the owner changes the company.** Any signed-in user may view it, but
   saves are the owner's alone, because a save changes every user's turns.
 - **Every change is checked and recorded.** Updates carry the revision they

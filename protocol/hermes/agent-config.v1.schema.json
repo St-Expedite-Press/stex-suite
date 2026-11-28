@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://stexpedite.press/protocol/hermes/agent-config.v1.schema.json",
   "title": "stex.hermes.agent-config.v1",
-  "description": "The company (team) configuration owned by the STEX inference service: each native Hermes profile's persona, skills and default model, and the model chosen for each task. Product servers relay it with the shared secret; browsers never call the inference service. See README.md#agent-configuration-v1.",
+  "description": "RETIRED 2026-11-28 by D-031; replaced by stex.hermes.model-config.v1 (model-config.v1.schema.json). Kept as the record of the state the migration reads. The company (team) configuration owned by the STEX inference service: each native Hermes profile's persona, skills and default model, and the model chosen for each task. Product servers relay it with the shared secret; browsers never call the inference service. See README.md#agent-configuration-v1.",
   "oneOf": [
     { "$ref": "#/$defs/document" },
     { "$ref": "#/$defs/update" },

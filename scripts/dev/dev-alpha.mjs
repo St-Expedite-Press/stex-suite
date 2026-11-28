@@ -41,7 +41,7 @@ async function externalInferenceOrigin(value, secret) {
   }
   let authorization;
   try {
-    authorization = await gatewayRead(new URL('/v1/agent-config', url), secret);
+    authorization = await gatewayRead(new URL('/v1/model-config', url), secret);
   } catch { throw new Error('The inference gateway did not answer the shared-token check.'); }
   if (authorization.status !== 200) throw new Error('The inference gateway did not authorize this workspace. Check STEX_INFERENCE_SHARED_SECRET and gateway configuration.');
   return url.origin;

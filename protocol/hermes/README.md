@@ -45,7 +45,7 @@ it set aside. Frige validates both fields as before, and nothing changes
 until the author accepts. A reply cut short at its output limit proposes
 nothing, and neither does a simulated reply. A remote reply's `meta.model`
 names the model the turn requested (the task's configured model), and
-`meta.taskId` names its agent-configuration task. A simulated reply keeps
+`meta.taskId` names its model-configuration task. A simulated reply keeps
 its `stex.hermes.fake` label. No field was removed or retyped.
 
 ## Approved-document turns
@@ -76,35 +76,118 @@ when it is unavailable. The existing conversational route and TexGraph
 adapters continue to use their current transports. PDF and DOCX approval
 and conversion are outside this text-snapshot route.
 
-## Agent configuration v1
+## Model configuration v1
 
-`stex.hermes.agent-config.v1` ([schema](agent-config.v1.schema.json)) is
-how the user configures the company: each of the eight native profiles'
-persona, equipped skills and default model, and the model each task uses.
-The STEX inference service owns it, on the hosted VM, and stores it under
+`stex.hermes.model-config.v1` ([schema](model-config.v1.schema.json);
+[D-031](../../docs/program/DECISIONS.md)) is the one place the owner chooses
+which models STEX uses: a default model for each of the four application
+agents, and, for any task, its own model instead. Agents are fixed facts:
+there is no persona, voice, skill loadout or agent creation. The STEX
+inference service owns it, on the hosted VM, and stores it under
 `STEX_INFERENCE_STATE_DIR`. Product servers relay it with the shared secret
 and report the signed-in principal as the actor. Browsers never call the
 inference service. Pantheon reaches it only through Igor's same-origin
-routes.
+routes (`/igor/api/model-config…`).
 
 | Method | Path (inference service) | Purpose |
 | --- | --- | --- |
-| GET | `/v1/agent-config` | The configuration document, with its `revision` |
-| PUT | `/v1/agent-config` | A partial update, or `reset: true`; must carry `baseRevision` |
-| GET | `/v1/agent-config/catalog` | OpenRouter's public model list, filtered and cached (`stex.hermes.model-catalog.v1`) |
-| GET | `/v1/agent-config/history` | Recent changes, newest first (`stex.hermes.agent-config-history.v1`) |
+| GET | `/v1/model-config` | The configuration document, with its `revision` |
+| PUT | `/v1/model-config` | A partial update, or `reset: true`; must carry `baseRevision` |
+| GET | `/v1/model-config/catalog` | OpenRouter's public model list, filtered and cached (`stex.hermes.model-catalog.v1`, unchanged) |
+| GET | `/v1/model-config/history` | Recent changes, newest first (`stex.hermes.model-config-history.v1`) |
+
+Agents:
+
+| Agent | Stack default | Tasks |
+| --- | --- | --- |
+| `igor` | `high` | `igor.conversation`, `hermes.delegation`; it also owns Hermes's `hermes.compression` and `hermes.title`, which follow fixed tiers |
+| `frige` | `high` | `frige.book`, `frige.section`, `frige.piece` |
+| `seaxneat` | `high` | none yet |
+| `knowledge` | `medium` | none yet |
+
+Tasks (ids unchanged from agent-config.v1):
+
+| Task | App | Application | Default |
+| --- | --- | --- | --- |
+| `igor.conversation` | Igor | per-request | Igor's default |
+| `frige.book`, `frige.section`, `frige.piece` | Frige | per-request | Frige's default |
+| `hermes.compression` | Hermes | profile-sync | `long` |
+| `hermes.title` | Hermes | profile-sync | `medium` |
+| `hermes.delegation` | Hermes | profile-sync | Igor's default |
 
 Rules:
 
+- **A task's model** is its override if one is saved, otherwise its default:
+  its agent's default model (`defaultFrom: "agent"`), or a fixed stack tier
+  for Hermes's compression and titles, so a costly agent model never silently
+  becomes the summarizer. A task update with `model: null` clears the
+  override. The document reports `defaultFrom`, `defaultModel`, `override`
+  and the effective `model` for every task.
+- **An agent's default** must report every capability required by the tasks
+  that follow it (`MODEL_UNAVAILABLE` otherwise). Choosing an agent's stack
+  default stores nothing, so a later stack change reaches it.
 - **Grok by default.** The default stack is `high` = `x-ai/grok-4.7`,
-  `medium` = `x-ai/grok-4.3` and `long` = `x-ai/grok-4.20`, taken from
-  OpenRouter's catalog on 2026-11-18. A profile's default model follows its
-  specification's tier. The user may choose any catalog model for a task,
-  except Anthropic and Claude models and routers that choose a model for
-  themselves (the `openrouter/` vendor, an id or name containing `route`,
-  `router` or `routing`, or `auto` as a word or `:auto` variant), since a
-  router may pick Claude. The rule is deliberately broad. These are refused
-  everywhere (`MODEL_REFUSED`), even if the catalog lists them.
+  `medium` = `x-ai/grok-4.3` and `long` = `x-ai/grok-4.20`. The owner may
+  choose any catalog model, except Anthropic and Claude models and routers
+  that choose a model for themselves (the `openrouter/` vendor, an id or name
+  containing `route`, `router` or `routing`, or `auto` as a word or `:auto`
+  variant), since a router may pick Claude. These are refused everywhere
+  (`MODEL_REFUSED`), even if the catalog lists them.
+- **Catalog** and **free mode** are unchanged from agent-config.v1 (below):
+  the same keyless OpenRouter list, refresh and last-good-copy rules,
+  `description` and `free` fields, and Igor's free mode (D-022) for Igor's
+  own conversation sandbox only, with a free model refused for every task and
+  agent default and re-checked on every turn.
+- **Fixed identities.** Each turn opens with a fixed identity line for its
+  task's agent, followed by the fixed STEX boundaries (the document's
+  `boundaries`). Neither is configurable. Every agent's turns run on the
+  `igor` Hermes profile (`hermesProfile`) until per-application profiles are
+  set up on the VM; configuration never adds an agent, activates a parked
+  profile, grants a toolset or widens a budget.
+- **Only the owner saves**, exactly as under agent-config.v1: the product
+  server enforces it (`403 COMPANY_READ_ONLY`) and reports
+  `x-stex-actor-role`, and the inference service refuses any save without
+  `x-stex-actor-role: owner`.
+- **Optimistic concurrency and history** are unchanged: every update names
+  `baseRevision` (`409 STALE_CONFIG` when stale); each accepted change is
+  stored with the configuration in one atomic write and appended to the
+  history, which keeps the newest 1,000 entries.
+- **What takes effect where.** `per-request` tasks take effect on the next
+  turn: the inference service sends `provider: "openrouter"` and the task's
+  model with every Hermes request. `profile-sync` tasks and Igor's default
+  model (Hermes's `model.default`, used only by Hermes sessions outside STEX)
+  take effect when the operator runs `deploy/hermes/apply-igor-profile.sh`.
+- **Migration.** When `model-config.json` is absent and the agent-config.v1
+  state exists, the service migrates its model choices once, so that no
+  task's effective model changes: Igor's and Knowledge's defaults come from
+  the v1 member defaults, Frige's from its book conversation's model, and any
+  other task whose model would move gets an explicit override. Personas,
+  voices and loadouts are retired. The v1 file is never modified, so a
+  rollback still reads it; a v1 file that cannot be trusted makes the
+  configuration unavailable (`503 CONFIG_UNAVAILABLE`) rather than reset.
+  The migration is recorded in the history with the actor `migration`.
+
+Failures: `UNAUTHORIZED` (401), `INVALID_REQUEST` (400, with `issues`),
+`COMPANY_READ_ONLY` (403), `STALE_CONFIG` (409), `CONTRACT_RETIRED` (410, any
+`/v1/agent-config…` route, with a `replacement` path), `REQUEST_TOO_LARGE`
+(413, updates over 64 KB), `MODEL_REFUSED` and `MODEL_UNAVAILABLE` (422), and
+`CONFIG_UNAVAILABLE` (503). No failure includes a token. The retired
+`/v1/settings/models` and `/v1/models/catalog` routes stay `410 Gone`.
+
+## Agent configuration v1
+
+**Retired on 2026-11-28 by [D-031](../../docs/program/DECISIONS.md)** and
+replaced by [model configuration v1](#model-configuration-v1). The inference
+service answers its routes with `410 CONTRACT_RETIRED`, and Igor's relay
+answers `/igor/api/agent-config…` the same way. Its
+[schema](agent-config.v1.schema.json) stays as the record of the state file
+the migration reads.
+
+`stex.hermes.agent-config.v1` configured the eight native Hermes profiles'
+personas (name, title, sigil, temperaments, voice), equipped skills and
+default models, and each task's model. Its catalog and free-mode rules carry
+over unchanged:
+
 - **Catalog.** The catalog comes from OpenRouter's public, keyless model
   list. It is refreshed at most every six hours and kept as a last good copy.
   If no copy exists, only the default stack is offered (`source: defaults`).
@@ -151,58 +234,3 @@ Rules:
   - The Company screen warns that free endpoints are rate-limited and may log
     or train on what is sent.
   - Hermes's own side calls keep their pinned Grok models.
-- **Fixed profiles.** The eight profile ids, their discipline, mission,
-  runtime state and allowed skills are read-only. Configuration never adds,
-  renames, activates or removes a profile, grants a toolset, or widens a
-  budget. Equipped skills must be a subset of the allowed skills.
-- **Personas never remove boundaries.** A persona's name, title, sigil,
-  temperaments and voice are composed into the profile's persona text, and
-  the fixed STEX boundaries are always appended after the voice.
-- **Only the owner changes the company.** Any signed-in user may read it, but
-  only the owner may save, because a save changes the persona and models used
-  in every user's turns. The owner is the `owner`-role account in password
-  mode, the email in `STEX_IGOR_COMPANY_OWNERS` (or the sole allow-listed
-  email) in Access mode, and `local` locally. The product server enforces
-  this (`403 COMPANY_READ_ONLY`) and reports `x-stex-actor-role`. The
-  inference service also refuses any save that does not carry
-  `x-stex-actor-role: owner`.
-- **Optimistic concurrency.** Every update names `baseRevision`. A stale
-  revision is refused with `409 STALE_CONFIG`.
-- **History.** Each accepted change is recorded with its actor. The change
-  is stored with the configuration in the same atomic write. If appending it
-  to the history then fails, the save still stands and the entry is added
-  the next time the history is read or written. The history keeps the newest
-  1,000 entries.
-- **What takes effect where.** Task models and Igor's persona apply per
-  request. Igor's default model and the Hermes side-call tasks apply when the
-  operator runs `deploy/hermes/apply-igor-profile.sh`, which reads the stored
-  choices. Igor's default model is Hermes's `model.default`, used only by
-  Hermes sessions outside STEX (its CLI or scheduled jobs): STEX turns always
-  carry their task model. Parked members' personas, loadouts and default models are recorded
-  for when they are activated. Equipped skills are recorded but not yet
-  installed into Hermes. The screen says which applies to each setting.
-- **Application.** `per-request` tasks take effect on the next turn: the
-  inference service sends `provider: "openrouter"` and the task's model with
-  every Hermes request. `profile-sync` tasks (Hermes's own side calls:
-  context compression, titles, delegation) take effect when the operator
-  applies the profile on the VM. The document says which is which.
-
-Task ids in v1:
-
-| Task | App | Application | Default |
-| --- | --- | --- | --- |
-| `igor.conversation` | Igor | per-request | `high` |
-| `frige.book`, `frige.section`, `frige.piece` | Frige | per-request | `high` |
-| `hermes.compression` | Hermes | profile-sync | `long` |
-| `hermes.title` | Hermes | profile-sync | `medium` |
-| `hermes.delegation` | Hermes | profile-sync | `high` |
-
-Seaxneat has no model tasks yet; its menu opens the same screen, which shows
-that honestly.
-
-Failures: `UNAUTHORIZED` (401), `INVALID_REQUEST` (400, with `issues`),
-`COMPANY_READ_ONLY` (403, from the product server), `STALE_CONFIG` (409),
-`MODEL_REFUSED` and `MODEL_UNAVAILABLE` (422), and
-`CONFIG_UNAVAILABLE` (503, when the state directory cannot be read or
-written). No failure includes a token. The retired `/v1/settings/models` and
-`/v1/models/catalog` routes stay `410 Gone`.

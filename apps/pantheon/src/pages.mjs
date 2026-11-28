@@ -53,13 +53,13 @@ const masthead = `<header class="masthead">
 </header>`;
 
 /**
- * The shared agent-configuration screen ("The Company", Wave 4a). It is a
+ * The shared model-configuration screen ("The Company", Wave 4a). It is a
  * utility destination, not a primary tab: it sits beside the approved tab list
  * and never joins or reorders it. Igor's renderer serves the screen; Pantheon
  * only links to it and composes the page (see directorPage).
  * @type {Readonly<{ id: 'company', label: string, route: string, description: string }>}
  */
-export const companyLink = Object.freeze({ id: 'company', label: 'Company', route: '/igor/team', description: 'agent configuration' });
+export const companyLink = Object.freeze({ id: 'company', label: 'Company', route: '/igor/team', description: 'model configuration' });
 
 /**
  * The global navigation bar: the primary tabs, then the labelled Company

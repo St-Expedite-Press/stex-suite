@@ -48,7 +48,7 @@ test('gateway redirects cannot forward Frige requests, including editorial conte
   const scope = await requestScopeTurn({ book: { id: 'fixture' }, scope: { id: 'book', kind: 'book' }, sources: [], graph: {}, turns: [], message: 'Synthetic request.' });
   const page = await requestPageRevision({ book: {}, page: { source: 'Synthetic source.' }, turns: [], message: 'Synthetic request.' });
   const health = await inferenceHealth();
-  const settingsReply = await gatewaySettings('GET', '/v1/agent-config');
+  const settingsReply = await gatewaySettings('GET', '/v1/model-config');
   assert.equal(forwarded, 0);
   assert.equal(scope.availability, 'unavailable');
   assert.equal(page.availability, 'unavailable');
