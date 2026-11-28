@@ -175,7 +175,7 @@ test('serves the command-center pages with honest states and no mockup records',
     assert.match(page, new RegExp(`<a href="/${tab}/" aria-current="page">`), tab);
     assert.equal((page.match(/aria-current="page"/g) || []).length, 1, tab);
     // The Company utility link is on every page, outside the tab list, and not current here.
-    assert.match(page, /<\/ul><a class="utility-link" href="\/igor\/team">Company<span class="stex-visually-hidden"> — agent configuration<\/span><\/a>/, tab);
+    assert.match(page, /<\/ul><a class="utility-link" href="\/igor\/team">Company<span class="stex-visually-hidden"> — model configuration<\/span><\/a>/, tab);
     assert.doesNotMatch(page, /<li><a[^>]*href="\/igor\/team"/, tab);
     assert.doesNotMatch(/<video[^>]*>/.exec(page)[0], /autoplay/, tab);
     assert.doesNotMatch(page, /Marriage of Heaven|stexpedite\.press|Pantheon Interface|Build completed|undefined/, tab);

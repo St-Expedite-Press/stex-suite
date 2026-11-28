@@ -593,6 +593,32 @@ the coordinating agent's defaults and stand until the owner says otherwise.
   applies the linked-wiki, bounded execution, and validation patterns to
   STEX. Own code and versioned interfaces provide the runtime boundary.
 
+## D-031 — One model configuration for four application agents
+
+- **Decided by:** owner, 2026-11-28 ("bring the company interface up to
+  date with our new model selection and agent creation scheme"; chose four
+  application agents; on agent creation, "remove that feature entirely and
+  just have one model config service"; per-agent defaults with task
+  overrides; build, test, then release).
+- **Decision:** `stex.hermes.model-config.v1` replaces
+  `stex.hermes.agent-config.v1`. The company is four fixed application
+  agents (Igor, Frige, Seaxneat, Knowledge), each with a default model, and
+  any task may use its own model instead. Persona, voice, sigil,
+  temperament and skill-loadout editing are removed, and no agent can be
+  created. Each turn carries a fixed identity line for its agent and the
+  fixed STEX boundaries. Hermes's compression and title tasks keep fixed
+  stack tiers. D-016's Grok defaults, Claude refusal, owner-only saves and
+  single owner (the inference service) stand.
+- **Migration:** the service migrates the v1 state once without changing any
+  task's effective model and never modifies the v1 file, so a rollback still
+  reads it. The v1 routes answer `410 CONTRACT_RETIRED`.
+- **Not changed here:** the eight Hermes runtime profiles in
+  `stex-igor/hermes/` and the VM. Every agent's turns run on the `igor`
+  profile until per-application profiles are separately authorized.
+- **Affects:** `stex-igor` (inference service, Igor's Company screen and
+  relay, Hermes pin helper, backup), `protocol/hermes/`, Pantheon's Company
+  link text, `scripts/dev/dev-alpha.mjs`, and both charters.
+
 ## Open decisions for the owner
 
 See [the handoff](HANDOFF.md#current-work).

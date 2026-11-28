@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://stexpedite.press/protocol/hermes/model-config.v1.schema.json",
+  "title": "stex.hermes.model-config.v1",
+  "description": "The model configuration owned by the STEX inference service (D-031, replacing stex.hermes.agent-config.v1): the default model of each of the four application agents, an optional model override per task, Igor's free mode, the catalog and the change history. Agents are fixed facts; nothing here creates, renames or shapes an agent. Product servers relay it with the shared secret; browsers never call the inference service. See README.md#model-configuration-v1.",
+  "oneOf": [
+    { "$ref": "#/$defs/document" },
+    { "$ref": "#/$defs/update" },
+    { "$ref": "#/$defs/catalog" },
+    { "$ref": "#/$defs/history" }
+  ],
+  "$defs": {
+    "agentId": {
+      "description": "One of the four application agents. The set is fixed by the contract; configuration never adds, renames or removes an agent.",
+      "enum": ["igor", "frige", "seaxneat", "knowledge"]
+    },
+    "taskId": {
+      "description": "Stable task id, `<app>.<task>`. Ids are unchanged from agent-config.v1.",
+      "type": "string",
+      "pattern": "^[a-z]+\\.[a-z][a-z-]*$"
+    },
+    "tier": { "enum": ["high", "medium", "long"] },
+    "capability": { "enum": ["tools", "structured_outputs", "reasoning", "vision"] },
+    "modelId": {
+      "description": "An OpenRouter model id (vendor/model, optional :variant). Refused whatever the catalog says: any id or name naming Anthropic or Claude, and any router that chooses a model for itself (the `openrouter/` vendor, an id or name containing `route`, `router` or `routing`, or `auto` as a word or `:auto` variant), because a router may pick Claude.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*(:[a-z0-9._-]+)?$",
+      "maxLength": 120
+    },
+    "revision": {
+      "description": "Opaque revision of the whole configuration (16 lower-case hex). An update must name the revision it was made from; a stale one is refused with STALE_CONFIG.",
+      "type": "string",
+      "pattern": "^[a-f0-9]{16}$"
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "description", "defaultModel", "stackDefault", "hermesProfile"],
+      "properties": {
+        "id": { "$ref": "#/$defs/agentId" },
+        "label": { "description": "Read-only display name.", "type": "string" },
+        "description": { "description": "Read-only: what the agent is for.", "type": "string" },
+        "defaultModel": { "description": "The model every task that follows this agent uses unless it has its own.", "$ref": "#/$defs/modelId" },
+        "stackDefault": { "description": "Read-only: the Grok stack model this agent starts from (Igor, Frige, Seaxneat `high`; Knowledge `medium`).", "$ref": "#/$defs/modelId" },
+        "hermesProfile": { "description": "Read-only: the Hermes profile the agent's turns run on. Every agent runs on `igor` until per-application profiles are set up on the VM.", "type": "string" }
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "app", "label", "agent", "requires", "application", "defaultFrom", "defaultModel", "override", "model"],
+      "properties": {
+        "id": { "$ref": "#/$defs/taskId" },
+        "app": { "enum": ["igor", "frige", "seaxneat", "hermes"] },
+        "label": { "type": "string" },
+        "description": { "type": "string" },
+        "agent": { "description": "Read-only: the agent the task belongs to.", "$ref": "#/$defs/agentId" },
+        "requires": { "description": "Capabilities a chosen model must report in the catalog.", "type": "array", "items": { "$ref": "#/$defs/capability" } },
+        "application": { "description": "Read-only: `per-request` tasks take effect on the next turn; `profile-sync` tasks (Hermes's own service calls) take effect when the operator applies the profile.", "enum": ["per-request", "profile-sync"] },
+        "defaultFrom": { "description": "Read-only: `agent` when the task follows its agent's default model; a tier when it follows that fixed stack model (Hermes's compression and titles), so an agent change never moves it.", "anyOf": [{ "const": "agent" }, { "$ref": "#/$defs/tier" }] },
+        "defaultModel": { "description": "What the task uses without an override.", "$ref": "#/$defs/modelId" },
+        "override": { "description": "The task's own model, or null when it follows its default.", "anyOf": [{ "$ref": "#/$defs/modelId" }, { "type": "null" }] },
+        "model": { "description": "What the task uses now: `override` if set, else `defaultModel`.", "$ref": "#/$defs/modelId" }
+      }
+    },
+    "document": {
+      "description": "GET /v1/model-config.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "revision", "updatedAt", "provider", "stack", "agents", "tasks", "freeMode", "boundaries"],
+      "properties": {
+        "schemaVersion": { "const": "stex.hermes.model-config.v1" },
+        "revision": { "$ref": "#/$defs/revision" },
+        "updatedAt": { "type": ["string", "null"], "format": "date-time" },
+        "provider": { "const": "openrouter" },
+        "stack": {
+          "description": "The default model stack (Grok through OpenRouter). Reset restores these.",
+          "type": "object", "additionalProperties": false, "required": ["high", "medium", "long"],
+          "properties": { "high": { "$ref": "#/$defs/modelId" }, "medium": { "$ref": "#/$defs/modelId" }, "long": { "$ref": "#/$defs/modelId" } }
+        },
+        "agents": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "$ref": "#/$defs/agent" } },
+        "tasks": { "type": "array", "items": { "$ref": "#/$defs/task" } },
+        "freeMode": {
+          "description": "Igor's free mode (suite D-022), unchanged from agent-config.v1: a free model for Igor's own conversation sandbox only. `task` and `scope` are fixed facts. The model is kept when the mode is turned off.",
+          "type": "object", "additionalProperties": false, "required": ["task", "scope", "enabled", "model"],
+          "properties": {
+            "task": { "const": "igor.conversation" },
+            "scope": { "const": "igor-sandbox" },
+            "enabled": { "type": "boolean" },
+            "model": { "anyOf": [{ "$ref": "#/$defs/modelId" }, { "type": "null" }] }
+          }
+        },
+        "boundaries": { "description": "Read-only: the fixed STEX boundaries sent after every agent's identity line. Shown to the user, never editable.", "type": "string" }
+      }
+    },
+    "update": {
+      "description": "PUT /v1/model-config. Partial: only named agents and tasks change. `reset: true` restores the defaults (every agent on its stack default, no task overrides, free mode off with no model) and ignores agents and tasks.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseRevision"],
+      "properties": {
+        "baseRevision": { "$ref": "#/$defs/revision" },
+        "reset": { "type": "boolean" },
+        "agents": {
+          "description": "An agent's default model must report every capability required by the tasks that follow it (MODEL_UNAVAILABLE otherwise). Choosing the stack default stores nothing.",
+          "type": "array", "maxItems": 4,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "defaultModel"],
+            "properties": { "id": { "$ref": "#/$defs/agentId" }, "defaultModel": { "$ref": "#/$defs/modelId" } }
+          }
+        },
+        "tasks": {
+          "description": "`model: null` clears the task's override, so it follows its default again.",
+          "type": "array", "maxItems": 64,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "model"],
+            "properties": { "id": { "$ref": "#/$defs/taskId" }, "model": { "anyOf": [{ "$ref": "#/$defs/modelId" }, { "type": "null" }] } }
+          }
+        },
+        "freeMode": {
+          "description": "Fields left out keep their saved values. Turning the mode on needs a model, saved or named here, that the catalog marks `free`; a free model is refused for every other choice.",
+          "type": "object", "additionalProperties": false,
+          "properties": { "enabled": { "type": "boolean" }, "model": { "anyOf": [{ "$ref": "#/$defs/modelId" }, { "type": "null" }] } }
+        }
+      }
+    },
+    "catalog": {
+      "description": "GET /v1/model-config/catalog: OpenRouter's public model list, filtered (never Anthropic or Claude), cached by the inference service. Unchanged from agent-config.v1.",
+      "type": "object",
+      "required": ["schemaVersion", "source", "fetchedAt", "stale", "models"],
+      "properties": {
+        "schemaVersion": { "const": "stex.hermes.model-catalog.v1" },
+        "source": { "description": "`openrouter` when fresh, `cache` when the last good copy is served, `defaults` when only the default stack is known.", "enum": ["openrouter", "cache", "defaults"] },
+        "fetchedAt": { "type": ["string", "null"], "format": "date-time" },
+        "stale": { "type": "boolean" },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "vendor", "contextLength", "pricing", "capabilities", "recommended"],
+            "properties": {
+              "id": { "$ref": "#/$defs/modelId" },
+              "name": { "type": "string" },
+              "vendor": { "type": "string" },
+              "contextLength": { "type": ["integer", "null"] },
+              "pricing": {
+                "description": "US dollars per million tokens, as OpenRouter reports them; null when unknown.",
+                "type": "object", "required": ["promptPerMillion", "completionPerMillion"],
+                "properties": { "promptPerMillion": { "type": ["number", "null"] }, "completionPerMillion": { "type": ["number", "null"] } }
+              },
+              "capabilities": { "type": "array", "items": { "$ref": "#/$defs/capability" } },
+              "recommended": { "description": "True for the default Grok stack.", "type": "boolean" },
+              "description": { "description": "OpenRouter's description reduced to at most 280 characters of plain text, for display only; may be empty.", "type": "string", "maxLength": 281 },
+              "free": { "description": "A free endpoint (suite D-022): a `:free` variant, or priced at zero for prompt and completion. Offered only for Igor's free mode.", "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "history": {
+      "description": "GET /v1/model-config/history: the newest changes first. The one-time migration from agent-config.v1 is recorded with the actor `migration`.",
+      "type": "object",
+      "required": ["schemaVersion", "entries"],
+      "properties": {
+        "schemaVersion": { "const": "stex.hermes.model-config-history.v1" },
+        "entries": {
+          "type": "array", "maxItems": 100,
+          "items": {
+            "type": "object", "required": ["at", "actor", "revision", "summary"],
+            "properties": {
+              "at": { "type": "string", "format": "date-time" },
+              "actor": { "description": "The signed-in principal the product server reports, `local`, or `migration`.", "type": "string", "maxLength": 120 },
+              "revision": { "$ref": "#/$defs/revision" },
+              "summary": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

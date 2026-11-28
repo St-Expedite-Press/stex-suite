@@ -40,7 +40,7 @@ test('only signing in works without a session, and the session cookie is isolate
     ['/igor/splash/splash.css', 'HEAD'], ['/igor/media/splash/a.webm', 'GET'], ['/igor/media/masthead/a.webm', 'GET'], ['/design-system/src/stex.css', 'GET'], ['/design-system/fonts/a.woff2', 'GET']]) {
     assert.equal(isSignInRequest(pathname, method), true, `${method} ${pathname}`);
   }
-  for (const [pathname, method] of [['/igor/login', 'POST'], ['/igor/api/conversations', 'GET'], ['/igor/api/agent-config', 'GET'], ['/igor/assets/app.js', 'GET'], ['/igor/', 'GET'], ['/igor/team', 'GET'],
+  for (const [pathname, method] of [['/igor/login', 'POST'], ['/igor/api/conversations', 'GET'], ['/igor/api/model-config', 'GET'], ['/igor/assets/app.js', 'GET'], ['/igor/', 'GET'], ['/igor/team', 'GET'],
     ['/igor/splash/', 'GET'], ['/igor/splash/x.js', 'POST'], ['/design-system/', 'GET'], ['/home/', 'GET'], ['/', 'GET'], ['/frige/app.js', 'GET'], ['/igor/api/ready', 'GET']]) {
     assert.equal(isSignInRequest(pathname, method), false, `${method} ${pathname}`);
   }
@@ -85,7 +85,7 @@ test('the gate admits signed-in public requests, sends pages to sign-in and refu
   await assert.rejects(admit({ method: 'GET', url: '/igor/%E0%A4%A', headers: { host: 'pantheon.example.test' } }), refused(400));
   // Igor's own API and app files need a session too, not only Pantheon's pages.
   await assert.rejects(admit({ method: 'GET', url: '/igor/api/conversations', headers: { host: 'pantheon.example.test' } }), refused(401));
-  await assert.rejects(admit({ method: 'POST', url: '/igor/api/agent-config', headers: { host: 'pantheon.example.test' } }), refused(401));
+  await assert.rejects(admit({ method: 'POST', url: '/igor/api/model-config', headers: { host: 'pantheon.example.test' } }), refused(401));
   await assert.rejects(admit({ method: 'GET', url: '/igor/assets/app.js', headers: { host: 'pantheon.example.test' } }), refused(303, '/igor/login?next=%2Figor%2F'));
 });
 
@@ -94,7 +94,7 @@ test('if Igor is not in password mode, Igor paths fail closed instead of open', 
   const checkSession = async (cookie) => { if (igorSessionCookie(cookie)) throw new HostedRefusal(503, 'Pantheon could not check your sign-in. Try again shortly.'); return null; };
   const admit = createHostedGate(config, { port: 4300, checkSession });
   const refused = (status) => (error) => error instanceof HostedRefusal && error.status === status;
-  for (const url of ['/igor/api/conversations', '/igor/api/agent-config', '/igor/c/abc', '/igor/assets/app.js']) {
+  for (const url of ['/igor/api/conversations', '/igor/api/model-config', '/igor/c/abc', '/igor/assets/app.js']) {
     await assert.rejects(admit({ method: 'GET', url, headers: { host: 'pantheon.example.test', cookie: good } }), refused(503), url);
     await assert.rejects(admit({ method: 'GET', url, headers: { host: 'pantheon.example.test' } }), (error) => error instanceof HostedRefusal && [303, 401].includes(error.status), url);
   }
