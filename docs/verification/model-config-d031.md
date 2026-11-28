@@ -1,8 +1,8 @@
 # Model configuration for four application agents (D-031)
 
-**Status:** built and verified locally on branch `feat/model-config` in both
-repositories (2026-11-28). Not yet merged or released; this record is updated
-when it is.
+**Status:** released on 2026-11-28 as Igor generation 27 (`a2f849c`, stex-igor
+PR #17; the same tree as the reviewed `9fae62c`). The production migration
+was verified on the VM; see [Release](#release-2026-11-28).
 
 ## What changed
 
@@ -53,6 +53,34 @@ Browser checks covered:
 The VM's v1 state names no agent default and no task model. It has free mode
 on with a free model, and no persona edits. Migration therefore writes no
 model choices and carries free mode over unchanged, so no model changes.
+
+## Review and CI
+
+- **Independent review.** A separate reviewer agent read both commits and
+  found no correctness defects.
+  - It fuzzed 20,000 random v1 states. Every task kept its effective model,
+    and the Hermes pins were identical before and after migration.
+  - Three minor items are accepted as limits:
+    - an agent's default must suit its following tasks even when all of
+      them carry overrides;
+    - an override equal to the current default is stored as an override;
+    - a reset of an already-default configuration still records a history
+      entry.
+- **CI.**
+  - stex-igor PR #17: `test` passed on both runs.
+  - Suite PR #28: `gate` and `test` passed.
+
+## Release (2026-11-28)
+
+| Check | Result |
+| --- | --- |
+| Deploy | The merge to stex-igor `main` ran "Deploy to the Igor VM" (run 46165263051): build, ship over IAP, install with health check and rollback, and active-release verification all passed |
+| Active release | `/opt/stex/current` → `stex-igor-a2f849cae962.20261128T162950Z`, generation 27. `stex-igor`, `stex-inference` and `hermes-igor` active. Generation 26 (`b19e5b7`) is kept as the rollback target |
+| Migration | `model-config.json` written at 16:29:52Z: `agents: {}`, `tasks: {}`, free mode carried over unchanged, `migratedFrom` agent-config v1, one history entry by `migration`. `agent-config.json` and its history kept their Nov 21 size and timestamp |
+| Health | `GET /health`: ok, transport remote, `agentConfig: ok` |
+| Public, signed out | `/igor/api/model-config` and `/igor/api/agent-config` 401; `/igor/team` 303 to sign-in; `/team` 308 to `/igor/team` |
+
+Not checked: a signed-in save on the production screen, and a live model turn.
 
 ## Limits
 
