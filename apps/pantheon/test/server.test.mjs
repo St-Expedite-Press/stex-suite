@@ -84,7 +84,7 @@ test('routes compatibility aliases, deferred applications, and mounted loopback 
   const alias = await fetch('http://127.0.0.1:4400/texgraph/?book=fixture', { redirect: 'manual' });
   assert.equal(alias.status, 308); assert.equal(alias.headers.get('location'), '/frige/?book=fixture');
   const deferred = await fetch('http://127.0.0.1:4400/eostre/');
-  assert.equal(deferred.status, 200); assert.match(await deferred.text(), /registered in the STEX alpha/);
+  assert.equal(deferred.status, 200); assert.match(await deferred.text(), /Planned\. Not available yet\./);
   const proxied = await fetch('http://127.0.0.1:4400/frige/api/health?book=fixture');
   assert.deepEqual(await proxied.json(), { path: '/frige/api/health?book=fixture', prefix: '/frige' });
   const legacy = await fetch('http://127.0.0.1:4400/api/books');
@@ -181,7 +181,7 @@ test('serves the command-center pages with honest states and no mockup records',
     assert.doesNotMatch(page, /Marriage of Heaven|stexpedite\.press|Pantheon Interface|Build completed|undefined/, tab);
   }
   const home = await (await fetch(`${base}/home/`)).text();
-  for (const [studio, state] of [['frige', 'Open'], ['seaxneat', 'Open'], ['eostre', 'Deferred'], ['woden', 'Deferred']]) {
+  for (const [studio, state] of [['frige', 'Open'], ['seaxneat', 'Open'], ['eostre', 'Planned'], ['woden', 'Planned']]) {
     assert.match(home, new RegExp(`<li data-stex-app="${studio}"><a class="studio-card" href="/${studio}/">[\\s\\S]*?<span class="studio-state">${state}`), studio);
   }
   assert.match(home, /<h2 class="igor-name" id="igor-title">Igor<\/h2>/);
@@ -190,8 +190,8 @@ test('serves the command-center pages with honest states and no mockup records',
   // The Igor box is a handoff composer: it opens a conversation in Igor.
   assert.match(home, /<form class="igor-form" novalidate>/);
   assert.match(home, /<button class="stex-button stex-button--primary igor-send" type="submit" aria-label="Send to Igor" disabled>/);
-  assert.match(home, /id="igor-note">Your message opens a new conversation in Igor\.<\/p>/);
-  assert.match(home, /<a class="section-link" href="\/igor\/">All conversations<\/a>/);
+  assert.doesNotMatch(home, /igor-note|Your message opens/);
+  assert.match(home, /<a class="section-link" href="\/igor\/">All conversations <span aria-hidden="true">→<\/span><\/a>/);
   assert.doesNotMatch(home, /Nothing you ask is stored/);
   const script = await readFile(path.join(appDirectory, 'public', 'igor.js'), 'utf8');
   assert.match(script, /fetch\('\/igor\/api\/conversations'/); assert.match(script, /idempotencyKey/); assert.match(script, /location\.assign\(result\.route\)/);
@@ -201,7 +201,7 @@ test('serves the command-center pages with honest states and no mockup records',
   await assertReferences(home, base);
   assert.match(await (await fetch(`${base}/graph/`)).text(), /User Graph and sources/);
   assert.deepEqual(await (await fetch(`${base}/api/knowledge/v1`)).json(), { enabled: false });
-  assert.match(await (await fetch(`${base}/activity/`)).text(), /activity history is not built yet/);
+  assert.match(await (await fetch(`${base}/activity/`)).text(), /Not available yet/);
   const deferred = await (await fetch(`${base}/eostre/`)).text();
   assert.match(deferred, /<html lang="en" data-stex-app="eostre">/);
   assert.match(deferred, /<h1 class="page-title">Ēostre<\/h1>/);

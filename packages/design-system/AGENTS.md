@@ -156,7 +156,13 @@ laurels, engravings, textures, and glows on every component (the splash panel
 is the single sanctioned composite); vague marketing copy; faux-museum,
 blackletter, occult, or rune conventions; theatrical animation; fake parchment
 behind working documents; illustration that obscures controls, artifacts, or
-status. Use domain labels: *Compile proof*, *Review revision*, *Inspect
+status. One narrow exception: the owner-approved P12 environmental canvas, via the
+single opt-in `.stex-canvas` rule, may ground editorial negative space and the
+empty surroundings of workspaces. It never sits behind manuscripts, code,
+proofs, generated sites, image canvases, dense tables, the splash, or the
+masthead, is never stacked on components, and text on it needs opaque
+surfaces or measured AA contrast against its brightest region (see
+`docs/DESIGN-SYSTEM.md`, Environmental canvas). Use domain labels: *Compile proof*, *Review revision*, *Inspect
 build*, *Export separation*.
 
 ## 9. Workflow and delegation

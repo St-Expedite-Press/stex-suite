@@ -103,3 +103,20 @@ test('every font file exists and every family covers Ē (U+0112) for Ēostre', a
     assert.ok(covers, `${family} has no face covering U+0112`);
   }
 });
+
+test('the P12 environmental canvas is one static rule over existing tokens and registered media', async () => {
+  const componentsCss = (await readFile(path.join(packageDirectory, 'src', 'components.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const media = JSON.parse(await readFile(path.join(packageDirectory, '..', '..', 'assets', 'manifest.json'), 'utf8'));
+  const registered = JSON.stringify(media).match(/media\/material\/pantheon-material-canvas-\d+w\.webp/g) ?? [];
+  const textureReferences = [...componentsCss.matchAll(/([^{}]+)\{([^{}]*material[^{}]*)\}/g)];
+  assert.ok(textureReferences.length >= 2, 'the canvas rule and its wide-screen variant');
+  for (const [, selector, body] of textureReferences) {
+    assert.equal(selector.trim(), '.stex-canvas', `only .stex-canvas may reference the texture, not: ${selector.trim()}`);
+    assert.doesNotMatch(body, /gradient|blur|backdrop|animation|transition|rgba?\(|#[0-9a-f]{3,8}\b/i, 'no gradients, glass, motion, or raw colours');
+    for (const [, name] of body.matchAll(/var\(--(stex-[a-z0-9-]+)\)/g)) assert.ok(root[name], `--${name} must be an existing token`);
+    for (const [, file] of body.matchAll(/url\("\/(media\/material\/[^"]+)"\)/g)) assert.ok(registered.includes(file), `${file} must be a registered P12 derivative`);
+  }
+  assert.match(componentsCss, /\.stex-canvas\s*\{[^}]*background-color:\s*var\(--stex-bg\)/, 'Abyssal Ink fallback colour');
+  assert.match(componentsCss, /prefers-reduced-data:\s*reduce\)\s*\{\s*\.stex-canvas\s*\{\s*background-image:\s*none/, 'reduced-data falls back to flat colour');
+  assert.doesNotMatch(componentsCss, /background-attachment/, 'no fixed attachment: it costs scroll performance');
+});

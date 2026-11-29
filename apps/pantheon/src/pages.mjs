@@ -8,7 +8,7 @@ const escape = (value) => String(value).replace(/[&<>"']/g, (character) => ({ '&
 
 /** Renders the knowledge page and its configured or disabled state. */
 export function graphPage() {
-  return shell({ active: 'graph', title: 'User Graph', scripts: ['/knowledge.js', '/passages.js'], body: `<section class="knowledge-workspace"><p class="eyebrow">Knowledge</p><h1>User Graph and sources</h1><p>Keep explicit project knowledge with revision evidence. Source text stays with its engine; relationships never change manuscripts or website files.</p><p id="knowledge-notice" role="status">Loading knowledge…</p><div id="knowledge-content"></div><div id="passages-content"></div></section>` });
+  return shell({ active: 'graph', title: 'User Graph', scripts: ['/knowledge.js', '/passages.js'], body: `<section class="knowledge-workspace"><h1 class="page-title">User Graph and sources</h1><p id="knowledge-notice" role="status">Loading knowledge…</p><div id="knowledge-content"></div><div id="passages-content"></div></section>` });
 }
 
 export const tabs = Object.freeze([
@@ -24,7 +24,7 @@ export const tabs = Object.freeze([
 export const studios = Object.freeze([
   { id: 'frige', name: 'Frige', descriptor: 'Publishing and typography', emblem: 'frige-emblem', width: 194 },
   { id: 'seaxneat', name: 'Seaxneat', descriptor: 'Software development', emblem: 'seaxneat-emblem', width: 138 },
-  { id: 'eostre', name: 'Ēostre', descriptor: 'Image and print production', emblem: 'eostre-emblem', width: 199 },
+  { id: 'eostre', name: 'Ēostre', descriptor: 'Visual work and print production', emblem: 'eostre-emblem', width: 199 },
   { id: 'woden', name: 'Woden', descriptor: 'Narrative and story systems', emblem: 'woden-emblem', width: 171 },
 ]);
 
@@ -76,7 +76,7 @@ function navigation(active) {
 }
 
 /** Wraps a Pantheon page in the common navigation and document structure. */
-export function shell({ active, title, body, scripts = [], styles = [], app = 'pantheon', instrumental = false, contentClass = 'page', skipTarget = 'main', contentTag = 'main' }) {
+export function shell({ active, title, body, scripts = [], styles = [], app = 'pantheon', instrumental = false, contentClass = 'page', skipTarget = 'main', contentTag = 'main', canvas = !instrumental }) {
   const pageScripts = ['/shell.js', ...scripts].map((src) => `<script type="module" src="${src}"></script>`).join('');
   return `<!doctype html>
 <html lang="en" data-stex-app="${escape(app)}">
@@ -91,7 +91,7 @@ export function shell({ active, title, body, scripts = [], styles = [], app = 'p
   ${styles.map((href) => `<link rel="stylesheet" href="${escape(href)}">`).join('')}
   ${pageScripts}
 </head>
-<body class="shell${instrumental ? ' platform-instrumental' : ''}">
+<body class="shell${instrumental ? ' platform-instrumental' : ''}${canvas ? ' stex-canvas' : ''}">
   <a class="skip-link" href="#${escape(skipTarget)}">Skip to content</a>
   ${instrumental ? '<header class="masthead platform-compact"><a class="masthead-brand" href="/home/"><span class="stex-emblem" aria-hidden="true"></span><span>Pantheon</span></a></header>' : masthead}
   ${navigation(active)}
@@ -150,7 +150,7 @@ function studioList(applications, { counts = false } = {}) {
       ${emblemImage(studio)}
       <span class="studio-name">${escape(studio.name)}</span>
       <span class="studio-descriptor">${escape(studio.descriptor)}</span>
-      <span class="studio-state">${deferred ? 'Deferred' : 'Open'}${counts && !deferred ? ` · <span data-project-count="${studio.id}">counting projects</span>` : ''}</span>
+      <span class="studio-state">${deferred ? 'Planned' : 'Open'}${counts && !deferred ? ` · <span data-project-count="${studio.id}">counting projects</span>` : ''}</span>
     </a></li>`;
   }).join('\n');
   return `<ul class="studio-cards">${entries}</ul>`;
@@ -169,14 +169,12 @@ export function homePage(applications) {
         ${noscript}
       </section>
       <section class="igor" aria-labelledby="igor-title">
-        <div class="igor-head"><span class="igor-emblem" aria-hidden="true"></span><h2 class="igor-name" id="igor-title">Igor</h2></div>
+        <div class="igor-head"><span class="igor-emblem" aria-hidden="true"></span><h2 class="igor-name" id="igor-title">Igor</h2><a class="section-link" href="/igor/">All conversations <span aria-hidden="true">→</span></a></div>
         <form class="igor-form" novalidate>
-          <input class="igor-input" id="igor-input" name="message" type="text" maxlength="6000" autocomplete="off" placeholder="Ask Igor…" aria-labelledby="igor-title" aria-describedby="igor-note" required disabled>
+          <input class="igor-input" id="igor-input" name="message" type="text" maxlength="6000" autocomplete="off" placeholder="Ask Igor…" aria-labelledby="igor-title" required disabled>
           <button class="stex-button stex-button--primary igor-send" type="submit" aria-label="Send to Igor" disabled><span aria-hidden="true">→</span></button>
         </form>
-        <p class="stex-meta igor-note" id="igor-note">Your message opens a new conversation in Igor.</p>
         <ol class="igor-log" aria-live="polite"></ol>
-        <a class="section-link" href="/igor/">All conversations</a>
       </section>
     </div>
     <section aria-labelledby="studios-title">
@@ -193,7 +191,6 @@ export function homePage(applications) {
 export function projectsPage() {
   return shell({ active: 'projects', title: 'Projects', scripts: ['/projects.js'], body: `
     <h1 class="page-title">Projects</h1>
-    <p class="page-lede">Every project in the active studios, most recently changed first.</p>
     <div data-projects="all"><p class="stex-meta" data-projects-status>Loading projects…</p>${noscript}</div>` });
 }
 
@@ -201,15 +198,14 @@ export function projectsPage() {
 export function studiosPage(applications) {
   return shell({ active: 'studios', title: 'Studios', scripts: ['/projects.js'], body: `
     <h1 class="page-title">Studios</h1>
-    <p class="page-lede">Each studio owns its projects and tools. Ēostre and Woden are registered but not built yet.</p>
     ${studioList(applications, { counts: true })}` });
 }
 
 /** Renders an honest deferred shell page. */
 export function unbuiltPage(id) {
   const copy = {
-    graph: ['Graph', 'The User Graph view is not built yet. The optional, read-only User Graph adapter exists in services/knowledge; a browsing view arrives with its own milestone.'],
-    activity: ['Activity', 'An activity history is not built yet. Pantheon shows only real project state, so this page stays empty until the studios publish real events.'],
+    graph: ['Graph', 'Not available yet. A browsing view for the User Graph arrives with its own milestone.'],
+    activity: ['Activity', 'Not available yet. This page stays empty until the studios publish real events.'],
   }[id];
   return shell({ active: id, title: copy[0], body: `
     <h1 class="page-title">${copy[0]}</h1>
@@ -221,8 +217,13 @@ export function unbuiltPage(id) {
 export function deferredStudioPage(application, description) {
   const studio = studios.find((entry) => entry.id === application.id);
   return shell({ active: 'studios', title: studio?.name || application.name, app: application.id, body: `
-    <h1 class="page-title">${escape(studio?.name || application.name)}</h1>
-    <p class="page-lede">${escape(description)}</p>
-    <p class="stex-meta">This application is registered in the STEX alpha but is not implemented yet.</p>
-    <p><a class="section-link" href="/studios/">All studios</a></p>` });
+    <div class="studio-entrance">
+      ${studio ? emblemImage(studio) : ''}
+      <div>
+        <h1 class="page-title">${escape(studio?.name || application.name)}</h1>
+        <p class="page-lede">${escape(description)}</p>
+        <p class="stex-meta studio-planned">Planned. Not available yet.</p>
+        <p><a class="section-link" href="/studios/">All studios</a></p>
+      </div>
+    </div>` });
 }

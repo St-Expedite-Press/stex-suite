@@ -257,3 +257,11 @@ calls [`stex.seaxneat.workspace.v1`](../../protocol/seaxneat/README.md) through
 failed initial builds with no validated revision. Pending proposals survive
 reload and dismissal is saved by the engine. Generated preview frames allow
 scripts but have opaque origins; their HTTP responses also carry sandbox CSP.
+
+## Environmental canvas
+
+Editorial pages (home, projects, studios, graph, activity, deferred studios, the
+Seaxneat workspace surround) opt in to the design system's `.stex-canvas` (P12) on
+`<body>`; cards, lists, forms and the Seaxneat work region stay on opaque surface
+tokens. The splash, masthead and instrumental pages never use it. Instrumental
+pages (Igor, Frige workstation) share one brand-and-navigation row.

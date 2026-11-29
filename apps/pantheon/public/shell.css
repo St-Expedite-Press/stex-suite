@@ -5,9 +5,26 @@
    sits on visible art: wide screens fade the art out under it, narrower
    screens give the brand its own solid row. */
 
-.shell { min-height: 100svh; background: var(--stex-bg); }
-.platform-instrumental { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
-.platform-instrumental > .masthead, .platform-instrumental > .tabs { flex: none; }
+.shell { min-height: 100svh; background-color: var(--stex-bg); }
+/* Instrumental pages: brand and navigation share one row (the nav's own box is dissolved so its
+   children join the body grid). Phones put brand and Company on the first row, tabs on the second. */
+.platform-instrumental { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; overflow: hidden; }
+.platform-instrumental::before { content: ""; grid-area: 1 / 1 / 2 / -1; border-block-end: var(--stex-hairline) solid var(--stex-border-decor); pointer-events: none; }
+.platform-instrumental > .masthead { grid-area: 1 / 1; }
+.platform-instrumental > .tabs { display: contents; }
+.platform-instrumental .tabs ul { grid-area: 1 / 2; }
+.platform-instrumental .utility-link { grid-area: 1 / 3; align-self: center; }
+.platform-instrumental .motion-toggle { grid-area: 1 / 4; align-self: center; }
+.platform-instrumental > .platform-workspace { grid-area: 2 / 1 / 3 / -1; }
+@media (max-width: 899px) {
+  .platform-instrumental { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto auto minmax(0, 1fr); }
+  .platform-instrumental::before { grid-area: 1 / 1 / 2 / -1; }
+  .platform-instrumental > .masthead { grid-area: 1 / 1; }
+  .platform-instrumental .tabs ul { grid-area: 2 / 1 / 3 / -1; padding-inline: 8px; border-block-end: var(--stex-hairline) solid var(--stex-border-decor); }
+  .platform-instrumental .utility-link { grid-area: 1 / 2; }
+  .platform-instrumental .motion-toggle { grid-area: 1 / 3; }
+  .platform-instrumental > .platform-workspace { grid-area: 3 / 1 / 4 / -1; }
+}
 .platform-compact .masthead-brand { position: static; padding: 8px 16px; font: 500 24px/1.2 var(--stex-font-display); }
 .platform-compact .stex-emblem { width: 28px; height: 28px; }
 .platform-workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; }
@@ -26,6 +43,8 @@
 .masthead-motion { opacity: 0; transition: opacity 600ms var(--stex-ease); }
 .shell.has-motion .masthead-motion { opacity: 1; }
 @media (min-width: 900px) { .masthead-art :is(img, video) { object-position: 50% 50%; } }
+/* Below the wide layout the brand has its own row: keep it tight. The art and its crop are untouched. */
+@media (max-width: 1099px) { .shell:not(.platform-instrumental) .masthead-brand { padding: var(--stex-space-2) var(--stex-space-4); } .shell:not(.platform-instrumental) .masthead-brand .stex-emblem { width: 32px; height: 32px; } }
 
 @media (min-width: 1100px) {
   .masthead { --brand-inset: clamp(24px, 4vw, 64px); --clear: calc(var(--brand-inset) + 300px); position: relative; display: block; }
@@ -38,17 +57,19 @@
 }
 
 /* Tabs */
-.tabs { display: flex; align-items: center; gap: var(--stex-space-4); padding-inline: clamp(8px, 4vw, 64px); border-block: var(--stex-hairline) solid var(--stex-border-decor); }
+.tabs { display: flex; align-items: center; gap: var(--stex-space-4); padding-inline: clamp(8px, 4vw, 64px); background: var(--stex-bg); border-block: var(--stex-hairline) solid var(--stex-border-decor); }
 /* min-width: 0 lets the list shrink and scroll sideways instead of widening the page. */
 .tabs ul { display: flex; flex: 1; min-width: 0; gap: var(--stex-space-1); margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
 .tabs a { display: block; padding: var(--stex-space-3) var(--stex-space-4); color: var(--stex-text-secondary); font: 500 15px / 1.4 var(--stex-font-sans); text-decoration: none; white-space: nowrap; box-shadow: inset 0 -2px 0 transparent; }
 .tabs a:hover { color: var(--stex-text); }
 .tabs a[aria-current="page"] { color: var(--stex-text); box-shadow: inset 0 -2px 0 var(--stex-accent); }
-/* Phones: all five tabs stay visible on two lines rather than hiding off-screen. */
+/* Phones: the tabs share one compact row (it scrolls rather than widens the page); Company and the
+   motion toggle take a second, shorter row. */
 @media (max-width: 599px) {
-  .tabs { flex-wrap: wrap; gap: 0 var(--stex-space-4); padding-block-end: var(--stex-space-2); }
-  .tabs ul { flex: 1 1 100%; flex-wrap: wrap; overflow: visible; }
-  .tabs a { padding: var(--stex-space-3) var(--stex-space-3); }
+  .tabs { flex-wrap: wrap; gap: 0 var(--stex-space-3); padding-inline: 8px; }
+  .tabs ul { flex: 1 1 100%; padding-inline: 0; }
+  .tabs a { padding: var(--stex-space-3) 7px; font-size: 14px; }
+  .tabs .utility-link { margin-inline-start: auto; }
 }
 /* Utility link (Company): a boxed control beside the tabs, never one of them. It keeps
    the bar's height on wide screens and drops to the wrapped second row on phones. */
@@ -60,8 +81,8 @@
 
 /* Page */
 .page { max-width: 1200px; margin: 0 auto; padding: var(--stex-space-6) clamp(16px, 4vw, 64px) var(--stex-space-8); }
-.page > section + section { margin-top: var(--stex-space-7); }
-.page-title { margin: 0 0 var(--stex-space-3); font: 500 clamp(32px, 4vw, 44px) / 1.1 var(--stex-font-display); }
+.page > section + section { margin-top: var(--stex-space-6); }
+.page-title { margin: 0 0 var(--stex-space-5); font: 500 clamp(32px, 4vw, 44px) / 1.1 var(--stex-font-display); }
 .page-lede { max-width: 40rem; margin: 0 0 var(--stex-space-6); color: var(--stex-text-secondary); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--stex-space-4); }
 .section-title { margin: 0 0 var(--stex-space-4); font: 500 32px / 1.15 var(--stex-font-display); }
@@ -74,7 +95,7 @@
 
 /* Home: Continue working and Igor */
 /* minmax(0, …) lets the panels shrink below their content's intrinsic width (the text input). */
-.home-lead { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--stex-space-5); margin-bottom: var(--stex-space-7); }
+.home-lead { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--stex-space-4); margin-bottom: var(--stex-space-6); }
 @media (min-width: 900px) { .home-lead { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
 .continue, .igor { padding: var(--stex-space-5) clamp(16px, 4vw, 32px); background: var(--stex-surface); border: var(--stex-hairline) solid var(--stex-border-decor); border-radius: var(--stex-radius); }
 .continue { border-inline-start: 3px solid var(--stex-accent); }
@@ -83,6 +104,7 @@
 .continue-actions { margin: 0; }
 
 .igor-head { display: flex; align-items: center; gap: var(--stex-space-4); margin-bottom: var(--stex-space-4); }
+.igor-head .section-link { margin-inline-start: auto; font-size: 14px; }
 .igor-emblem { width: 52px; height: 52px; flex: none; background: var(--stex-frame); -webkit-mask: url("/design-system/brand/igor-emblem.svg") center / contain no-repeat; mask: url("/design-system/brand/igor-emblem.svg") center / contain no-repeat; }
 .igor-name { margin: 0; font: 600 18px / 1 var(--stex-font-sans); letter-spacing: .3em; text-transform: uppercase; }
 .igor-form { display: flex; }
@@ -107,6 +129,12 @@
 .studio-name::after { content: ""; display: block; width: 40px; height: 2px; margin-top: var(--stex-space-2); background: var(--stex-accent); }
 .studio-descriptor { color: var(--stex-text-secondary); font-size: 14px; }
 .studio-state { color: var(--stex-text-muted); font-size: 13px; }
+@media (max-width: 559px) {
+  .studio-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--stex-space-3); }
+  .studio-card { padding: var(--stex-space-4); }
+  .studio-emblem { height: 40px; margin-bottom: var(--stex-space-2); }
+  .studio-name { font-size: 20px; }
+}
 
 /* Projects */
 .project-list { margin: 0; padding: 0; list-style: none; border: var(--stex-hairline) solid var(--stex-border-decor); border-radius: var(--stex-radius); background: var(--stex-surface); }
@@ -136,6 +164,9 @@
   .masthead-motion, .studio-card { transition: none; }
 }
 .knowledge-workspace { max-width: 1000px; margin-inline: auto; }
+.knowledge-workspace h2 { margin: 0; font: 500 28px / 1.15 var(--stex-font-display); }
+.knowledge-workspace h3 { margin: 0; font: 500 22px / 1.25 var(--stex-font-serif); }
+.knowledge-workspace #knowledge-notice { margin: 0; color: var(--stex-text-secondary); }
 .knowledge-workspace :is(form, section) { display: grid; gap: var(--stex-space-3); padding-block: var(--stex-space-5); border-bottom: 1px solid var(--stex-border-decor); }
 .knowledge-workspace label { display: grid; gap: var(--stex-space-2); font-family: var(--stex-font-sans); }
 .knowledge-workspace label:has(input[type="checkbox"]) { display: flex; align-items: center; min-height: 44px; }
@@ -153,3 +184,13 @@
 .knowledge-workspace .passage-badge { font-family: var(--stex-font-sans); font-weight: 600; }
 @media (max-width: 599px) { .knowledge-workspace .passage-citation { grid-template-columns: minmax(0, 1fr); } }
 .knowledge-workspace :is(input:not([type="checkbox"]), select) { padding: var(--stex-space-2); background: var(--stex-surface); color: var(--stex-text); border: 1px solid var(--stex-border-control); border-radius: 2px; font-family: var(--stex-font-sans); }
+
+/* Deferred studio entrance: the emblem beside an honest, short statement. */
+.studio-entrance { display: grid; justify-items: start; gap: var(--stex-space-5); }
+.studio-entrance .studio-emblem { justify-self: start; margin: 0; }
+.studio-entrance .page-lede { margin-bottom: var(--stex-space-3); }
+.studio-planned { margin-bottom: var(--stex-space-4); color: var(--stex-text-secondary); font-size: 14px; }
+@media (min-width: 640px) { .studio-entrance { grid-template-columns: max-content minmax(0, 1fr); gap: var(--stex-space-6); align-items: start; } .studio-entrance .studio-emblem { margin-top: var(--stex-space-2); } }
+.knowledge-workspace > #knowledge-content > h2, .knowledge-workspace > #passages-content > h2 { margin-block-start: var(--stex-space-6); }
+.platform-instrumental .utility-link { margin-inline-end: var(--stex-space-4); }
+.platform-instrumental .motion-toggle { margin-inline-end: var(--stex-space-4); }

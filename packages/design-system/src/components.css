@@ -50,3 +50,26 @@
 }
 
 .stex-visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* Environmental canvas (P12): the one opt-in, static ground for editorial
+   surrounds and the empty edges of instrumental workspaces. It sets a
+   background only (no gradient, glass, transparency stack, or motion) and is
+   never placed on a component, a manuscript, code, a proof, a generated site,
+   an image canvas, a dense table, the splash, or the masthead. Functional
+   regions keep their opaque surface tokens. Text may sit directly on it only
+   where measured contrast against its brightest region passes WCAG AA (see
+   docs/DESIGN-SYSTEM.md). The hosting application serves /media/material/;
+   if the file is missing the flat Abyssal Ink ground remains. */
+.stex-canvas {
+  background-color: var(--stex-bg);
+  background-image: url("/media/material/pantheon-material-canvas-768w.webp");
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+@media (min-width: 1025px) {
+  .stex-canvas { background-image: url("/media/material/pantheon-material-canvas-1536w.webp"); }
+}
+@media (prefers-reduced-data: reduce) {
+  .stex-canvas { background-image: none; }
+}

@@ -219,6 +219,25 @@ studio entries, and an ornamental rule between sections. The owner judged the
 result too sanitary and kept the bolder boxed editorial treatment. Do not
 reintroduce these devices as a set without the owner asking for them.
 
+### Environmental canvas (P12)
+
+The owner approved one dark, finely textured material ground (asset P12) as
+institutional material. It is an environment, not illustration, and it is
+opt-in through the single `.stex-canvas` rule in the design system.
+
+- **Allowed:** editorial negative space (Pantheon home, projects, studios,
+  graph, activity, studio entrances), the empty surroundings of instrumental
+  workspaces, and Igor's conversational surround outside the message column.
+- **Forbidden:** behind manuscripts, code, PDF proofs, generated websites,
+  image canvases, dense tables, forms, composers, dialogs, the splash, or the
+  masthead; stacked on components; with gradients, glass, transparency stacks,
+  or animation over it. Cards, lists, and controls keep opaque surface tokens.
+- **Contrast:** text never sits directly on the texture unless its contrast
+  against the brightest region passes WCAG AA, or an opaque surface carries it.
+  Measured on the 1536 px derivative (brightest 24 px region, luminance 0.019):
+  primary text 11.9:1, secondary 8.9:1, muted 6.3:1, accent 5.6:1.
+- **Fallback:** Abyssal Ink `#0B1518`; also used under `prefers-reduced-data`.
+
 ## VI. Avoiding generic AI web design
 
 Mandatory for all Pantheon frontend work.

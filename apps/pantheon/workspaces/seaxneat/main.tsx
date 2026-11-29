@@ -122,8 +122,8 @@ function Workspace() {
     await refresh(selected.id); await select(project); setNotice(project.preview?.state === 'failed' ? 'Restored as a new validated revision, but the preview could not restart.' : 'Restored as a new validated revision.');
   }); };
   return <div className="development-workspace" aria-busy={busy}>
-    <div className="workspace-heading"><p className="eyebrow">Seaxneat</p><h1>Website workspace</h1><p className="stex-meta">Edits are simulated proposals. Apply explicitly to build and validate a revision.</p>
-      <nav className="workspace-utilities" aria-label="Workspace settings"><a className="stex-button stex-button--secondary" href={companyHref}>Company &amp; models</a></nav></div>
+    <div className="workspace-heading"><div><p className="eyebrow">Seaxneat</p><h1>Website workspace</h1><p className="stex-meta">Practice mode: edits are simulated proposals until you apply and validate them.</p></div>
+      <nav className="workspace-utilities" aria-label="Workspace settings"><a className="workspace-link" href={companyHref}>Company &amp; models</a></nav></div>
     <p className="workspace-notice" role="status">{notice}</p>
     <div className="workspace-layout">
       <aside aria-label="Website projects">
@@ -133,20 +133,21 @@ function Workspace() {
       </aside>
       <section className="workspace-project" aria-label="Selected website">
         {selected ? <>
-          <p className="workspace-reference">{selected.ref}</p><h2>{selected.title}</h2>
-          <a className="stex-button stex-button--secondary" href={'/igor/new?project=' + encodeURIComponent(selected.ref)}>Discuss this project with Igor</a>
-          <a className="stex-button stex-button--secondary" href={'/graph/?project=' + encodeURIComponent(selected.ref)}>Project knowledge</a>
-          <p>Operation: {selected.operation.state}. Last validated revision: <code>{selected.lastValidatedRevision?.slice(0, 12) || 'None'}</code></p>
+          <h2>{selected.title}</h2>
+          <p className="workspace-links"><a className="workspace-link" href={'/igor/new?project=' + encodeURIComponent(selected.ref)}>Discuss with Igor</a><a className="workspace-link" href={'/graph/?project=' + encodeURIComponent(selected.ref)}>Project knowledge</a></p>
           {selected.operation.detail && <p className="workspace-notice">{selected.operation.detail}</p>}
-          <button className="stex-button stex-button--secondary" type="button" disabled={busy} onClick={startPreview}>Build and start local preview</button>
-          <button className="stex-button stex-button--secondary" type="button" disabled={busy || !livePreview(selected)} onClick={stopPreview}>Stop preview</button>
-          <p className="workspace-preview-state" role="status">Preview: {selected.preview?.state ?? 'stopped'}{selected.preview?.state === 'failed' ? ' (it could not start; see the notice)' : ''}</p>
+          <details className="workspace-details"><summary>Project details</summary><p>Operation: {selected.operation.state}. Last validated revision: <code>{selected.lastValidatedRevision?.slice(0, 12) || 'None'}</code></p><p className="workspace-reference">{selected.ref}</p></details>
+          <div className="workspace-actions">
+            <button className="stex-button stex-button--secondary" type="button" disabled={busy} onClick={startPreview}>Build and start local preview</button>
+            <button className="stex-button stex-button--secondary" type="button" disabled={busy || !livePreview(selected)} onClick={stopPreview}>Stop preview</button>
+          </div>
+          <p className="workspace-preview-state stex-meta" role="status">Preview: {selected.preview?.state ?? 'stopped'}{selected.preview?.state === 'failed' ? ' (it could not start; see the notice)' : ''}</p>
           {preview && <section aria-label="Website preview"><button className="stex-button stex-button--secondary" type="button" onClick={() => { const frame = document.querySelector<HTMLIFrameElement>('.workspace-preview'); if (frame) frame.src = preview; }}>Reload preview</button><iframe className="workspace-preview" title={selected.title + ' preview'} src={preview} sandbox="allow-scripts" referrerPolicy="no-referrer" /></section>}
           <form onSubmit={propose}><label htmlFor="heading-request">Propose a heading with the deterministic simulator</label><textarea id="heading-request" value={request} onChange={(event) => setRequest(event.target.value)} maxLength={800} required disabled={busy}/><button className="stex-button stex-button--secondary" type="submit" disabled={busy}>Prepare edit</button></form>
           {proposal && <section className="workspace-proposal" aria-label="Review proposal"><h3>Review simulated proposal</h3><p>{proposal.request}</p><p>Target: <code>{proposal.path}</code> · base <code>{proposal.baseHash.slice(0, 12)}</code></p><details><summary>Proposed source</summary><pre>{proposal.source}</pre></details><div className="workspace-actions"><button className="stex-button stex-button--secondary" type="button" disabled={busy} onClick={apply}>Apply and validate</button><button className="stex-button stex-button--secondary" type="button" disabled={busy} onClick={dismiss}>Dismiss proposal</button></div></section>}
           <section className="workspace-revisions" aria-label="Revision history"><h3>Revision history</h3>{selected.revisions.map((revision) => <div key={revision.id}><code>{revision.id}</code><span>{revision.kind}</span><button className="stex-button stex-button--secondary" type="button" disabled={busy} onClick={() => viewDiff(revision.id)} aria-label={'Diff from ' + revision.id}>Diff</button><button className="stex-button stex-button--secondary" type="button" disabled={busy} onClick={() => restore(revision.id)} aria-label={'Restore ' + revision.id}>Restore</button></div>)}</section>
           {diff && <pre className="workspace-diff" aria-label="Source diff">{diff}</pre>}
-        </> : <p>Create or select a local website project.</p>}
+        </> : <p className="workspace-empty">Create a local website project, or select one to continue.</p>}
       </section>
     </div>
   </div>;
