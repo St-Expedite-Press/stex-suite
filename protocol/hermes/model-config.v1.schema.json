@@ -42,7 +42,7 @@
         "description": { "description": "Read-only: what the agent is for.", "type": "string" },
         "defaultModel": { "description": "The model every task that follows this agent uses unless it has its own.", "$ref": "#/$defs/modelId" },
         "stackDefault": { "description": "Read-only: the Grok stack model this agent starts from (Igor, Frige, Seaxneat `high`; Knowledge `medium`).", "$ref": "#/$defs/modelId" },
-        "hermesProfile": { "description": "Read-only: the Hermes profile the agent's turns run on. Every agent runs on `igor` until per-application profiles are set up on the VM.", "type": "string" }
+        "hermesProfile": { "description": "Read-only: where the agent's turns run now (D-032): its own Hermes profile id once its gateway is online, `igor` while it falls back to Igor's gateway, `unavailable` (no gateway; Knowledge never falls back), or `simulated` on the fake transport.", "type": "string" }
       }
     },
     "task": {

@@ -65,6 +65,8 @@ records merged in PR 7. Evidence:
 | IG-FREE | Igor free mode (sandbox only), model prices and hover descriptions in the Company screen ([D-022](DECISIONS.md)) | — | Done: released in stex-igor `5db7e51` (generation 15, 2026-11-21); one independent review round, findings fixed; Hermes memory off on the VM (operator step done, R-15 closed) | [Free mode report](../verification/igor-free-mode-pricing.md) |
 | D-13 | Baseline debt 13: `corepack pnpm test` blocked locally by Application Control | — | Done: mypy and pytest run as Python modules; the full suite now passes as one command | `corepack pnpm test` exit 0 |
 | D-09 | Baseline debt 9: Seaxneat simulator input handling | — | Done: replacement patterns literal, braces stripped; regression test; `verify:platform` PASS | `test:seaxneat` (24) |
+| D-031 | One model configuration for four application agents ([D-031](DECISIONS.md)) | — | Done: released as Igor generation 27 (`a2f849c`, suite PR 28); migration verified on the VM | [Evidence](../verification/model-config-d031.md) |
+| D-032 | Four Hermes profiles, per-agent gateways and Igor's bounded Knowledge consultation ([D-032](DECISIONS.md)) | — | Release candidate: implemented and verified locally; independent review; not merged, deployed or live-tested | [Evidence](../verification/agent-profiles-d032.md) |
 
 ## Blocked or waiting
 

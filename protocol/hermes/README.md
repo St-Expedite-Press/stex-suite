@@ -103,13 +103,14 @@ Agents:
 | `igor` | `high` | `igor.conversation`, `hermes.delegation`; it also owns Hermes's `hermes.compression` and `hermes.title`, which follow fixed tiers |
 | `frige` | `high` | `frige.book`, `frige.section`, `frige.piece` |
 | `seaxneat` | `high` | none yet |
-| `knowledge` | `medium` | none yet |
+| `knowledge` | `medium` | `knowledge.consultation` (added with D-032) |
 
 Tasks (ids unchanged from agent-config.v1):
 
 | Task | App | Application | Default |
 | --- | --- | --- | --- |
 | `igor.conversation` | Igor | per-request | Igor's default |
+| `knowledge.consultation` (D-032; app `igor`) | Igor | per-request | Knowledge's default |
 | `frige.book`, `frige.section`, `frige.piece` | Frige | per-request | Frige's default |
 | `hermes.compression` | Hermes | profile-sync | `long` |
 | `hermes.title` | Hermes | profile-sync | `medium` |
@@ -140,10 +141,12 @@ Rules:
   agent default and re-checked on every turn.
 - **Fixed identities.** Each turn opens with a fixed identity line for its
   task's agent, followed by the fixed STEX boundaries (the document's
-  `boundaries`). Neither is configurable. Every agent's turns run on the
-  `igor` Hermes profile (`hermesProfile`) until per-application profiles are
-  set up on the VM; configuration never adds an agent, activates a parked
-  profile, grants a toolset or widens a budget.
+  `boundaries`). Neither is configurable. Each agent's `hermesProfile` says
+  where its turns run now (D-032): its own profile once its gateway is
+  online, `igor` while Frige falls back to Igor's gateway, `unavailable`
+  (Knowledge offline), or `simulated` (fake transport). Configuration never
+  adds an agent, activates a parked profile, grants a toolset or widens a
+  budget.
 - **Only the owner saves**, exactly as under agent-config.v1: the product
   server enforces it (`403 COMPANY_READ_ONLY`) and reports
   `x-stex-actor-role`, and the inference service refuses any save without
@@ -156,7 +159,8 @@ Rules:
   turn: the inference service sends `provider: "openrouter"` and the task's
   model with every Hermes request. `profile-sync` tasks and Igor's default
   model (Hermes's `model.default`, used only by Hermes sessions outside STEX)
-  take effect when the operator runs `deploy/hermes/apply-igor-profile.sh`.
+  take effect when the operator runs `deploy/hermes/apply-hermes-profile.sh`
+  for each profile; each profile's `model.default` is its own agent's default.
 - **Migration.** When `model-config.json` is absent and the agent-config.v1
   state exists, the service migrates its model choices once, so that no
   task's effective model changes: Igor's and Knowledge's defaults come from
@@ -166,6 +170,7 @@ Rules:
   rollback still reads it; a v1 file that cannot be trusted makes the
   configuration unavailable (`503 CONFIG_UNAVAILABLE`) rather than reset.
   The migration is recorded in the history with the actor `migration`.
+  A task v1 never had (`knowledge.consultation`) follows its agent's default.
 
 Failures: `UNAUTHORIZED` (401), `INVALID_REQUEST` (400, with `issues`),
 `COMPANY_READ_ONLY` (403), `STALE_CONFIG` (409), `CONTRACT_RETIRED` (410, any
@@ -173,6 +178,37 @@ Failures: `UNAUTHORIZED` (401), `INVALID_REQUEST` (400, with `issues`),
 (413, updates over 64 KB), `MODEL_REFUSED` and `MODEL_UNAVAILABLE` (422), and
 `CONFIG_UNAVAILABLE` (503). No failure includes a token. The retired
 `/v1/settings/models` and `/v1/models/catalog` routes stay `410 Gone`.
+
+## Igor's Knowledge consultation
+
+Added by [D-032](../../docs/program/DECISIONS.md), within
+`stex.hermes.turn.v1` (no new contract version). Igor may consult the
+Knowledge agent at most once per turn. The inference service runs it; native
+Hermes delegation stays off.
+
+- **Eligible turns:** `/v1/hermes/turn` with product `igor` and operation
+  `conversation`, on a paid model, with no document tools. Never in free mode,
+  never for Frige, and only when Knowledge's own gateway is online.
+- **Protocol:** Igor is offered the consultation as a trusted instruction. A
+  reply that is exactly one line `CONSULT KNOWLEDGE: <question>` (at most
+  1,200 characters) is a request. Knowledge receives only the question, with
+  its fixed identity and the `knowledge.consultation` model, and no tools. Igor
+  is then asked again; the findings follow the conversation as one labelled
+  message of untrusted data, never in a system message. Each consultation
+  has its own Knowledge session.
+- **Bounds:** one consultation, at most 60 seconds and 6,000 characters,
+  leaving 25 seconds of the turn for Igor's answer. Any Knowledge failure, or
+  too little time, means Igor answers alone and says so. A second
+  consultation line fails the turn (`HERMES_MALFORMED`).
+- **Reply:** a `status` event `{ code: "CONSULTED", agent: "knowledge",
+  outcome: "answered" | "unavailable", upstreamCalls, model? }` after the
+  message. `upstreamCalls` (3, or 2 when Knowledge was not called) attributes
+  cost. This metadata does not count against the output budget. Products may
+  show it; Igor stores it as the reply's `consulted` field.
+- **Health:** `GET /health` reports `gateways` (where each agent runs). A
+  gateway is used only after its own tool-negative turn passed and its
+  `STEX_HERMES_<AGENT>_ISOLATION=verified` acknowledgement was added, and only
+  when its port and key differ from Igor's.
 
 ## Agent configuration v1
 
@@ -183,7 +219,7 @@ answers `/igor/api/agent-config…` the same way. Its
 [schema](agent-config.v1.schema.json) stays as the record of the state file
 the migration reads.
 
-`stex.hermes.agent-config.v1` configured the eight native Hermes profiles'
+`stex.hermes.agent-config.v1` configured the eight native Hermes profiles of the time (retired by D-032 for four)
 personas (name, title, sigil, temperaments, voice), equipped skills and
 default models, and each task's model. Its catalog and free-mode rules carry
 over unchanged:
