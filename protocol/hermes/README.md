@@ -31,6 +31,13 @@ classified as `UNCONFIGURED`, `CANCELLED`, `HERMES_TIMEOUT`, `HERMES_AUTH`,
 `HERMES_UNREACHABLE`, `HERMES_UNAVAILABLE`, `HERMES_MALFORMED`, or
 `HERMES_OUTPUT_TOO_LARGE`. No error includes an authentication token.
 
+Knowledge is internal-only: a turn, document turn or TexGraph request that
+names the Knowledge agent as agent, profile, task, recipient, target or
+product (or through the `x-stex-agent`, `x-stex-profile` or `x-stex-task`
+headers) is refused with `403 KNOWLEDGE_INTERNAL_ONLY` before any upstream
+call. Only Igor's bounded consultation, below, reaches it. This is an
+additive refusal and does not change the v1 request or reply shape.
+
 The v1 contract does not replace TexGraph's versioned scope-turn contract.
 
 **Director proposals in a scope turn** (program Wave 4,

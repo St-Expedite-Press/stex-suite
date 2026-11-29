@@ -6,6 +6,16 @@ Read [README.md](README.md), the
 [context](../../protocol/context/README.md) / [vault](../../protocol/vault/README.md)
 contracts before changes.
 
+**Two different things share the name.** The Knowledge *agent* is a Hermes
+profile (`knowledge`, D-032). It is internal-only: it answers only Igor's
+single bounded consultation per turn through `stex-igor/services/inference`,
+and any direct request that names it is refused there with `403
+KNOWLEDGE_INTERNAL_ONLY`. Configuring its model in The Company is not
+conversational access. The User Graph and Knowledge Base *service* in this
+package is separate: it holds consented metadata projections, is not a chat
+recipient and never calls Hermes. Nothing here may add a route that lets a
+person or product address the agent.
+
 Canonical artifacts and revisions belong to engines. This package owns
 derived metadata/provenance and user-context projections from an explicitly
 enabled journal. Never become a shared operational database or retain source

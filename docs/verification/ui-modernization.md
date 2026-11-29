@@ -1,0 +1,145 @@
+# Interface modernization and Knowledge internal-only enforcement
+
+Classification: **implemented**, **locally verified**, **not CI-verified**,
+**not deployed**. Every result below comes from one local candidate; none of
+it is release evidence.
+
+## Objective and authorization
+
+Make Pantheon, Frige, Seaxneat and Igor easier to use without changing the
+approved visual identity (bold boxed controls, Cormorant and Inter, Abyssal
+Ink palette), and make the Knowledge agent's internal-only status explicit at
+the inference boundary. The owner authorized local work only: no push, no
+deploy, no live model call. The coordinator commits.
+
+## Base revisions
+
+| Repository | Base | Candidate |
+| --- | --- | --- |
+| stex-suite (`feat/ui-modernization`) | `6b0ffde` (origin/main) | `99faa83` plus the documentation reconciliation |
+| stex-igor | `a3789cd` | `7077c2b` |
+
+The Frige stabilization merge (`c38f32f`) is context, not part of this
+change. The suite pins the stex-igor candidate commit.
+
+## P12 canvas registration
+
+Owner-supplied 2026-11-29, recorded in the [asset book](../../assets/README.md).
+
+| Item | Value |
+| --- | --- |
+| Id | P12 "Material canvas", environmental ground (not illustration) |
+| Master | `assets/masters/pantheon/pantheon-material-canvas.png`, LFS, stored unaltered, sha256 `1604f7cc82262c3d21ccd50f627ce39358f35bdcf14fa726329fa73acc763d8e` |
+| 1536w WebP | sha256 `cef0eb2b323f7333d500883b3c1a329d2fa6a2e0f9529272b7139998f8d7cbc2`; budget 100 KB, 71.5 KB built |
+| 768w WebP | sha256 `d00ed1b13e707ccaaae080f83530f7228724d58c295f033924184fb499caa0a3`; budget 30 KB, 6.4 KB built |
+| Location | `apps/pantheon/public/media/material/`; copies under stex-igor `apps/igor/public/media/material/` |
+
+`assets:build` does not rebuild the derivatives; the manifest records the
+FFmpeg commands. P01, P02, P10 and P11 are untouched; P09 stays reserved.
+
+## Canvas treatment
+
+One opt-in, static `.stex-canvas` rule (design-system `stex.components`
+layer) is the only rule that references the texture: 768w by default, 1536w
+above 1024 px, Abyssal Ink fallback, no gradient, transparency or fixed
+attachment, and no image under `prefers-reduced-data`. `tokens.test.mjs` pins
+the existing tokens, the registered paths and the single selector. Measured
+text contrast against the brightest 24 px region passes AA (primary 11.9:1,
+muted 6.3:1). See [the design system](../DESIGN-SYSTEM.md).
+
+- **Used:** non-instrumental Pantheon pages (Home, Projects, Studios, Graph,
+  Activity, deferred studio pages), the Frige library gutters, the Seaxneat
+  surround, and Igor's `.igor-work-area` outside the transcript column.
+- **Not used:** the Frige workstation, manuscript, source, diff and proof
+  panels, Igor's message column, composer, sidebar and Company screen, dense
+  tables, forms, dialogs, the splash and the masthead.
+
+## Knowledge internal-only enforcement
+
+- **Code:** `403 KNOWLEDGE_INTERNAL_ONLY` on `/v1/hermes/turn`,
+  `/document-turn` and the TexGraph routes when a request names Knowledge as
+  agent, profile, task, recipient, target or product, or through the
+  `x-stex-agent`, `x-stex-profile` or `x-stex-task` headers. `turn` also
+  refuses a route whose agent is Knowledge. Matching is on identifier form
+  (`knowledge`, `knowledge.consultation`, `knowledge-...`), so titles and
+  messages that merely mention knowledge are answered. Igor's consultation is
+  unchanged.
+- **Vectors audited (local evidence, not committed):** direct selection at
+  the inference service (already route-safe; now explicit); the browser
+  through Igor's `/igor/api/*` (already enforced, no recipient concept);
+  gateway URL or key reaching a browser (already safe, regression test
+  added); The Company (Knowledge is configurable, not conversational). The
+  Frige and Pantheon relays were not audited beyond the inference contract.
+- **Tests:** two new in `services/inference/test/agent-gateways.test.mjs`,
+  which fail without the change (six body shapes, a header, three routes, no
+  upstream call, a legitimate turn still consults, free text is answered);
+  one in `apps/igor/test/consultation.test.mjs` documenting existing health
+  behavior. Contract note: [Hermes protocol](../../protocol/hermes/README.md).
+
+## Per-application improvements (before, then after)
+
+| Area | Before | After |
+| --- | --- | --- |
+| Pantheon content start, instrumental pages (1440) | 168 px (Frige), 213 px (Igor) | 56 px |
+| Content start at 390 px | 315 to 323 px | 101 px |
+| Frige workstation at 390 px: transcript region | about 40 px | 409 px, one panel at a time through a tablist |
+| Frige workstation bordered elements (1440) | about 95 | about 30 |
+| Igor header | two Company controls | one, and project context only when relevant |
+| Company on phone: save bar | three rows, about 160 px | one row, secondary actions in a menu |
+| Company catalog on phone | clipped table | stacked list |
+| Library, Eostre, Woden, Seaxneat copy | URIs, hashes, "Refresh vault", "not implemented yet" | one heading and line, details disclosed, "Planned", "Reload contents", practice-mode wording |
+
+The simulated and outage labels are kept. Not re-measured: helper-text
+contrast and full keyboard roving for the Company catalog.
+
+## Protected-asset preservation
+
+Gate evidence shows the suite diff against the base touches only three
+files under protected paths, all additions: the P12 master and the two
+derivatives. The splash, masthead, motion, existing artwork, tokens and the
+application registry are not in the diff. In stex-igor the protected changes
+are the two derivative copies and the synchronized design-system rule, charter
+and token test; `test:stex-igor-sync` passes. No whole-file churn was found.
+
+## Gate results (local Node 24.18.0, not release evidence)
+
+CI pins Node 22.23.5, so these runs do not count as release evidence.
+`corepack pnpm test` passed, with gates 25, assets 4, design-system 9,
+Pantheon 43, Igor 71 and 92 (one Unix-only skip), Frige 199 (one skip),
+inference and Seaxneat 34, Hermes 8, knowledge 29 (two skips), and the
+platform pytest, ruff and mypy runs. `typecheck:igor`, `build:igor`,
+`build:pantheon`, `test:design-system`, `test:assets`, `test:stex-igor-sync`
+and `test:instructions` passed. `verify:splash`, `verify:home`,
+`verify:frige`, `verify:igor` and `verify:igor-login` passed, and the gate
+runner report checked as current. The 40 px Frige tree rows and session
+buttons remain below the 44 px target; this milestone does not claim it.
+
+## Independent review
+
+No blocking findings. Three important findings: (1) the Graph page put its
+forms directly on the canvas; (2) the Pantheon tab row has no spare width at
+390 px and may clip at 375 and 360; (3) the Company phone save bar's menu
+did not close on activation, Escape or outside tap. Minor findings include
+off-scale literal pixel values, Company's catalog overflow at exactly 768 px,
+a static Retry label, a dead Source/Conversation tab before the graph loads,
+and the Eostre descriptor mismatch (documentation reconciled in the Pantheon
+charter; `packages/design-system/AGENTS.md` still reads "Image and print
+production" and is outside this documentation pass).
+
+## Review fixes
+
+In progress. The coordinator completes this section with the fixes, the
+re-run verification tier and the second-round outcome.
+
+## Limitations
+
+Local synthetic data and a fake inference transport only; no CI, no hosted
+run, no live model. Seaxneat was captured in its empty state. Widths below 390
+px were not captured. Frige and Pantheon relays were not audited for
+Knowledge addressing.
+
+## Open owner decisions
+
+- Whether the Frige library page keeps the canvas in its gutters.
+- Whether the Company screen stays boxed on desktop.
+- Whether the Seaxneat work region stays boxed and opaque.

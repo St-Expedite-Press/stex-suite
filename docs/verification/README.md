@@ -18,6 +18,7 @@ then use a report here to inspect the command output and limits behind it.
 | Frige uploads through MarkItDown | [Conversion evidence](frige-markitdown-uploads.md) | Synthetic VM acceptance; real conversions of synthetic PDF and DOCX |
 | Frige original-byte identity | [Upload evidence](frige-source-identity.md) | Synthetic books, local HTTP/browser checks, and independent review |
 | Frige workstation stabilization | [Failure-injection browser evidence](frige-workstation-stabilization.md) | Local synthetic book with a real compiler proof. Chrome viewports and simulated inference. |
+| Interface modernization and Knowledge internal-only enforcement | [Modernization record](ui-modernization.md) | Local candidate on Node 24 with synthetic data and fake transport; not CI-verified, not deployed; review fixes in progress |
 | Frige editorial sessions (program A1) | [Sessions evidence](frige-sessions-a1.md) | Deployed in Pantheon generation 3. Local Chrome used synthetic books and fake or stub transport. |
 | Igor working sessions (program A2) | [Sessions evidence](igor-working-sessions-a2.md) | Deployed in Igor generation 25. Browser workflow used stub inference locally. |
 | Seaxneat preview and vault adapter hardening (program S0 + K0) | [Hardening evidence](security-hardening-s0-k0.md) | No OS isolation for builds (S1); two symlink tests skipped where symlinks cannot be created |

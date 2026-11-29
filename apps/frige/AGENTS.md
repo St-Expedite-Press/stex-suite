@@ -9,6 +9,10 @@ owner of manuscript, proposal, profile, compiler and proof state. Read the
 [platform charter](../../AGENTS.md) and the
 [publishing contract](../../protocol/frige/README.md).
 
+Presentation material: the library page may use the P12 canvas only in its
+gutters, never behind the list. The workstation (manuscript, source, diff,
+proof and conversation panels) stays opaque and never sits on the canvas.
+
 The Node engine is the current implementation. Python/FastAPI is the approved
 backend destination, governed by the root migration gate; this release must
 preserve the working Node engine and never port or replace canonical storage.

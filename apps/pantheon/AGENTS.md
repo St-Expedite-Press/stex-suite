@@ -39,6 +39,16 @@ global "Company" utility link, and each workspace's menu entry with its
 `?app=` filter. It never stores, proxies with a secret, or duplicates model or
 persona settings.
 
+The P12 environmental canvas is opt-in through the design system's single
+`.stex-canvas` rule and is limited to editorial surrounds: non-instrumental
+Pantheon pages, studio entrances, empty gutters and Igor's conversational
+surround outside the message column. Never place it behind manuscripts,
+source, code, proofs, generated sites, dense tables, forms, composers,
+dialogs, the splash or the masthead; cards and controls stay opaque. Do not
+add a second rule that references the texture. Deferred studio descriptors
+are one source: Ēostre reads "Visual work and print production" and each
+deferred page says "Planned. Not available yet."
+
 Keep generated previews opaque/sandboxed, Markdown inert, credentials
 server-side, API paths bounded and foreign origins refused. Preserve unsaved
 draft protection, global navigation, focus restoration, keyboard operation,
