@@ -655,7 +655,8 @@ the coordinating agent's defaults and stand until the owner says otherwise.
     consultation, profile tooling, docs (both repositories, branch
     `feat/agent-profiles`); see
     [evidence](../verification/agent-profiles-d032.md).
-  - **Not yet verified:** CI, the independent review's fixes in CI.
+  - **Reviewed:** two independent rounds; all findings fixed or recorded.
+  - **Not yet verified:** CI on the exact candidate.
   - **Not deployed:** no profile, unit or acknowledgement exists on the VM;
     the paid tool-negative turns have not been run.
   - **Parked:** Seaxneat.

@@ -13,8 +13,9 @@ branch `feat/agent-profiles` in both repositories: stex-igor `cc2769b` +
 | Igor's bounded Knowledge consultation and the `CONSULTED` event; Igor's `consulted` field and badge | COMPLETE (local) |
 | `apply-hermes-profile.sh`, `provision-gateway.sh`, `hermes-frige` and `hermes-knowledge` units, installer allow-list | COMPLETE (local; shell runs against a stub `sudo`) |
 | Independent review, round 1 (no blocking findings; 3 important, 7 minor) | COMPLETE: fixed, with regression tests |
-| Independent review, round 2 (the fixes) | See [Review](#review) |
-| CI on the exact candidate | UNVERIFIED: the branches have not been pushed; see [Release readiness](#release-readiness) |
+| Independent review, round 2 (the fixes) | COMPLETE: all nine fixes verified; no new defect above low severity |
+| Gate runner on the exact candidate (local, Node 24) | COMPLETE: 25 of 25 checks passed |
+| CI on the exact candidate (Node 22.23.5, release evidence) | UNVERIFIED: the branches have not been pushed; see [Release readiness](#release-readiness) |
 | Gateways on the VM (profiles, units, keys, tool-negative turns, acknowledgements) | DEFERRED: not authorized; only `igor` exists on the VM |
 | Seaxneat profile | PARKED: defined, never provisioned |
 | Native Hermes delegation, tools, Knowledge sources, profile memory | DEFERRED: all stay off |
@@ -81,8 +82,16 @@ branch `feat/agent-profiles` in both repositories: stex-igor `cc2769b` +
 | R-10 | Minor | A turn budget under ~30 s never consults | Documented (Igor sends ≥ 60 s) | — |
 | F-1 | Important (found while tracing routes) | Frige's system envelope called Frige "the Pantheon Director", contradicting its identity | The envelope names the turn's own agent | `end to end through the real handler…` |
 
-**Round 2** covers the fix commit `3b9c1b1`; its outcome is recorded in
-[Release readiness](#release-readiness).
+**Round 2** (independent reviewer, commit `3b9c1b1`): R-1 to R-9 verified,
+including hand runs of `provision-gateway.sh` against synthetic files. Two low
+notes are kept as known limits:
+
+- a description that wraps onto a continuation line beginning with a
+  lowercase word would be reported as an unexpected profile (fails safe; no
+  evidence the CLI wraps);
+- if `install` or `mv` itself fails, `provision-gateway.sh` leaves its
+  staged file (mode 600, owner set) beside the target. An existing profile key
+  that is not 64 hex characters stops the script instead of being replaced.
 
 ## Verification (local, Windows, Node 24)
 
@@ -90,7 +99,7 @@ branch `feat/agent-profiles` in both repositories: stex-igor `cc2769b` +
 | --- | --- |
 | stex-igor `corepack pnpm test` at `3b9c1b1` | Pass. Breakdown below |
 | Suite `corepack pnpm test` with the candidate pinned | Pass, every suite |
-| Gate runner `--repo all` on the committed trees | See [Release readiness](#release-readiness) |
+| Gate runner `--repo all` (suite `scripts/verify/run-gates.mjs`) on the committed trees | 25 of 25 passed, including `typecheck:igor`, `build:igor`, `build:pantheon`, `test:platform` and `test:stex-igor-sync`; `--check` reports CURRENT. Not release evidence: the local runtime is Node 24, not the pinned 22.23.5, so CI must run it |
 
 The stex-igor suite at `3b9c1b1`:
 
