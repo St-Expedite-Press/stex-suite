@@ -179,7 +179,7 @@ test('hosted Pantheon requires an Igor session, composes Igor, and keeps the ses
   // A host-deferred studio renders the honest deferred page and is never proxied.
   for (const pathname of ['/seaxneat/api/stex/projects', '/workspaces/seaxneat/', '/workspace-assets/seaxneat.js']) {
     const deferred = await call(pathname, { cookie: good });
-    assert.equal(deferred.status, 200, pathname); assert.match(deferred.body, /registered in the STEX alpha/, pathname);
+    assert.equal(deferred.status, 200, pathname); assert.match(deferred.body, /Planned\. Not available yet\./, pathname);
   }
   assert.equal(seaxneatSeen.length, 0);
   const registry = JSON.parse((await call('/api/applications', { cookie: good })).body);

@@ -48,6 +48,9 @@ Status is **recorded** (in `manifest.json` and verified), **planned**, or
 | P09 | Light-engraving texture (rare institutional use) | PNG/WebP | Later |
 | P10 | Splash animation | MP4 master; AV1 WebM and H.264 MP4 derivatives | Recorded |
 | P11 | Command-center masthead animation: the celestial figure reaching for the sun, in a 3.18:1 band | MP4 master; derivatives with the command center | Recorded |
+| P12 | Material canvas: dark textured environmental ground (1536×1024) | PNG master; WebP derivatives at 1536w and 768w | Recorded |
+
+**P12 material canvas** (owner-supplied 2026-11-29) is an environmental ground, not illustration, and replaces none of P01, P02, P10, or P11. Allowed: editorial negative space, studio entrance surfaces, empty workspace surroundings, navigation surrounds with sufficient contrast, and Igor conversational surroundings. Forbidden: behind manuscripts, code, PDF proofs, generated websites, image canvases, or dense tables; never stacked on components; no gradients, glass effects, or animation emphasis over it. It is decorative (empty alt, aria-hidden); the fallback is Abyssal Ink `#0B1518`. Derivatives are WebP quality 80 at 1536w (100 KB budget, 71.5 KB built) and 768w (30 KB budget, 6.4 KB built) under `apps/pantheon/public/media/material/`; the exact FFmpeg commands are recorded in the manifest, and `assets:build` does not rebuild them. P09 stays reserved for the light-engraving texture.
 
 **Approved exception.** The doctrine asks for the masthead to be a crop of the
 splash master. The owner chose a separate panoramic render (P11) instead, on

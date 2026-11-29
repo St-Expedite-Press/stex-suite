@@ -41,7 +41,7 @@ authentication, operational state, agent actions, or functionality.
 | Pantheon | `apps/pantheon` | Antique Ochre `#BA9866` | Public splash, command center, cross-suite navigation, project discovery, account entry points |
 | Frige | `apps/frige` | Dusty Garnet `#C58F96` | Publishing, manuscripts, typesetting, proofs |
 | Seaxneat | `apps/seaxneat` | Azurite `#8CAEC4` | Software construction, builds, previews, revisions |
-| Ēostre | `apps/eostre` | Burnished Amber `#D69B65` | Image and print production — **deferred** |
+| Ēostre | `apps/eostre` | Burnished Amber `#D69B65` | Visual work and print production — **deferred** |
 | Woden | `apps/woden` | Juniper `#A9B998` | Narrative writing, structures, story graphs — **deferred** |
 
 IDs, paths, and the registry (`protocol/applications/registry.v2.json`) stay
@@ -156,7 +156,13 @@ laurels, engravings, textures, and glows on every component (the splash panel
 is the single sanctioned composite); vague marketing copy; faux-museum,
 blackletter, occult, or rune conventions; theatrical animation; fake parchment
 behind working documents; illustration that obscures controls, artifacts, or
-status. Use domain labels: *Compile proof*, *Review revision*, *Inspect
+status. One narrow exception: the owner-approved P12 environmental canvas, via the
+single opt-in `.stex-canvas` rule, may ground editorial negative space and the
+empty surroundings of workspaces. It never sits behind manuscripts, code,
+proofs, generated sites, image canvases, dense tables, the splash, or the
+masthead, is never stacked on components, and text on it needs opaque
+surfaces or measured AA contrast against its brightest region (see
+`docs/DESIGN-SYSTEM.md`, Environmental canvas). Use domain labels: *Compile proof*, *Review revision*, *Inspect
 build*, *Export separation*.
 
 ## 9. Workflow and delegation

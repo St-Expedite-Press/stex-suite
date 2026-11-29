@@ -137,6 +137,10 @@ and `report.json` to the system temp folder, or to `--out <dir>`.
   text and links, studio counts, the Projects table, a studio that is down,
   the Igor handoff when Igor is not running, keyboard order, and motion.
   `verify:igor` covers the full handoff and the Igor application.
+- `verify:frige` uses a synthetic manuscript, a local inference stub and
+  LuaLaTeX. Its workflow covers source, design and conversation conflicts,
+  recovery controls, and a compiler-derived proof across five viewports.
+  [Workstation stabilization evidence](../../docs/verification/frige-workstation-stabilization.md)
 
 ## Settings
 
@@ -253,3 +257,11 @@ calls [`stex.seaxneat.workspace.v1`](../../protocol/seaxneat/README.md) through
 failed initial builds with no validated revision. Pending proposals survive
 reload and dismissal is saved by the engine. Generated preview frames allow
 scripts but have opaque origins; their HTTP responses also carry sandbox CSP.
+
+## Environmental canvas
+
+Editorial pages (home, projects, studios, graph, activity, deferred studios, the
+Seaxneat workspace surround) opt in to the design system's `.stex-canvas` (P12) on
+`<body>`; cards, lists, forms and the Seaxneat work region stay on opaque surface
+tokens. The splash, masthead and instrumental pages never use it. Instrumental
+pages (Igor, Frige workstation) share one brand-and-navigation row.

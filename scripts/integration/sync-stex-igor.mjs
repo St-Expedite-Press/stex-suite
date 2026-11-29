@@ -3,6 +3,8 @@
 //   packages/design-system (tracked files)  ->  stex-igor/vendor/design-system
 //   apps/pantheon/public/media/masthead      ->  stex-igor/apps/igor/public/media/masthead
 //   apps/pantheon/public/media/splash        ->  stex-igor/apps/igor/public/media/splash
+//   apps/pantheon/public/media/material      ->  stex-igor/apps/igor/public/media/material
+//     (P12 canvas for .stex-canvas; standalone Igor serves it at /media/material/)
 //   apps/pantheon/public/{splash.css,motion.js} -> stex-igor/apps/igor/public/splash
 //     (hosted Igor's sign-in page is the Pantheon splash)
 //   scripts/verify-instructions.mjs         ->  stex-igor/scripts/verify-instructions.mjs
@@ -26,6 +28,7 @@ const pairs = [
   { source: 'packages/design-system', target: 'stex-igor/vendor/design-system', /** Selects the suite-owned inputs for this synchronization rule. */ files: () => tracked('packages/design-system') },
   { source: 'apps/pantheon/public/media/masthead', target: 'stex-igor/apps/igor/public/media/masthead', /** Selects the suite-owned inputs for this synchronization rule. */ files: () => tracked('apps/pantheon/public/media/masthead') },
   { source: 'apps/pantheon/public/media/splash', target: 'stex-igor/apps/igor/public/media/splash', /** Selects the suite-owned inputs for this synchronization rule. */ files: () => tracked('apps/pantheon/public/media/splash') },
+  { source: 'apps/pantheon/public/media/material', target: 'stex-igor/apps/igor/public/media/material', /** Selects the suite-owned inputs for this synchronization rule. */ files: () => tracked('apps/pantheon/public/media/material') },
   { source: 'apps/pantheon/public', target: 'stex-igor/apps/igor/public/splash', /** Selects the suite-owned inputs for this synchronization rule. */ files: () => ['splash.css', 'motion.js'] },
   { source: 'scripts', target: 'stex-igor/scripts', /** Selects the suite-owned inputs for this synchronization rule. */ files: () => ['verify-instructions.mjs'], prune: false },
 ];

@@ -67,6 +67,7 @@ records merged in PR 7. Evidence:
 | D-09 | Baseline debt 9: Seaxneat simulator input handling | — | Done: replacement patterns literal, braces stripped; regression test; `verify:platform` PASS | `test:seaxneat` (24) |
 | D-031 | One model configuration for four application agents ([D-031](DECISIONS.md)) | — | Done: released as Igor generation 27 (`a2f849c`, suite PR 28); migration verified on the VM | [Evidence](../verification/model-config-d031.md) |
 | D-032 | Four Hermes profiles, per-agent gateways and Igor's bounded Knowledge consultation ([D-032](DECISIONS.md)) | — | Done 2026-11-29: deployed (Igor generation 30, Pantheon generation 5), Frige and Knowledge gateways active and production-verified; two activation defects fixed through CI; $0.069 of a $2 verification ceiling | [Production record](../verification/agent-profiles-d032-production.md), [local evidence](../verification/agent-profiles-d032.md) |
+| UI-MOD | Interface modernization (P12 canvas, compact chrome, phone Frige and Company) and Knowledge internal-only `403` enforcement | — | Local candidate only: locally verified on Node 24, not CI-verified, not deployed; review fixes in progress | [Evidence](../verification/ui-modernization.md) |
 
 ## Blocked or waiting
 

@@ -27,3 +27,23 @@
 .workspace-layout input, .workspace-layout textarea { min-height: var(--stex-control-height); padding: 8px 12px; border: 1px solid var(--stex-border-control); border-radius: var(--stex-radius-control); color: var(--stex-text); background: var(--stex-surface); font: inherit; }
 .workspace-heading h1 { font: 500 36px / 1.15 var(--stex-font-display); }
 .workspace-layout h2, .workspace-layout h3 { font-family: var(--stex-font-serif); }
+
+/* Density and honesty: the heading row carries the utility link; the work region is opaque so the canvas
+   (P12) only ever shows around it, never behind forms, previews, or diffs. */
+.workspace-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--stex-space-3) var(--stex-space-5); margin-bottom: var(--stex-space-4); }
+.workspace-heading .stex-meta { margin-top: var(--stex-space-2); }
+.workspace-utilities { margin-top: 0; }
+.workspace-link { display: inline-flex; align-items: center; min-height: var(--stex-control-height); color: var(--stex-text); font: 500 15px / 1.4 var(--stex-font-sans); text-decoration: underline; text-decoration-color: var(--stex-border-control); text-underline-offset: 4px; }
+.workspace-link:hover { text-decoration-color: currentColor; }
+.workspace-links { display: flex; flex-wrap: wrap; gap: 0 var(--stex-space-5); margin: 0; }
+.workspace-layout { padding: var(--stex-space-5); background: var(--stex-bg); border: var(--stex-hairline) solid var(--stex-border-decor); border-radius: var(--stex-radius); }
+.workspace-notice:empty { display: none; }
+.workspace-notice { margin: 0 0 var(--stex-space-3); }
+.workspace-details { margin: 0 0 var(--stex-space-3); color: var(--stex-text-secondary); }
+.workspace-details summary { min-height: 32px; cursor: pointer; }
+.workspace-empty { margin: 0; color: var(--stex-text-secondary); }
+.workspace-layout h2 { margin: 0 0 var(--stex-space-2); font: 500 28px / 1.15 var(--stex-font-display); }
+.workspace-layout aside h2 { font-size: 22px; font-family: var(--stex-font-serif); }
+.workspace-layout label:has(+ textarea), .workspace-layout label { font-weight: 500; }
+.workspace-proposal { background: var(--stex-surface); }
+@media (max-width: 700px) { .workspace-layout { padding: var(--stex-space-4); } }

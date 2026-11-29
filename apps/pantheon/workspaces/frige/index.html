@@ -1,13 +1,27 @@
-<div class="publishing-toolbar"><p>Frige &middot; Publishing</p><a class="quiet-button" href="/frige/">Book projects</a><details id="settings-menu" class="settings-menu"><summary>Settings</summary><div class="settings-items"><a id="company-settings" href="/igor/team?app=frige">Company &amp; models</a></div></details></div>
+<div class="publishing-toolbar"><p>Frige</p><a class="toolbar-link" href="/frige/">Book projects</a><details id="settings-menu" class="settings-menu"><summary aria-label="More Frige actions">More</summary><div class="settings-items"><a id="company-settings" href="/igor/team?app=frige">Company &amp; models</a></div></details></div>
+    <p id="navigation-status" role="status"></p>
+    <section id="workstation-recovery" class="workstation-recovery hidden" aria-labelledby="recovery-title">
+      <h1 id="recovery-title">Frige could not open this book</h1>
+      <p id="recovery-status" role="alert"></p>
+      <button id="retry-workstation" class="quiet-button" type="button">Retry opening book</button>
+    </section>
+    <dialog id="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-description"></p>
+      <form method="dialog" class="session-form-actions">
+        <button id="confirm-cancel" class="quiet-button" value="cancel" autofocus>Cancel</button>
+        <button id="confirm-proceed" class="quiet-button" value="proceed">Continue</button>
+      </form>
+    </dialog>
     <!-- Pantheon publishing workspace fragment. Its panes share the selected scope. -->
     <nav class="workspace-views" aria-label="Workspace views">
-      <button type="button" data-view="contents" aria-controls="navigator">Contents</button><button type="button" data-view="editor" aria-controls="conversation">Editor</button><button type="button" data-view="proof" aria-controls="preview">Proof</button>
+      <button type="button" id="view-contents" data-view="contents" aria-controls="navigator"><span class="view-icon" aria-hidden="true"></span>Contents</button><button type="button" id="view-source" data-view="source" aria-controls="conversation">Manuscript</button><button type="button" id="view-thread" data-view="thread" aria-controls="conversation">Conversation</button><button type="button" id="view-proof" data-view="proof" aria-controls="preview">Proof</button>
     </nav>
     <div class="studio-shell" data-view="editor">
       <!-- Book contents and source navigation. -->
       <aside id="navigator" class="navigator" aria-label="Manuscript graph">
-        <section class="book-card"><p class="eyebrow">Book</p><h1 id="book-title">Loading…</h1><p id="book-summary" class="book-summary"></p></section>
-        <div class="navigator-toolbar"><button id="refresh" class="quiet-button" type="button">Refresh vault</button><span id="diagnostics"></span></div>
+        <section class="book-card"><h1 id="book-title">Loading…</h1><p id="book-summary" class="book-summary"></p></section>
+        <div class="navigator-toolbar"><button id="refresh" class="text-button" type="button" title="Read the book's files again">Reload contents</button><span id="diagnostics" role="status"></span></div>
         <div class="tree-search"><input id="tree-filter" type="search" autocomplete="off" spellcheck="false" placeholder="Find a piece" aria-label="Find a piece by title or file" aria-describedby="tree-count"><span id="tree-count" class="tree-count" aria-live="polite"></span></div>
         <nav id="book-tree" class="book-tree" aria-label="Book contents"></nav>
       </aside>
@@ -15,7 +29,9 @@
       <!-- Editorial conversation, exact source editor and proposal review. -->
       <section id="conversation" class="conversation" aria-label="Conversation and Markdown editor">
         <header class="panel-header"><div><p id="conversation-context" class="eyebrow">Conversation</p><h2 id="conversation-title">Choose a node</h2></div><span id="gateway-state" class="status-pill">Igor</span></header>
-        <!-- A scope's named editorial conversations (D-027): switcher, state and actions in menus; hidden when the engine has none. -->
+        <!-- One row: the Manuscript / Conversation switch, and (in the conversation) its named editorial sessions (D-027). -->
+        <div class="conversation-bar">
+        <div class="view-switch" role="tablist" aria-label="Manuscript or conversation"><button id="show-source" type="button" role="tab" aria-selected="false" tabindex="-1">Manuscript</button><button id="show-thread" type="button" role="tab" aria-selected="true">Conversation</button></div>
         <div id="session-bar" class="session-bar" hidden>
           <details id="session-switcher" class="settings-menu session-menu"><summary id="session-current" aria-label="Choose a conversation in this scope">Main conversation</summary>
             <div class="settings-items session-items">
@@ -25,11 +41,11 @@
             </div>
           </details>
           <span id="session-lifecycle" class="status-pill available" role="status">Active</span>
-          <details id="session-actions" class="settings-menu session-menu"><summary>Conversation actions</summary><div id="session-action-items" class="settings-items session-items"></div></details>
+          <details id="session-actions" class="settings-menu session-menu"><summary>Actions</summary><div id="session-action-items" class="settings-items session-items"></div></details>
+        </div>
         </div>
         <div id="session-note" class="session-note" role="status" hidden></div>
-        <div class="view-switch" role="tablist" aria-label="Conversation or source"><button id="show-thread" type="button" role="tab" aria-selected="true">Conversation</button><button id="show-source" type="button" role="tab" aria-selected="false">Source</button></div>
-        <section id="source-panel" class="source-panel hidden" aria-label="Markdown source"><div class="source-meta"><span id="source-label">Canonical Markdown</span><span class="source-where"><span id="source-position" aria-live="polite"></span><span id="source-hash"></span></span></div><textarea id="source" spellcheck="false" aria-label="Canonical Markdown source" aria-describedby="passage-hint"></textarea><div id="passage-bar" class="passage-bar" role="toolbar" aria-label="Selected passage" hidden><span id="passage-label" class="passage-label"></span><span class="passage-actions"><button type="button" class="quiet-button" data-action="ask">Ask Igor</button><button type="button" class="quiet-button" data-action="revise">Revise</button><button type="button" class="quiet-button" data-action="explain">Explain</button><button type="button" class="quiet-button" data-action="alternatives">Alternatives</button><button type="button" class="quiet-button" data-action="compare">Compare</button></span></div><p id="passage-hint" class="stex-visually-hidden">Select text to ask Igor about that exact passage. Ctrl+S saves.</p><div class="source-actions"><span id="save-state"></span><span class="source-buttons"><button id="node-pages" type="button" class="quiet-button hidden"></button><button id="show-history" type="button" class="quiet-button" aria-haspopup="dialog">History</button><button id="save-source" type="button" class="quiet-button">Save Markdown</button></span></div></section>
+        <section id="source-panel" class="source-panel hidden" aria-label="Markdown source"><div class="source-meta"><span id="source-label">Markdown</span><span class="source-where"><span id="source-position" aria-live="polite"></span><span id="source-hash"></span></span></div><textarea id="source" spellcheck="false" aria-label="Canonical Markdown source" aria-describedby="passage-hint"></textarea><div id="passage-bar" class="passage-bar" role="toolbar" aria-label="Selected passage" hidden><span id="passage-label" class="passage-label"></span><span class="passage-actions"><button type="button" class="quiet-button" data-action="ask">Ask Igor</button><button type="button" class="quiet-button" data-action="revise">Revise</button><button type="button" class="quiet-button" data-action="explain">Explain</button><button type="button" class="quiet-button" data-action="alternatives">Alternatives</button><button type="button" class="quiet-button" data-action="compare">Compare</button></span></div><p id="passage-hint" class="stex-visually-hidden">Select text to ask Igor about that exact passage. Ctrl+S saves.</p><div class="source-actions"><span id="save-state" role="status"></span><span class="source-buttons"><button id="node-pages" type="button" class="quiet-button hidden"></button><button id="show-history" type="button" class="quiet-button" aria-haspopup="dialog">History</button><button id="save-source" type="button" class="quiet-button">Save Markdown</button></span></div></section>
         <dialog id="source-history" aria-labelledby="source-history-title">
           <form method="dialog" class="history-heading"><h2 id="source-history-title">Revision history</h2><button class="quiet-button" autofocus>Close</button></form>
           <p id="history-status" role="status"></p>
@@ -79,7 +95,7 @@
       </section>
       <!-- Compiler proof, layout controls and preflight. -->
       <section id="preview" class="preview" aria-label="LuaLaTeX full-book preview">
-        <header class="panel-header preview-header"><div><h2 id="preview-title">Proof</h2></div><div class="production-actions"><button id="build" type="button" class="build-button">Typeset proof</button><button id="build-book" type="button" class="quiet-button hidden" title="Typeset the whole book in table-of-contents order">Whole book</button><button id="open-design" type="button" class="quiet-button" aria-expanded="false" aria-controls="design-panel">Design</button><button id="send-live-build" type="button" class="quiet-button" disabled>Send to live build</button></div></header>
+        <header class="panel-header preview-header"><div><h2 id="preview-title">Proof</h2></div><div class="production-actions"><button id="build" type="button" class="build-button">Typeset proof</button><button id="build-book" type="button" class="quiet-button hidden" title="Typeset the whole book in table-of-contents order">Whole book</button><button id="open-design" type="button" class="quiet-button" aria-expanded="false" aria-controls="design-panel">Design</button><button id="send-live-build" type="button" class="quiet-button" hidden>Stage for live build</button></div></header>
         <div class="preview-meta"><p id="live-build-state" class="live-build-state"></p></div>
         <form id="design-panel" class="design-panel hidden" aria-label="Publication profile">
           <fieldset><legend>Page</legend><label>Trim<select name="trimSize"></select></label><label>Top<input name="margins.top"></label><label>Bottom<input name="margins.bottom"></label><label>Inside<input name="margins.inner"></label><label>Outside<input name="margins.outer"></label></fieldset>
@@ -87,7 +103,7 @@
           <fieldset><legend>Book</legend><label>Running-head title<input name="headTitle" placeholder="Book title"></label><label class="check"><input type="checkbox" name="runningHeads">Running heads</label><label class="check"><input type="checkbox" name="folios">Folios</label><label class="check"><input type="checkbox" name="rectoOpeners">Openers on a recto</label></fieldset>
           <fieldset id="scope-override" hidden aria-describedby="override-note"><legend id="override-legend">This piece</legend><label>Size<input name="override.fontSize"></label><label>Leading<input name="override.leading"></label><label>Opens on a recto<select name="override.opensRecto"><option value="">As the book</option><option value="true">Yes</option><option value="false">No</option></select></label><label id="override-head">Recto head<input name="override.headText"></label><p id="override-note" class="override-note"></p></fieldset>
           <datalist id="font-names"><option value="Latin Modern Roman"><option value="TeX Gyre Pagella"><option value="TeX Gyre Termes"><option value="EB Garamond"><option value="Libertinus Serif"><option value="Crimson Pro"></datalist>
-          <div class="design-actions"><span id="design-state"></span><button type="button" id="design-cancel" class="quiet-button">Close</button><button type="submit">Save profile</button></div>
+          <div class="design-actions"><span id="design-state" role="status"></span><button type="button" id="design-discard" class="quiet-button" hidden>Discard edits</button><button type="button" id="design-cancel" class="quiet-button">Close</button><button type="submit">Save profile</button></div>
         </form>
         <div id="pdf-wrap" class="pdf-wrap"><div id="empty-preview" class="empty-preview"><span class="empty-glyph" aria-hidden="true"></span><h3>No proof yet</h3><p>Typeset to see it here.</p></div><div id="proof-viewer" class="proof-viewer hidden"></div><iframe id="pdf" title="Book PDF preview" class="hidden"></iframe></div>
         <details id="preflight-section" class="build-log-section preflight-section"><summary class="log-heading"><span>Preflight</span><span id="preflight-state">Not checked</span></summary><ul id="preflight-list" class="preflight-list"></ul></details>

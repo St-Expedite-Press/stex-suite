@@ -84,7 +84,7 @@ test('routes compatibility aliases, deferred applications, and mounted loopback 
   const alias = await fetch('http://127.0.0.1:4400/texgraph/?book=fixture', { redirect: 'manual' });
   assert.equal(alias.status, 308); assert.equal(alias.headers.get('location'), '/frige/?book=fixture');
   const deferred = await fetch('http://127.0.0.1:4400/eostre/');
-  assert.equal(deferred.status, 200); assert.match(await deferred.text(), /registered in the STEX alpha/);
+  assert.equal(deferred.status, 200); assert.match(await deferred.text(), /Planned\. Not available yet\./);
   const proxied = await fetch('http://127.0.0.1:4400/frige/api/health?book=fixture');
   assert.deepEqual(await proxied.json(), { path: '/frige/api/health?book=fixture', prefix: '/frige' });
   const legacy = await fetch('http://127.0.0.1:4400/api/books');
@@ -115,14 +115,14 @@ test('owns the publishing library and workstation inside the platform shell even
   assert.match(workspace, /does not accept, reject or apply any proposal/);
   assert.match(library, /Book projects/); assert.match(workspace, /id="source"/); assert.match(workspace, /id="proof-viewer"/);
   for (const asset of ['app.js', 'base-path.js', 'lobby.js', 'style.css', 'proof-viewer.js', 'sessions.js', 'thread.js', 'workspace.js']) assert.equal((await fetch(base + '/frige/' + asset)).status, 200);
-  // Settings opens the shared Company screen filtered to Frige; the retired model dialog is gone.
-  assert.match(workspace, /<details id="settings-menu" class="settings-menu"><summary>Settings<\/summary><div class="settings-items"><a id="company-settings" href="\/igor\/team\?app=frige">Company &amp; models<\/a><\/div><\/details>/);
+  // The More menu opens the shared Company screen filtered to Frige; the retired model dialog is gone.
+  assert.match(workspace, /<details id="settings-menu" class="settings-menu"><summary aria-label="More Frige actions">More<\/summary><div class="settings-items"><a id="company-settings" href="\/igor\/team\?app=frige">Company &amp; models<\/a><\/div><\/details>/);
   assert.doesNotMatch(workspace, /configure-models|role="menu"/);
   const retiredDialog = await fetch(base + '/frige/model-settings.js');
   assert.notEqual(retiredDialog.status, 200, 'the retired dialog module is no longer served by Pantheon'); await retiredDialog.arrayBuffer();
   assert.doesNotMatch(await readFile(path.join(appDirectory, 'workspaces', 'frige', 'app.js'), 'utf8'), /model-settings|createModelSettings|configure-models/);
   // Seaxneat's workspace links the same screen, filtered to Seaxneat, as labelled utility navigation.
-  assert.match(await readFile(path.join(appDirectory, 'workspaces', 'seaxneat', 'main.tsx'), 'utf8'), /const companyHref: string = '\/igor\/team\?app=seaxneat';[\s\S]*<nav className="workspace-utilities" aria-label="Workspace settings"><a className="stex-button stex-button--secondary" href=\{companyHref\}>Company &amp; models<\/a><\/nav>/);
+  assert.match(await readFile(path.join(appDirectory, 'workspaces', 'seaxneat', 'main.tsx'), 'utf8'), /const companyHref: string = '\/igor\/team\?app=seaxneat';[\s\S]*<nav className="workspace-utilities" aria-label="Workspace settings"><a className="workspace-link" href=\{companyHref\}>Company &amp; models<\/a><\/nav>/);
   const api = await fetch(base + '/frige/api/stex/publishing/v1/project/graph?book=fixture');
   assert.equal(api.status, 502);
 });
@@ -181,7 +181,7 @@ test('serves the command-center pages with honest states and no mockup records',
     assert.doesNotMatch(page, /Marriage of Heaven|stexpedite\.press|Pantheon Interface|Build completed|undefined/, tab);
   }
   const home = await (await fetch(`${base}/home/`)).text();
-  for (const [studio, state] of [['frige', 'Open'], ['seaxneat', 'Open'], ['eostre', 'Deferred'], ['woden', 'Deferred']]) {
+  for (const [studio, state] of [['frige', 'Open'], ['seaxneat', 'Open'], ['eostre', 'Planned'], ['woden', 'Planned']]) {
     assert.match(home, new RegExp(`<li data-stex-app="${studio}"><a class="studio-card" href="/${studio}/">[\\s\\S]*?<span class="studio-state">${state}`), studio);
   }
   assert.match(home, /<h2 class="igor-name" id="igor-title">Igor<\/h2>/);
@@ -190,8 +190,8 @@ test('serves the command-center pages with honest states and no mockup records',
   // The Igor box is a handoff composer: it opens a conversation in Igor.
   assert.match(home, /<form class="igor-form" novalidate>/);
   assert.match(home, /<button class="stex-button stex-button--primary igor-send" type="submit" aria-label="Send to Igor" disabled>/);
-  assert.match(home, /id="igor-note">Your message opens a new conversation in Igor\.<\/p>/);
-  assert.match(home, /<a class="section-link" href="\/igor\/">All conversations<\/a>/);
+  assert.doesNotMatch(home, /igor-note|Your message opens/);
+  assert.match(home, /<a class="section-link" href="\/igor\/">All conversations <span aria-hidden="true">→<\/span><\/a>/);
   assert.doesNotMatch(home, /Nothing you ask is stored/);
   const script = await readFile(path.join(appDirectory, 'public', 'igor.js'), 'utf8');
   assert.match(script, /fetch\('\/igor\/api\/conversations'/); assert.match(script, /idempotencyKey/); assert.match(script, /location\.assign\(result\.route\)/);
@@ -201,7 +201,7 @@ test('serves the command-center pages with honest states and no mockup records',
   await assertReferences(home, base);
   assert.match(await (await fetch(`${base}/graph/`)).text(), /User Graph and sources/);
   assert.deepEqual(await (await fetch(`${base}/api/knowledge/v1`)).json(), { enabled: false });
-  assert.match(await (await fetch(`${base}/activity/`)).text(), /activity history is not built yet/);
+  assert.match(await (await fetch(`${base}/activity/`)).text(), /Not available yet/);
   const deferred = await (await fetch(`${base}/eostre/`)).text();
   assert.match(deferred, /<html lang="en" data-stex-app="eostre">/);
   assert.match(deferred, /<h1 class="page-title">Ēostre<\/h1>/);
@@ -257,6 +257,15 @@ test('proxies Igor, publishes the v2 registry, and no longer relays turns itself
     assert.equal(seen.length, before, `${route} is composed by Pantheon, not proxied`);
   }
   assert.match(await (await fetch(`${base}/igor/`)).text(), /<a href="\/igor\/" aria-current="page">Igor<\/a>[\s\S]*<a class="utility-link" href="\/igor\/team">Company/);
+  // Instrumental pages carry the phone menu button, hidden until shell-menu.js enhances it; it names the
+  // current destination and never adds a second aria-current. Editorial pages have neither button nor script.
+  const igorPage = await (await fetch(`${base}/igor/`)).text();
+  assert.match(igorPage, /<button class="tabs-menu" type="button" hidden aria-expanded="false" aria-controls="pantheon-menu"><span class="stex-visually-hidden">Pantheon menu: <\/span><span class="tabs-menu__current">Igor<\/span><\/button><ul id="pantheon-menu">/);
+  assert.match(igorPage, /<script type="module" src="\/shell-menu.js">/);
+  assert.equal((igorPage.match(/aria-current="page"/g) || []).length, 1);
+  assert.match(await (await fetch(`${base}/igor/team`)).text(), /tabs-menu__current">Company</);
+  const homeHtml = await (await fetch(`${base}/home/`)).text();
+  assert.doesNotMatch(homeHtml, /tabs-menu|shell-menu/);
   const teamWrite = await fetch(`${base}/igor/team`, { method: 'POST' });
   assert.equal(teamWrite.status, 405); await teamWrite.arrayBuffer();
   // Only the exact page route is composed; neighbouring paths still reach Igor.

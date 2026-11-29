@@ -895,6 +895,48 @@
           "recipe": "scripts/assets/build-media.mjs emblems"
         }
       ]
+    },
+    {
+      "id": "P12",
+      "title": "Material canvas",
+      "owner": "pantheon",
+      "kind": "texture",
+      "revision": 1,
+      "master": {
+        "path": "assets/masters/pantheon/pantheon-material-canvas.png",
+        "sourceName": "158881a1-7f99-4c03-8dd0-0ac643a7033e.png",
+        "sha256": "1604f7cc82262c3d21ccd50f627ce39358f35bdcf14fa726329fa73acc763d8e",
+        "bytes": 2455609,
+        "width": 1536,
+        "height": 1024
+      },
+      "provenance": {
+        "author": "STEX project owner",
+        "rights": "Owned by St. Expedite Press; all rights reserved.",
+        "notes": "Owner-supplied 2026-11-29, owner-approved addition to the institutional material vocabulary. A dark, finely textured material ground (deep teal-black with faint ochre-brown mottling and a fine canvas grain); 1536x1024 RGB PNG, stored unaltered. Environmental ground only: not illustration, and not a replacement for P01, P02, P10, or P11. Fallback colour when unavailable: Abyssal Ink #0B1518. Derivatives are built by the commands in each recipe (not by assets:build)."
+      },
+      "usage": "Environmental ground: editorial negative space, studio entrance surfaces, empty workspace surroundings, navigation surrounds with sufficient contrast, and Igor conversational surroundings. Forbidden: behind manuscripts, code, PDF proofs, generated websites, image canvases, or dense tables; never stacked on components; no gradients, glass effects, or animation emphasis over it.",
+      "alt": "Decorative background (empty alt; aria-hidden on any element that carries it). Fallback: Abyssal Ink #0B1518.",
+      "derivatives": [
+        {
+          "path": "apps/pantheon/public/media/material/pantheon-material-canvas-1536w.webp",
+          "sha256": "cef0eb2b323f7333d500883b3c1a329d2fa6a2e0f9529272b7139998f8d7cbc2",
+          "bytes": 71534,
+          "width": 1536,
+          "height": 1024,
+          "budgetBytes": 100000,
+          "recipe": "ffmpeg -v error -y -i assets/masters/pantheon/pantheon-material-canvas.png -vf scale=1536:-2:flags=lanczos -c:v libwebp -quality 80 -map_metadata -1 -fflags +bitexact apps/pantheon/public/media/material/pantheon-material-canvas-1536w.webp"
+        },
+        {
+          "path": "apps/pantheon/public/media/material/pantheon-material-canvas-768w.webp",
+          "sha256": "d00ed1b13e707ccaaae080f83530f7228724d58c295f033924184fb499caa0a3",
+          "bytes": 6360,
+          "width": 768,
+          "height": 512,
+          "budgetBytes": 30000,
+          "recipe": "ffmpeg -v error -y -i assets/masters/pantheon/pantheon-material-canvas.png -vf scale=768:-2:flags=lanczos -c:v libwebp -quality 80 -map_metadata -1 -fflags +bitexact apps/pantheon/public/media/material/pantheon-material-canvas-768w.webp"
+        }
+      ]
     }
   ]
 }

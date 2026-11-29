@@ -213,6 +213,14 @@ lock, telemetry store, or credential store, and no A0 workflow requires it.
   may consult Knowledge at most once per turn; the inference service runs it,
   sends Knowledge only Igor's question, and labels the reply. No other
   agent-to-agent path exists.
+- **Knowledge is internal-only.** The Knowledge profile is addressable only
+  by Igor's bounded consultation through the inference service. A direct turn
+  or TexGraph request that names it (agent, profile, task, recipient, target
+  or product, or the `x-stex-agent`/`profile`/`task` headers) is refused at
+  the authoritative boundary with `403 KNOWLEDGE_INTERNAL_ONLY`, and the
+  turn path refuses a Knowledge route. Listing and configuring Knowledge in
+  The Company is not conversational access. This is distinct from the User
+  Graph and Pantheon Knowledge Base service.
 - `stex-igor/services/inference` is the only path to remote Hermes. Browsers
   and product apps never receive provider keys or call OpenRouter or any
   provider directly. Browsers talk to their product server (Frige, or the Igor
