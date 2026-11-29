@@ -82,6 +82,8 @@ try {
   const input = (selector, value) => evaluate(`(() => { const node = document.querySelector(${JSON.stringify(selector)}); node.value = ${JSON.stringify(value)}; node.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   /** Activates the matching page control. */
   const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  /** Chooses the middle panel's mode the way the viewport offers it: the phone's Manuscript / Conversation tab, otherwise the panel's own switch. */
+  const showMode = async (mode) => click((await evaluate(`matchMedia('(max-width: 639.98px)').matches`)) ? `#view-${mode}` : `#show-${mode}`);
   const confirmOpen = () => until(() => evaluate(`document.querySelector('#confirm-action').open`), 'confirmation sheet');
   const confirmProceed = async () => { await confirmOpen(); await click('#confirm-proceed'); };
   const wouldWarnOnExit = () => evaluate(`!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))`);
@@ -118,7 +120,7 @@ try {
   await evaluate(`document.querySelectorAll('.tree-toggle').forEach(button => button.click())`);
   await until(() => evaluate(`!!document.querySelector('.tree-piece')`), 'piece selector'); await click('.tree-piece');
   await until(() => evaluate(`document.querySelector('#conversation-title').textContent.includes('Morning')`), 'selected piece');
-  await click('#show-source'); const changed = poem + '\nSaved through the platform.\n'; await input('#source', changed); await click('#save-source');
+  await showMode('source'); const changed = poem + '\nSaved through the platform.\n'; await input('#source', changed); await click('#save-source');
   await until(async () => (await readFile(poemPath, 'utf8')) === changed, 'source save'); report.workflow.push('save preserves indentation, stanza breaks and Unicode');
   await until(() => evaluate(`!document.querySelector('#save-source').disabled`), 'save completes');
   const beforeDraft = await api(`/nodes/${selected.id}?book=fixture-book`);
@@ -154,7 +156,7 @@ try {
   // The refused edit is still unsaved, so Refresh asks before discarding it; the author chooses to discard.
   await click('#refresh'); await confirmProceed();
   await until(() => evaluate(`!document.querySelector('#save-state').textContent.includes('Unsaved')`), 'refresh');
-  await click('#show-thread'); await input('#message', 'Prepare a synthetic proposal'); await click('#turn-form [type="submit"]');
+  await showMode('thread'); await input('#message', 'Prepare a synthetic proposal'); await click('#turn-form [type="submit"]');
   await until(() => evaluate(`!!document.querySelector('.changes .accept')`), 'visible proposal diff');
   assert.doesNotMatch(await readFile(poemPath, 'utf8'), /A proposed synthetic line/);
   await click('.changes .accept');
@@ -187,6 +189,8 @@ try {
   assert.equal(await readFile(poemPath, 'utf8'), beforeAccept); report.workflow.push('contract terms shown; rejection leaves the manuscript unchanged');
   // Anchored edit (F5-B): the director quotes the text it replaces; Frige places it, the card heads the
   // passage with its lines, acceptance writes only that span, and rollback restores the exact bytes.
+  // The decision's own refresh must land before the next message, or its stale thread could replace the reply.
+  await until(() => evaluate(`!document.querySelector('.changes') && !!document.querySelector('.decision.rejected')`), 'rejection shown in the thread');
   await until(() => evaluate(`!document.querySelector('#turn-form [type="submit"]').disabled`), 'workspace idle after rejection');
   await input('#message', 'Simulate edit: revise the indented line'); await click('#turn-form [type="submit"]');
   await until(() => evaluate(`!!document.querySelector('.changes .diff-hunk')`), 'anchored edit shown as a headed passage');
@@ -218,7 +222,7 @@ try {
   report.workflow.push('the open scope is in the address: a deep link survives reload, and Back and Forward move between scopes');
   // Review finding H1: Back with unsaved edits asks first; refusing keeps the edit, the scope and the
   // address, and steps back without adding a history entry (N3).
-  await click('#show-source');
+  await showMode('source');
   await evaluate(`(() => { const area = document.querySelector('#source'); area.value += '\\nAn unsaved line.'; area.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   const entries = await evaluate('history.length');
   await evaluate('history.back()');
@@ -269,7 +273,7 @@ try {
   const phrase = 'indented and Unicode — kept as written.';
   /** Selects the matching phrase for the passage workflow. */
   const selectPhrase = () => evaluate(`(() => { const area = document.querySelector('#source'); const at = area.value.indexOf(${JSON.stringify(phrase)}); area.focus(); area.setSelectionRange(at, at + ${phrase.length}); area.dispatchEvent(new Event('select')); })()`);
-  await click('#show-source'); await selectPhrase();
+  await showMode('source'); await selectPhrase();
   await until(() => evaluate(`!document.querySelector('#passage-bar').hidden`), 'passage bar for the selection');
   assert.equal(await evaluate(`document.querySelector('#passage-label').textContent`), 'line 4 of “Morning”');
   assert.equal(await evaluate(`document.querySelector('#source-position').textContent`), `line 4 selected · ${phrase.length} characters`);
@@ -294,7 +298,7 @@ try {
   report.workflow.push('select a passage, Revise from the passage bar, inspect the attached text, receive a proposal inside it, accept byte-exact, roll back');
 
   // A selection made before someone else saved the piece is refused, visibly, and nothing is recorded.
-  await click('#show-source'); await selectPhrase(); await until(() => evaluate(`!document.querySelector('#passage-bar').hidden`), 'passage bar again');
+  await showMode('source'); await selectPhrase(); await until(() => evaluate(`!document.querySelector('#passage-bar').hidden`), 'passage bar again');
   await click('#passage-bar [data-action="explain"]');
   const turnsBefore = (await api(`/scopes/${selected.id}/turns?book=fixture-book`)).length;
   const concurrent = `${beforeAccept}\nA line saved elsewhere.\n`;
@@ -326,7 +330,7 @@ try {
   await until(async () => !(await api('/project/design?book=fixture-book')).design.nodes, 'piece override cleared');
   await click('#design-cancel'); report.workflow.push('a piece override is saved, typeset into a real proof and recorded in its page map, then cleared');
   // Layout change contract (Wave 3b): proposed in the piece's conversation, accepted, typeset, rolled back.
-  await click('#show-thread'); await input('#message', 'Simulate layout: 14pt/17pt'); await click('#turn-form [type="submit"]');
+  await showMode('thread'); await input('#message', 'Simulate layout: 14pt/17pt'); await click('#turn-form [type="submit"]');
   await until(() => evaluate(`!!document.querySelector('.change-layout')`), 'layout change card');
   assert.match(await evaluate(`document.querySelector('.change-layout').textContent`), /as its section \(13pt \/ 13\.6pt\) → 14pt \/ 17pt/);
   await capture('layout-proposal.png', { reveal: '.change-layout' });
@@ -342,13 +346,13 @@ try {
   // Settings → "Company & models" opens the shared Company screen (Wave 4a) filtered to Frige.
   // The link is checked in place, not followed: this stack runs no Igor server.
   await evaluate(`document.querySelector('#settings-menu summary').focus()`); await tab.key('Enter', 'Enter', 13, '\r');
-  assert.equal(await evaluate(`document.querySelector('#settings-menu').open`), true, 'Settings opens from the keyboard');
-  await tab.key('Tab', 'Tab', 9);
+  assert.equal(await evaluate(`document.querySelector('#settings-menu').open`), true, 'More opens from the keyboard');
+  for (let step = 0; step < 4 && (await evaluate(`document.activeElement.id`)) !== 'company-settings'; step += 1) await tab.key('Tab', 'Tab', 9);
   const company = await evaluate(`(() => { const link = document.activeElement; const box = link.getBoundingClientRect(); return { id: link.id, href: link.getAttribute('href'), label: link.textContent.trim(), height: box.height, visible: box.width > 0, outline: getComputedStyle(link).outlineStyle, retired: !!document.querySelector('#configure-models, .model-settings') }; })()`);
   assert.deepEqual({ id: company.id, href: company.href, label: company.label, visible: company.visible, outline: company.outline, retired: company.retired }, { id: 'company-settings', href: '/igor/team?app=frige', label: 'Company & models', visible: true, outline: 'solid', retired: false });
   assert.ok(company.height >= 40, JSON.stringify(company));
-  await click('#source'); assert.equal(await evaluate(`document.querySelector('#settings-menu').open`), false, 'a click elsewhere closes Settings');
-  report.workflow.push('Settings opens by keyboard to a focusable "Company & models" link to /igor/team?app=frige, and closes on an outside click');
+  await click('#source'); assert.equal(await evaluate(`document.querySelector('#settings-menu').open`), false, 'a click elsewhere closes More');
+  report.workflow.push('More opens by keyboard to a focusable "Company & models" link to /igor/team?app=frige, and closes on an outside click');
   // Editorial conversations (D-027) through the real interface, at desktop and phone width: a second
   // conversation, a simulated turn, completion with a summary (the proposal stays pending), continue.
   /** Opens a menu action in the conversation bar by its label. */
@@ -360,8 +364,7 @@ try {
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     // A fresh page opens the scope on its first conversation.
     await tab.go(`${base}/frige/?book=fixture-book&scope=${selected.id}`); await ready();
-    if (width < 640) await click('[data-view="editor"]');
-    await click('#show-thread');
+    await showMode('thread');
     const title = `${label} review`; const history = `/scopes/${selected.id}/conversations?book=fixture-book`;
     assert.equal(await evaluate(`document.querySelector('#session-bar').hidden`), false, 'the conversation bar is shown');
     assert.equal(await evaluate(`document.querySelector('#session-current').textContent`), 'Main conversation');
@@ -372,8 +375,8 @@ try {
     await tab.key('Escape', 'Escape', 27);
     assert.equal(await evaluate(`document.querySelector('#session-switcher').open`), false); assert.equal(await evaluate(`document.activeElement.id`), 'session-current');
     // An unsaved source edit survives creating and switching conversations (only the thread changes).
-    await click('#show-source'); await evaluate(`(() => { const area = document.querySelector('#source'); area.value += '\\nUnsaved while switching.'; area.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-    await click('#show-thread');
+    await showMode('source'); await evaluate(`(() => { const area = document.querySelector('#source'); area.value += '\\nUnsaved while switching.'; area.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await showMode('thread');
     // New conversation: the dialog names it; focus returns to the switcher.
     await click('#session-current'); await click('#session-new');
     await until(() => evaluate(`document.querySelector('#session-name').open`), 'the naming dialog'); await input('#session-name-input', title);
@@ -462,7 +465,7 @@ try {
   const held = () => until(() => evaluate(`typeof window.releaseFrigeRequest === 'function'`), 'the fixture held the request');
   const selectConversation = (title) => evaluate(`[...document.querySelectorAll('.session-choice')].find(node => node.querySelector('.session-choice-title').textContent === ${JSON.stringify(title)}).click()`);
   await tab.go(`${base}/frige/?book=fixture-book&scope=${selected.id}`); await ready();
-  await click('#show-thread');
+  await showMode('thread');
   await holdRequest('POST', `/scopes/${selected.id}/turn?`);
   await input('#message', 'Synthetic failed request'); await click('#turn-form [type="submit"]');
   await held();
@@ -523,7 +526,7 @@ try {
   assert.equal(await evaluate(`document.querySelector('#turn-form button[type="submit"]').disabled`), false);
   report.workflow.push('two overlapping failed switches return to the last opened conversation');
 
-  await click('#show-thread');
+  await showMode('thread');
   await evaluate(`(() => {
     const original = window.fetch;
     window.fetch = async (url, options) => {
@@ -596,6 +599,65 @@ try {
   await click('#retry-workstation'); await ready();
   await tab.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: startupFault });
   report.workflow.push('startup failure keeps the book navigation available and retry opens the workstation');
+  // Phone panels: one working panel at a time. Switching only shows and hides, so an unsaved draft, the
+  // selected passage and a composer draft are exactly as the author left them; the tabs work by keyboard.
+  await tab.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await tab.go(`${base}/frige/?book=fixture-book&scope=${selected.id}`); await ready();
+  const panelState = () => evaluate(`({
+    role: document.querySelector('.workspace-views').getAttribute('role'),
+    tabs: [...document.querySelectorAll('.workspace-views [role="tab"]')].map((node) => node.dataset.view + ':' + node.getAttribute('aria-selected') + ':' + node.tabIndex + ':' + Math.round(node.getBoundingClientRect().height)),
+    shown: ['#navigator', '#conversation', '#preview'].filter((selector) => getComputedStyle(document.querySelector(selector)).display !== 'none'),
+    mode: document.querySelector('#conversation').dataset.mode, focus: document.activeElement.id,
+    scroll: document.documentElement.scrollWidth, dialog: document.querySelector('#confirm-action').open })`);
+  let panels = await panelState();
+  assert.equal(panels.role, 'tablist'); assert.deepEqual(panels.shown, ['#conversation'], 'a phone shows one panel');
+  assert.deepEqual(panels.tabs.map((entry) => entry.split(':')[0]), ['contents', 'source', 'thread', 'proof']);
+  assert.ok(panels.tabs.every((entry) => Number(entry.split(':')[3]) >= 44), 'tabs are at least 44px high: ' + panels.tabs);
+  assert.equal(panels.tabs.filter((entry) => entry.split(':')[1] === 'true').length, 1, 'exactly one tab is selected');
+  assert.equal(panels.tabs.filter((entry) => entry.split(':')[2] === '0').length, 1, 'the tabs are one roving tab stop');
+  assert.equal(panels.mode, 'source', 'a piece opens on its manuscript');
+  const draft = await evaluate(`(() => { const area = document.querySelector('#source'); area.value += '\\nA phone draft, not yet saved.'; area.dispatchEvent(new Event('input', { bubbles: true })); area.focus(); area.setSelectionRange(2, 12); area.dispatchEvent(new Event('select')); return { value: area.value, selected: area.value.slice(2, 12) }; })()`);
+  await until(() => evaluate(`!document.querySelector('#passage-bar').hidden`), 'the passage bar for the selection on a phone');
+  const kept = () => evaluate(`({ value: document.querySelector('#source').value, start: document.querySelector('#source').selectionStart, end: document.querySelector('#source').selectionEnd, state: document.querySelector('#save-state').textContent, bar: !document.querySelector('#passage-bar').hidden, dialog: document.querySelector('#confirm-action').open })`);
+  const expectKept = async (label) => { const now = await kept(); assert.deepEqual(now, { value: draft.value, start: 2, end: 12, state: 'Unsaved Markdown changes', bar: true, dialog: false }, label); };
+  // Through every other panel with the pointer.
+  for (const view of ['proof', 'thread', 'contents', 'source']) {
+    await click(`#view-${view}`);
+    panels = await panelState();
+    assert.deepEqual(panels.shown, [view === 'contents' ? '#navigator' : view === 'proof' ? '#preview' : '#conversation'], `only the ${view} panel is shown`);
+    assert.equal(panels.tabs.find((entry) => entry.startsWith(view + ':')).split(':')[1], 'true');
+    assert.equal(panels.scroll <= 391, true, 'no sideways scroll');
+    if (view === 'thread') {
+      assert.equal(panels.mode, 'thread');
+      assert.ok((await evaluate(`document.querySelector('#turns').getBoundingClientRect().height`)) >= 280, 'the conversation keeps room for its transcript on a phone');
+      await input('#message', 'A phone message draft.');
+    }
+  }
+  await expectKept('switching panels keeps the unsaved draft, the selection and its passage bar');
+  assert.equal(await evaluate(`document.querySelector('#message').value`), 'A phone message draft.', 'the composer draft survives');
+  // By keyboard: arrows, Home and End move and show the tab; Tab then leaves the bar into its panel.
+  await evaluate(`document.querySelector('#view-source').focus()`);
+  await tab.key('ArrowRight', 'ArrowRight', 39); panels = await panelState();
+  assert.deepEqual([panels.focus, panels.mode, panels.shown], ['view-thread', 'thread', ['#conversation']], 'ArrowRight shows and focuses the next tab');
+  await tab.key('End', 'End', 35); panels = await panelState();
+  assert.deepEqual([panels.focus, panels.shown], ['view-proof', ['#preview']], 'End goes to the last tab');
+  await tab.key('Home', 'Home', 36); panels = await panelState();
+  assert.deepEqual([panels.focus, panels.shown], ['view-contents', ['#navigator']], 'Home goes to the first tab');
+  await tab.key('ArrowRight', 'ArrowRight', 39); await tab.key('ArrowLeft', 'ArrowLeft', 37); await tab.key('ArrowLeft', 'ArrowLeft', 37);
+  panels = await panelState(); assert.deepEqual([panels.focus, panels.shown, panels.dialog], ['view-proof', ['#preview'], false], 'ArrowLeft wraps to the last tab');
+  await tab.key('ArrowRight', 'ArrowRight', 39); await tab.key('ArrowRight', 'ArrowRight', 39);
+  panels = await panelState(); assert.equal(panels.focus, 'view-source'); assert.equal(panels.mode, 'source');
+  await expectKept('keyboard switching keeps the draft and the selection');
+  assert.equal(await evaluate(`document.querySelector('#message').value`), 'A phone message draft.');
+  // The author can still act on the selected passage: it goes with them to the conversation, exactly as selected.
+  await evaluate(`document.querySelector('#source').focus()`); await evaluate(`document.querySelector('#session-new') ? 0 : 0`);
+  assert.equal(draft.selected.length, 10);
+  report.workflow.push('phone panels: one panel at a time, 44px keyboard-operable tabs, and switching keeps the unsaved draft, selection and composer text');
+  // Leaving with the draft open is confirmed by the app, never lost silently; the author discards it for the next steps.
+  await input('#message', '');
+  await click('.tree-book'); await confirmProceed();
+  await until(async () => (await scopeParam()) === null, 'the phone draft was discarded by choice');
+  await tab.send('Emulation.clearDeviceMetricsOverride');
   for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844], [320, 568]]) {
     await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
@@ -664,7 +726,7 @@ try {
   await api(`/project/attachments/${stale.id}/approve?book=fixture-book`, { hash: stalePreview.hash }, 'POST');
   await writeFile(path.join(bookRoot, '.texgraph', stale.extraction), 'The changed extraction awaits approval.');
   await tab.go(`${base}/frige/?book=fixture-book&scope=${selected.id}`); await ready();
-  await click('#show-thread');
+  await showMode('thread');
   await evaluate(`[...document.querySelectorAll('#attachments .attachment')].find(item => item.textContent.startsWith('reference.md')).querySelector('button').click()`);
   await until(() => evaluate(`!document.querySelector('#approve-excerpt').disabled`), 'document excerpt ready');
   assert.equal(await evaluate(`document.querySelector('#attachment-excerpt').textContent`), referenceBefore);

@@ -5,14 +5,19 @@
 .frige-lobby { min-height: 100svh; background: var(--stex-bg); }
 
 .page { max-width: 1200px; margin: 0 auto; padding: var(--stex-space-6) clamp(16px, 4vw, 64px) var(--stex-space-8); }
-.page-head { margin-bottom: var(--stex-space-6); }
+.page-head { margin-bottom: var(--stex-space-5); }
 .eyebrow { margin: 0 0 var(--stex-space-2); color: var(--stex-accent); font: 600 12px/1.2 var(--stex-font-sans); letter-spacing: .14em; text-transform: uppercase; }
 .page-title { margin: 0 0 var(--stex-space-3); font: 500 clamp(32px, 4vw, 44px)/1.1 var(--stex-font-display); }
 .page-lede { max-width: 40rem; margin: 0; color: var(--stex-text-secondary); }
-.section-title { margin: 0 0 var(--stex-space-4); font: 500 32px/1.15 var(--stex-font-display); }
 
-/* Create a book: one ruled box, labels above fields. */
-.create-project { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: var(--stex-space-3) var(--stex-space-4); margin: 0 0 var(--stex-space-5); padding: var(--stex-space-4) var(--stex-space-5); background: var(--stex-surface); border: var(--stex-hairline) solid var(--stex-border-decor); border-inline-start: 3px solid var(--stex-accent); border-radius: var(--stex-radius); }
+/* Create a book: a disclosure under the library (open when the library is empty); labels above fields. */
+.new-book { margin-top: var(--stex-space-5); }
+.new-book summary { display: inline-flex; align-items: center; min-height: var(--stex-control-height); padding: 0 var(--stex-space-3); border: var(--stex-hairline) solid var(--stex-border-control); border-radius: var(--stex-radius-control); color: var(--stex-text); font: 500 14px/1 var(--stex-font-sans); cursor: pointer; list-style: none; }
+.new-book summary::-webkit-details-marker { display: none; }
+.new-book summary::before { content: "+" / ""; margin-inline-end: var(--stex-space-2); color: var(--stex-accent); font-size: 18px; }
+.new-book[open] summary::before { content: "2" / ""; }
+.new-book summary:hover { background: var(--stex-surface-hover); }
+.create-project { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: var(--stex-space-3) var(--stex-space-4); margin: var(--stex-space-3) 0 0; padding: var(--stex-space-4) var(--stex-space-5); background: var(--stex-surface); border-inline-start: 3px solid var(--stex-accent); border-radius: var(--stex-radius); }
 /* Label text (and its "(optional)") on one line, the field below at full width. */
 .create-project label { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--stex-space-1); color: var(--stex-text-secondary); font: 600 12px/1.3 var(--stex-font-sans); letter-spacing: .06em; text-transform: uppercase; }
 .create-project label span { color: var(--stex-text-muted); font-weight: 400; letter-spacing: 0; text-transform: none; }
@@ -31,12 +36,15 @@
 .mark { width: 28px; height: 28px; background: var(--stex-accent); -webkit-mask: url("design-system/icons/book-open.svg") center / contain no-repeat; mask: url("design-system/icons/book-open.svg") center / contain no-repeat; }
 .project-copy { display: grid; min-width: 0; gap: 2px; }
 .project strong { overflow: hidden; font: 500 19px/1.3 var(--stex-font-serif); text-overflow: ellipsis; white-space: nowrap; }
-.project small { overflow: hidden; color: var(--stex-text-muted); font: 400 12px/1.4 var(--stex-font-mono); text-overflow: ellipsis; white-space: nowrap; }
-.go { color: var(--stex-text-muted); font-size: 20px; }
+.project small { overflow: hidden; color: var(--stex-text-secondary); font: 400 14px/1.4 var(--stex-font-sans); text-overflow: ellipsis; white-space: nowrap; }
+.project small:empty { display: none; }
+.go { color: var(--stex-text-secondary); font: 500 14px/1 var(--stex-font-sans); white-space: nowrap; }
 .empty { margin: var(--stex-space-4) 0; color: var(--stex-text-secondary); }
 .error { color: var(--stex-error); }
 
 @media (max-width: 719.98px) {
+  .project .go { font-size: 0; }
+  .project .go [aria-hidden] { font-size: 20px; }
   .create-project { grid-template-columns: minmax(0, 1fr); padding: var(--stex-space-4); }
   .project { padding-inline: var(--stex-space-4); gap: var(--stex-space-3); }
 }

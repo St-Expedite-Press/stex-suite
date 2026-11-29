@@ -115,14 +115,14 @@ test('owns the publishing library and workstation inside the platform shell even
   assert.match(workspace, /does not accept, reject or apply any proposal/);
   assert.match(library, /Book projects/); assert.match(workspace, /id="source"/); assert.match(workspace, /id="proof-viewer"/);
   for (const asset of ['app.js', 'base-path.js', 'lobby.js', 'style.css', 'proof-viewer.js', 'sessions.js', 'thread.js', 'workspace.js']) assert.equal((await fetch(base + '/frige/' + asset)).status, 200);
-  // Settings opens the shared Company screen filtered to Frige; the retired model dialog is gone.
-  assert.match(workspace, /<details id="settings-menu" class="settings-menu"><summary>Settings<\/summary><div class="settings-items"><a id="company-settings" href="\/igor\/team\?app=frige">Company &amp; models<\/a><\/div><\/details>/);
+  // The More menu opens the shared Company screen filtered to Frige; the retired model dialog is gone.
+  assert.match(workspace, /<details id="settings-menu" class="settings-menu"><summary aria-label="More Frige actions">More<\/summary><div class="settings-items"><a id="company-settings" href="\/igor\/team\?app=frige">Company &amp; models<\/a><\/div><\/details>/);
   assert.doesNotMatch(workspace, /configure-models|role="menu"/);
   const retiredDialog = await fetch(base + '/frige/model-settings.js');
   assert.notEqual(retiredDialog.status, 200, 'the retired dialog module is no longer served by Pantheon'); await retiredDialog.arrayBuffer();
   assert.doesNotMatch(await readFile(path.join(appDirectory, 'workspaces', 'frige', 'app.js'), 'utf8'), /model-settings|createModelSettings|configure-models/);
   // Seaxneat's workspace links the same screen, filtered to Seaxneat, as labelled utility navigation.
-  assert.match(await readFile(path.join(appDirectory, 'workspaces', 'seaxneat', 'main.tsx'), 'utf8'), /const companyHref: string = '\/igor\/team\?app=seaxneat';[\s\S]*<nav className="workspace-utilities" aria-label="Workspace settings"><a className="stex-button stex-button--secondary" href=\{companyHref\}>Company &amp; models<\/a><\/nav>/);
+  assert.match(await readFile(path.join(appDirectory, 'workspaces', 'seaxneat', 'main.tsx'), 'utf8'), /const companyHref: string = '\/igor\/team\?app=seaxneat';[\s\S]*<nav className="workspace-utilities" aria-label="Workspace settings"><a className="workspace-link" href=\{companyHref\}>Company &amp; models<\/a><\/nav>/);
   const api = await fetch(base + '/frige/api/stex/publishing/v1/project/graph?book=fixture');
   assert.equal(api.status, 502);
 });

@@ -9,8 +9,13 @@ import { MAIN, connectSessions, turnPath, turnsPath } from './sessions.js';
 /** Selects the element with the supplied identifier. */
 const $ = (selector) => document.querySelector(selector);
 const book = new URLSearchParams(location.search).get('book');
-if (book) { const link = document.createElement('a'); link.className = 'quiet-button'; link.href = '/igor/new?project=' + encodeURIComponent('stex://frige/project/' + book); link.textContent = 'Discuss with Igor'; document.querySelector('.publishing-toolbar').append(link); }
-if (book) { const link = document.createElement('a'); link.className = 'quiet-button'; link.href = '/graph/?project=' + encodeURIComponent('stex://frige/project/' + book); link.textContent = 'Project knowledge'; document.querySelector('.publishing-toolbar').append(link); }
+// The studio bar keeps the way back to the library; the rest of the book's hand-offs sit in its More menu.
+if (book) {
+  const items = document.querySelector('.publishing-toolbar .settings-items');
+  for (const [path, label] of [['/igor/new?project=', 'Discuss with Igor'], ['/graph/?project=', 'Project knowledge']]) {
+    const link = document.createElement('a'); link.href = path + encodeURIComponent('stex://frige/project/' + book); link.textContent = label; items.append(link);
+  }
+}
 // `pending` counts undecided proposals per piece across the book (from the engine's contract history);
 const state = {
   graph: null, node: null, scope: null, filter: '', view: 'thread', pending: new Map(),
@@ -179,7 +184,7 @@ function renderNodes() {
   $('#book-summary').textContent = `${plural(pieces, 'piece')} · ${plural(sections, 'section')}`;
   $('#tree-count').textContent = query ? `${shown} of ${plural(pieces + unlisted.length, 'piece')}` : '';
   const count = graph.diagnostics.length;
-  $('#diagnostics').textContent = count ? `${count} review flag${count === 1 ? '' : 's'}` : 'No review flags';
+  $('#diagnostics').textContent = count ? `${count} review flag${count === 1 ? '' : 's'}` : '';
   $('#diagnostics').title = graph.diagnostics.map((entry) => `${entry.nodePath}: ${entry.message}`).join('\n');
   if (focused) $(`#book-tree [data-tree-id="${CSS.escape(focused)}"]`)?.focus();
 }
@@ -265,7 +270,12 @@ function renderTurns({ follow = false } = {}) {
 /** Activates the selected workspace pane. */
 function setView(view) {
   state.view = view;
+  $('#conversation').dataset.mode = view; $('.studio-shell').dataset.mode = view;
+  if (state.scope) renderContext();
+  // workspace.js follows this to keep its phone tabs in step.
+  document.dispatchEvent(new CustomEvent('frige:mode', { detail: view }));
   $('#show-thread').setAttribute('aria-selected', String(view === 'thread')); $('#show-source').setAttribute('aria-selected', String(view === 'source'));
+  $('#show-thread').tabIndex = view === 'thread' ? 0 : -1; $('#show-source').tabIndex = view === 'source' ? 0 : -1;
   $('#source-panel').classList.toggle('hidden', view !== 'source'); $('#turns').classList.toggle('hidden', view !== 'thread');
   // Returning to the source shows the attached passage selected again, while it still describes this text.
   const passage = state.scope ? threadFor().passage : null;
@@ -349,10 +359,16 @@ const buildPlan = (scope) => (scope.kind === 'book'
   ? { label: 'Typeset book', mode: 'prefix' }
   : { label: scope.kind === 'node' ? 'Typeset page' : 'Typeset section', mode: 'isolated' });
 
+/** Names the open panel and the scope it concerns above the work. */
+function renderContext() {
+  const scope = state.scope; const kind = scope.kind === 'book' ? 'whole book' : scope.kind === 'node' ? 'page' : 'section';
+  $('#conversation-context').textContent = `${state.view === 'source' ? 'Manuscript' : 'Conversation'} · ${kind}`;
+}
+
 /** Displays the selected manuscript source and current revision. */
 function renderNode({ replaceSource = true } = {}) {
   const scope = state.scope || scopeFor(state.node.id); const subject = scopeSubject(scope);
-  $('#conversation-context').textContent = `Conversation · ${scope.kind === 'book' ? 'whole book' : scope.kind === 'node' ? 'page' : 'section'}`;
+  renderContext();
   $('#conversation-title').textContent = scope.title;
   $('#composer-scope').textContent = `To ${subject.short}${sessions.suffix()}`;
   $('#message').placeholder = `Message ${subject.name}…`;
@@ -650,7 +666,8 @@ function renderLiveBuild() {
   const button = $('#send-live-build');
   if (!button) return;
   const matchingHandoff = scopeFor(state.liveBuild?.targetScope?.id)?.id === state.scope?.id ? state.liveBuild : null;
-  button.disabled = !proofIsCurrent();
+  // Staging needs a current whole-book proof; without one the control is absent and the line below says why.
+  button.hidden = !proofIsCurrent();
   if (matchingHandoff?.status === 'queued-locally') {
     $('#live-build-state').textContent = `Staged locally at ${new Date(matchingHandoff.queuedAt).toLocaleTimeString()}; not sent to a remote build.`;
   } else if (proofIsCurrent()) {
@@ -849,6 +866,8 @@ function choosePassageAction(action) {
   if (!current || Object.values(PASSAGE_ACTIONS).some((entry) => entry.prompt === current)) input.value = PASSAGE_ACTIONS[action].prompt;
   thread.message = input.value;
   renderPassageChip(); sizeComposer();
+  // On a phone the composer lives in the Conversation tab: the passage goes with the author there.
+  if (matchMedia('(max-width: 639.98px)').matches) setView('thread');
   input.focus(); input.setSelectionRange(input.value.length, input.value.length);
 }
 
@@ -1210,7 +1229,7 @@ async function sendLiveBuild() {
   const button = $('#send-live-build'); button.disabled = true; button.textContent = 'Staging…';
   try { state.liveBuild = await request('/api/project/live-build', { method: 'POST', body: JSON.stringify({ scopeId: scope.id }) }); renderLiveBuild(); }
   catch (error) { $('#live-build-state').textContent = error.message; }
-  finally { button.textContent = 'Send to live build'; renderLiveBuild(); }
+  finally { button.textContent = 'Stage for live build'; renderLiveBuild(); }
 }
 
 /** Refreshes the current view or project data from its owner. */
@@ -1302,6 +1321,14 @@ async function bootstrap() {
   $('#message').addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendTurn(); } });
   $('#message').addEventListener('input', (event) => { threadFor().message = event.target.value; sizeComposer(); });
   $('#show-thread').addEventListener('click', () => setView('thread')); $('#show-source').addEventListener('click', () => setView('source'));
+  // The phone tabs (workspace.js) choose the same two modes.
+  document.addEventListener('frige:set-mode', (event) => { if (state.scope && (event.detail === 'thread' || event.detail === 'source')) setView(event.detail); });
+  // The segmented switch is a tablist: arrow keys move between its two tabs.
+  $('.view-switch').addEventListener('keydown', (event) => {
+    const keys = { ArrowLeft: 'source', ArrowUp: 'source', Home: 'source', ArrowRight: 'thread', ArrowDown: 'thread', End: 'thread' };
+    if (!(event.key in keys) || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault(); setView(keys[event.key]); $(`#show-${keys[event.key]}`).focus();
+  });
   $('#save-source').addEventListener('click', saveSource); $('#build').addEventListener('click', () => build()); $('#build-book').addEventListener('click', () => build({ wholeBook: true }));
   connectRevisionHistory({
     request,
