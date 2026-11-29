@@ -67,14 +67,15 @@ export const turnPath = (scopeId, conversationId) => (conversationId === MAIN ? 
  * @param {() => object | null} options.getChangeSet  The scope's current contract, for the pending-proposal notice.
  * @param {(conversationId: string) => Promise<void>} options.onSwitch  Loads and renders the chosen conversation's thread.
  * @param {() => void} options.onChange  Called after the lifecycle may have changed, so the composer can follow it.
+ * @param {() => void} options.onSwitchError  Restores the thread and composer after a failed switch.
  * @returns {{ fetchFor: (scopeId: string) => Promise<{ list: Conversation[], failure: Error | null }>, adopt: (scopeId: string, fetched: { list: Conversation[], failure: Error | null }) => void, refresh: () => Promise<void>, id: () => string, current: () => Conversation, closed: () => boolean, suffix: () => string, render: () => void }}
  */
-export function connectSessions({ request, getChangeSet, onSwitch, onChange }) {
+export function connectSessions({ request, getChangeSet, onSwitch, onChange, onSwitchError }) {
   const find = (selector) => document.querySelector(selector);
   const bar = find('#session-bar'); const switcher = find('#session-switcher'); const actionsMenu = find('#session-actions');
   const list = find('#session-list'); const showArchived = find('#session-show-archived'); const note = find('#session-note');
-  /** @type {{ scopeId: string | null, list: Conversation[], id: string, failure: (Error & { status?: number }) | null, scroll: Map<string, number>, ticket: number }} */
-  const state = { scopeId: null, list: [], id: MAIN, failure: null, scroll: new Map(), ticket: 0 };
+  /** @type {{ scopeId: string | null, list: Conversation[], id: string, openedId: string, failure: (Error & { status?: number }) | null, scroll: Map<string, number>, ticket: number }} */
+  const state = { scopeId: null, list: [], id: MAIN, openedId: MAIN, failure: null, scroll: new Map(), ticket: 0 };
   const synthetic = () => ({ id: MAIN, main: true, title: 'Main conversation', lifecycle: 'active', archived: false, continuedFrom: null, summaryRevision: null, turnCount: 0 });
   const route = (id = state.id) => `/api/scopes/${state.scopeId}/conversations${id ? `/${id}` : ''}`;
   const json = (method, body) => ({ method, body: JSON.stringify(body) });
@@ -97,7 +98,7 @@ export function connectSessions({ request, getChangeSet, onSwitch, onChange }) {
 
   /** Shows a scope's conversations and opens its first one. A scope change forgets the previous scope's scroll positions. */
   function adopt(scopeId, { list: listed, failure }) {
-    state.scopeId = scopeId; state.id = MAIN; state.scroll.clear(); state.list = listed; state.failure = failure; state.ticket += 1;
+    state.scopeId = scopeId; state.id = MAIN; state.openedId = MAIN; state.scroll.clear(); state.list = listed; state.failure = failure; state.ticket += 1;
     render();
   }
 
@@ -105,7 +106,7 @@ export function connectSessions({ request, getChangeSet, onSwitch, onChange }) {
   async function refresh() {
     const scopeId = state.scopeId; const ticket = state.ticket;
     try { const listed = await request(route('')); if (scopeId === state.scopeId && ticket === state.ticket) { state.list = listed.conversations; state.failure = null; } }
-    catch (error) { if (scopeId === state.scopeId) state.failure = error; }
+    catch (error) { if (scopeId === state.scopeId && ticket === state.ticket) state.failure = error; }
     render(); onChange();
   }
 
@@ -193,12 +194,19 @@ export function connectSessions({ request, getChangeSet, onSwitch, onChange }) {
   /** Opens another conversation of the scope: only the thread changes. */
   async function switchTo(id, opener = find('#session-current')) {
     const thread = find('#turns');
+    const ticket = ++state.ticket;
     state.scroll.set(state.id, thread.scrollTop);
-    const previous = state.id; state.id = id; render();
+    state.id = id; render();
     try { await onSwitch(id); }
-    catch (error) { state.id = previous; render(); note.replaceChildren(element('p', 'session-error', `That conversation could not be opened: ${error.message}`)); note.hidden = false; }
+    catch (error) {
+      if (ticket !== state.ticket) return;
+      state.id = state.openedId; onSwitchError();
+      note.replaceChildren(element('p', 'session-error', `That conversation could not be opened: ${error.message}`)); note.hidden = false;
+    }
+    if (ticket !== state.ticket) return;
+    state.openedId = state.id;
     // A thread seen before returns to where it was left; a new one starts at its end.
-    thread.scrollTop = state.scroll.has(id) ? state.scroll.get(id) : thread.scrollHeight;
+    thread.scrollTop = state.scroll.get(state.id) ?? thread.scrollHeight;
     onChange(); opener?.focus?.();
   }
 

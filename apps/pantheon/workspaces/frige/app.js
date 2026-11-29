@@ -12,8 +12,13 @@ const book = new URLSearchParams(location.search).get('book');
 if (book) { const link = document.createElement('a'); link.className = 'quiet-button'; link.href = '/igor/new?project=' + encodeURIComponent('stex://frige/project/' + book); link.textContent = 'Discuss with Igor'; document.querySelector('.publishing-toolbar').append(link); }
 if (book) { const link = document.createElement('a'); link.className = 'quiet-button'; link.href = '/graph/?project=' + encodeURIComponent('stex://frige/project/' + book); link.textContent = 'Project knowledge'; document.querySelector('.publishing-toolbar').append(link); }
 // `pending` counts undecided proposals per piece across the book (from the engine's contract history);
-// `passage` is the selected passage attached to the next message; `filter` narrows the book tree.
-const state = { drafts: new Map(), graph: null, node: null, scope: null, turns: [], changeSet: null, contracts: new Map(), thinking: false, notice: '', view: 'thread', sourceDirty: false, pageMap: null, referenceMap: null, design: null, designHash: null, defaultDesignHash: null, trimSizes: [], preflight: null, attachments: [], build: null, liveBuild: null, pending: new Map(), passage: null, filter: '', pendingScope: null };
+const state = {
+  graph: null, node: null, scope: null, filter: '', view: 'thread', pending: new Map(),
+  threads: new Map(), changeSet: null, contracts: new Map(), sending: null,
+  sourceDirty: false, sourceVersion: 0, attachments: [],
+  design: null, designHash: null, defaultDesignHash: null, designDirty: false, designVersion: 0, trimSizes: [],
+  pageMap: null, referenceMap: null, preflight: null, build: null, liveBuild: null,
+};
 /** Resolves the editor endpoint inside the current workspace mount. */
 const apiUrl = (pathname) => `${appUrl(pathname)}${pathname.includes('?') ? '&' : '?'}book=${encodeURIComponent(book || '')}`;
 
@@ -23,6 +28,21 @@ async function request(url, options = {}) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(payload.error || 'Request failed.'), { status: response.status, code: payload.code || null, errors: Array.isArray(payload.errors) ? payload.errors : [] });
   return payload;
+}
+
+/** The selected conversation's browser state, including its unsent message and approved passage selection. */
+function threadFor(scopeId = state.scope.id, conversationId = sessions.id()) {
+  const path = turnsPath(scopeId, conversationId);
+  if (!state.threads.has(path)) state.threads.set(path, { path, turns: [], version: 0, ready: false, message: '', unconfirmedMessage: null, passage: null, notice: '', optimistic: null, answers: new Map() });
+  return state.threads.get(path);
+}
+
+/** Loads a thread without letting an older read replace a newer response. */
+async function fetchThread(thread) {
+  const version = ++thread.version;
+  const turns = await request(thread.path);
+  if (!Array.isArray(turns)) throw new Error('Frige returned an invalid conversation.');
+  if (thread.version === version) { thread.turns = turns; thread.ready = true; }
 }
 
 /** Lists the available editorial scopes from the graph. */
@@ -223,10 +243,14 @@ const ownsChangeSet = () => !state.changeSet || (state.changeSet.conversationId 
 // Keeps the reader at the bottom of the thread unless they have scrolled up to reread.
 /** Renders the current conversation turns and proposal actions. */
 function renderTurns({ follow = false } = {}) {
+  if (!state.scope) return;
+  const thread = threadFor();
+  const turns = thread.optimistic && !thread.turns.some((turn) => turn.role === 'user' && turn.message === thread.optimistic.message && !thread.optimistic.priorIds.has(turn.id))
+    ? [...thread.turns, thread.optimistic.turn] : thread.turns;
   const box = $('#turns'); const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   const subject = scopeSubject(state.scope);
   const last = renderThread(box, {
-    turns: state.turns || [], thinking: state.thinking, notice: state.notice, changeSet: ownsChangeSet() ? state.changeSet : null, contracts: state.contracts, drafts: state.drafts, onDecide: decide, onRevert: revert, onAnswer: sendAnswer,
+    turns, thinking: state.sending === thread, notice: thread.notice, changeSet: ownsChangeSet() ? state.changeSet : null, contracts: state.contracts, drafts: thread.answers, onDecide: decide, onRevert: revert, onAnswer: sendAnswer,
     /** Resolves the mounted URL for a linked conversation artifact. */
     artifactUrl: (id, { download = false } = {}) => apiUrl(`/api/artifacts/${id}/content${download ? '?download=1' : ''}`),
     empty: { title: `Talk with ${subject.name}`, text: subject.reach },
@@ -244,7 +268,7 @@ function setView(view) {
   $('#show-thread').setAttribute('aria-selected', String(view === 'thread')); $('#show-source').setAttribute('aria-selected', String(view === 'source'));
   $('#source-panel').classList.toggle('hidden', view !== 'source'); $('#turns').classList.toggle('hidden', view !== 'thread');
   // Returning to the source shows the attached passage selected again, while it still describes this text.
-  const passage = state.passage;
+  const passage = state.scope ? threadFor().passage : null;
   if (view === 'source' && passage && passage.nodeId === state.node?.id && passage.baseHash === state.node.hash && !state.sourceDirty) $('#source').setSelectionRange(passage.start, passage.end);
   renderEditorState();
 }
@@ -263,11 +287,32 @@ function scopeUrl(scopeId) {
   return `${location.pathname}?${params}${location.hash}`;
 }
 
+/** Uses one confirmation sheet with a safe default and returns focus to the opener. */
+function confirmAction(title, message, action = title, cancel = 'Cancel') {
+  const dialog = $('#confirm-action');
+  if (dialog.open) return Promise.resolve(false);
+  const opener = document.activeElement;
+  $('#confirm-title').textContent = title;
+  $('#confirm-description').textContent = message;
+  $('#confirm-proceed').textContent = action;
+  $('#confirm-cancel').textContent = cancel;
+  dialog.returnValue = '';
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => {
+      if (opener?.isConnected) opener.focus();
+      resolve(dialog.returnValue === 'proceed');
+    }, { once: true });
+    dialog.showModal();
+  });
+}
+
 /** What an attachment without reviewable text shows, by its state. */
 const ATTACHMENT_STATUS = {
   'awaiting-extraction': 'Not converted', 'conversion-unavailable': 'Converter unavailable', 'conversion-failed': 'Conversion failed',
   'no-text': 'No readable text', unreadable: 'Invalid text encoding',
 };
+const convertingAttachments = new Set();
+const conversionErrors = new Map();
 
 /** Renders the current attachment extraction and review state. */
 function renderAttachments() {
@@ -287,10 +332,13 @@ function renderAttachments() {
       if (known) {
         const convert = element('button', 'quiet-button', 'Convert to text'); convert.type = 'button';
         convert.setAttribute('aria-label', `Convert ${attachment.name} to text`);
-        convert.addEventListener('click', () => { convert.disabled = true; convertAttachments([attachment.id]); });
+        convert.disabled = convertingAttachments.has(attachment.id);
+        convert.addEventListener('click', () => convertAttachments([attachment.id]));
         item.append(' ', convert);
       }
     }
+    const error = conversionErrors.get(attachment.id);
+    if (error) item.append(element('small', 'attachment-error', error));
     return item;
   }));
 }
@@ -317,7 +365,8 @@ function renderNode({ replaceSource = true } = {}) {
   if (!$('#build').disabled) $('#build').textContent = plan.label;
   $('#build-book').classList.toggle('hidden', scope.kind === 'book');
   // A passage attached for this piece no longer describes it once its text has changed.
-  if (state.passage?.nodeId === state.node.id && state.passage.baseHash !== state.node.hash) { state.passage = null; renderPassageChip(); }
+  const thread = threadFor();
+  if (thread.passage?.nodeId === state.node.id && thread.passage.baseHash !== state.node.hash) { thread.passage = null; renderPassageChip(); }
   renderNodes(); renderLiveBuild(); renderNodePages(); renderStatus(); renderEditorState();
 }
 
@@ -467,7 +516,8 @@ function overrideTarget(scope) {
 
 /** Shows the selected scope's own settings, with the book's values as the placeholders they fall back to. */
 function fillOverride() {
-  const form = $('#design-panel'); const target = overrideTarget(state.scope); const box = $('#scope-override');
+  state.panelScope = state.scope;
+  const form = $('#design-panel'); const target = overrideTarget(state.panelScope); const box = $('#scope-override');
   box.hidden = !target; if (!target) return;
   const own = state.design[target.field]?.[target.key] || {};
   $('#override-legend').textContent = `${target.label} · ${state.scope.title}`;
@@ -490,7 +540,7 @@ function fillOverride() {
  * @returns {object}  `{}` for the whole book.
  */
 function readOverride() {
-  const target = overrideTarget(state.scope); if (!target) return {};
+  const target = overrideTarget(state.panelScope); if (!target) return {};
   const form = $('#design-panel'); /** Reads the selected override value from its form control. */ const value = (name) => designField(form, `override.${name}`).value.trim();
   const override = {};
   if (value('fontSize') || value('leading')) { override.fontSize = value('fontSize'); override.leading = value('leading'); }
@@ -509,6 +559,7 @@ function fillDesign() {
   fillOverride();
   // The panel now shows the saved profile; any edit after this is unsaved.
   state.designDirty = false;
+  $('#design-discard').hidden = true;
   // The profile this form shows; a save names it, so the engine refuses it if the profile has moved on.
   state.panelDesignHash = state.designHash;
 }
@@ -522,10 +573,40 @@ function readDesign() {
     ...readOverride(),
   };
 }
+
+/** The publishing profile's revision is required on every save from this workstation. */
+const isDesignHash = (hash) => typeof hash === 'string' && /^[a-f0-9]{16}$/.test(hash);
+
+/** Refuses a malformed profile receipt before it can replace the form or its save baseline. */
+async function requestDesign(options) {
+  const profile = await request('/api/project/design', options);
+  if (!isDesignHash(profile?.hash) || !profile.design?.margins) throw new Error('Frige returned an invalid publication profile.');
+  return profile;
+}
 /** Shows or hides the design controls for the selected mode. */
 function toggleDesign(open = $('#design-panel').classList.contains('hidden')) {
-  if (open) { fillDesign(); $('#design-state').textContent = ''; }
+  if (open && !state.designDirty) { fillDesign(); $('#design-state').textContent = ''; }
   $('#design-panel').classList.toggle('hidden', !open); $('#open-design').setAttribute('aria-expanded', String(open));
+}
+
+/** Lets the author return to the latest profile after a stale or abandoned edit. */
+async function discardDesign() {
+  const save = $('#design-panel button[type="submit"]');
+  const discard = $('#design-discard');
+  const version = state.designVersion;
+  if (save.disabled || !state.designDirty
+    || !await confirmAction('Discard unsaved design edits?', 'The panel will open the latest saved publication profile.', 'Discard edits', 'Keep editing')) return;
+  if (save.disabled || state.designVersion !== version) return;
+  save.disabled = true; discard.disabled = true;
+  try {
+    const profile = await requestDesign();
+    if (state.designVersion !== version) return;
+    state.design = profile.design; state.designHash = profile.hash;
+    fillDesign();
+    $('#design-state').textContent = 'Saved profile loaded.';
+    renderStatus(); renderLiveBuild();
+  } catch (error) { $('#design-state').textContent = error.message; }
+  finally { save.disabled = false; discard.disabled = false; }
 }
 /**
  * Reloads the publication profile after a decision or rollback changed it, so
@@ -533,12 +614,12 @@ function toggleDesign(open = $('#design-panel').classList.contains('hidden')) {
  */
 async function refreshDesign() {
   try {
-    const profile = await request('/api/project/design');
+    const profile = await requestDesign();
     state.design = profile.design; state.designHash = profile.hash;
     const open = !$('#design-panel').classList.contains('hidden');
     // Unsaved edits in the open panel are never overwritten; the author is told the saved profile moved.
-    if (open && state.designDirty) $('#design-state').textContent = 'The saved profile changed while you were editing. Saving now is refused so it cannot undo that change; note your edits, then Close and reopen the panel.';
-    else if (open) fillDesign();
+    if (state.designDirty && profile.hash !== state.panelDesignHash) $('#design-state').textContent = 'The saved profile changed while you were editing. Copy your edits before reloading the profile.';
+    else if (open && !state.designDirty) fillDesign();
     renderStatus(); renderLiveBuild();
   } catch (error) { $('#design-state').textContent = `The profile could not be reloaded: ${error.message}`; }
 }
@@ -546,12 +627,22 @@ async function refreshDesign() {
 /** Submits the modified publishing profile and refreshes its status. */
 async function saveDesign(event) {
   event.preventDefault();
+  const button = event.submitter || $('#design-panel button[type="submit"]');
+  if (button.disabled) return;
+  const discard = $('#design-discard');
+  button.disabled = true; discard.disabled = true;
+  const version = state.designVersion;
   try {
-    const saved = await request('/api/project/design', { method: 'PUT', body: JSON.stringify({ ...readDesign(), baseHash: state.panelDesignHash }) });
-    state.design = saved.design; state.designHash = saved.hash; fillDesign();
-    $('#design-state').textContent = 'Saved.';
+    if (!isDesignHash(state.panelDesignHash)) throw new Error('Reload the saved profile before saving.');
+    const saved = await requestDesign({ method: 'PUT', body: JSON.stringify({ ...readDesign(), baseHash: state.panelDesignHash }) });
+    state.design = saved.design; state.designHash = saved.hash;
+    if (version === state.designVersion) { fillDesign(); $('#design-state').textContent = 'Saved.'; }
+    else { state.panelDesignHash = saved.hash; $('#design-state').textContent = 'Profile saved. Later edits are unsaved.'; }
     renderStatus(); renderLiveBuild(); refreshPreflight();
-  } catch (error) { $('#design-state').textContent = error.message; }
+  } catch (error) {
+    $('#design-state').textContent = error.code === 'STALE_DESIGN' ? 'The saved profile changed. Copy your edits, then use Discard edits to load the latest profile.' : error.message;
+  }
+  finally { button.disabled = false; discard.disabled = false; }
 }
 
 /** Shows the live proof build progress for the selected project. */
@@ -606,34 +697,56 @@ const proofsOf = (contracts) => JSON.stringify([...contracts.values()].map((entr
  * @returns {Promise<boolean>}  `false` when the author kept unsaved edits instead.
  */
 async function loadNode(id, scopeId = id, { history: record = 'push' } = {}) {
-  // Every load replaces the editor's text with the saved text, so unsaved edits are guarded on every
-  // path, including a section and its first piece, which share the editor's piece.
-  if (state.sourceDirty && !confirm('Discard unsaved Markdown changes?')) return false;
   const scope = scopeFor(scopeId) || scopeFor(id);
+  if (!scope) { $('#navigation-status').textContent = 'This selection is no longer available. Refresh the contents.'; return false; }
   // The last navigation wins: a load overtaken by a later one is dropped when it arrives.
-  const ticket = ++loadTicket; state.pendingScope = scope.id;
-  // Another scope opens on its first conversation; the same scope keeps the conversation on screen.
-  const changedScope = state.scope?.id !== scope.id; const conversationId = changedScope ? MAIN : sessions.id();
-  let loaded; let conversations = null;
-  try { [loaded, conversations] = await Promise.all([Promise.all([request(`/api/nodes/${id}`), request(turnsPath(scope.id, conversationId)), request(`/api/scopes/${scope.id}/changes`), contractsFor(scope.id)]), changedScope ? sessions.fetchFor(scope.id) : null]); }
-  finally { if (ticket === loadTicket) state.pendingScope = null; }
-  if (ticket !== loadTicket) return null;
-  const [node, turns, changeSet, contracts] = loaded;
-  if (conversations) sessions.adopt(scope.id, conversations);
-  state.node = node; state.scope = scope; state.turns = turns; state.changeSet = changeSet; state.contracts = contracts; state.sourceDirty = false;
-  if (changedScope) {
-    state.notice = '';
-    // A passage belongs to the conversation it was selected for.
-    if (state.passage) { state.passage = null; renderPassageChip(); }
-    // Each entry records its position, so a refused Back or Forward can return without adding one.
-    const address = scopeUrl(scope.id);
-    if (record === 'push' && address !== `${location.pathname}${location.search}${location.hash}`) { shownIndex += 1; history.pushState({ scope: scope.id, index: shownIndex }, '', address); }
-    else if (record === 'replace') history.replaceState({ scope: scope.id, index: shownIndex }, '', address);
+  const ticket = ++loadTicket;
+  $('#navigation-status').textContent = '';
+  const original = state.node;
+  const version = state.sourceVersion;
+  try {
+    if (state.sourceDirty && !await confirmAction('Discard unsaved Markdown?', 'The editor will open the saved version. Your unsaved Markdown will be lost.', 'Discard edits', 'Keep editing')) return ticket === loadTicket ? false : null;
+    if (ticket !== loadTicket) return null;
+    const changedScope = state.scope?.id !== scope.id;
+    const thread = threadFor(scope.id, changedScope ? MAIN : sessions.id());
+    const [node, changeSet, contracts, conversations] = await Promise.all([
+      request(`/api/nodes/${id}`), request(`/api/scopes/${scope.id}/changes`), contractsFor(scope.id),
+      changedScope ? sessions.fetchFor(scope.id) : null, fetchThread(thread),
+    ]);
+    if (ticket !== loadTicket) return null;
+    // Consent to discard the old buffer never covers text entered while the load was pending.
+    if (state.sourceDirty && state.sourceVersion !== version) {
+      $('#save-state').textContent = 'You edited the Markdown while opening this selection. Your edits are still here.';
+      return false;
+    }
+    if (state.node !== original && state.node?.id === node.id) {
+      $('#save-state').textContent = 'Markdown changed while opening this selection. Open it again to reload.';
+      return false;
+    }
+    if (conversations) sessions.adopt(scope.id, conversations);
+    state.node = node; state.scope = scope; state.changeSet = changeSet; state.contracts = contracts; state.sourceDirty = false;
+    if (changedScope) {
+      // Each entry records its position, so a refused Back or Forward can return without adding one.
+      const address = scopeUrl(scope.id);
+      if (record === 'push') {
+        if (Number.isInteger(history.state?.index)) shownIndex = history.state.index;
+        if (address !== `${location.pathname}${location.search}${location.hash}`) { shownIndex += 1; history.pushState({ scope: scope.id, index: shownIndex }, '', address); }
+      }
+      else if (record === 'replace') history.replaceState({ scope: scope.id, index: shownIndex }, '', address);
+    }
+    renderNode(); renderTurns(); renderComposer();
+    if (changedScope) {
+      $('#turns').scrollTop = $('#turns').scrollHeight;
+      setView(scope.kind === 'node' ? 'source' : 'thread');
+      if (!state.designDirty && !$('#design-panel').classList.contains('hidden')) fillOverride();
+    }
+    return true;
+  } catch (error) {
+    if (ticket !== loadTicket) return null;
+    if (!state.node) throw error;
+    $('#navigation-status').textContent = `Could not open ${scope.title}: ${error.message}`;
+    return false;
   }
-  renderNode(); renderTurns(); renderComposer(); if (changedScope) $('#turns').scrollTop = $('#turns').scrollHeight;
-  if (changedScope) setView(scope.kind === 'node' ? 'source' : 'thread');
-  if (changedScope && !$('#design-panel').classList.contains('hidden')) fillOverride();
-  return true;
 }
 
 /** Opens a scope after handling pending input and navigation state. */
@@ -660,7 +773,12 @@ async function followHistory(event) {
   const arrived = Number.isInteger(event.state?.index) ? event.state.index : null;
   const wanted = scopeFor(new URLSearchParams(location.search).get('scope') || 'book') || scopeFor('book');
   if (!wanted) return;
-  if (wanted.id === (state.pendingScope ?? state.scope?.id)) { if (arrived !== null) shownIndex = arrived; return; }
+  if (wanted.id === state.scope?.id) {
+    loadTicket += 1;
+    if (arrived !== null) shownIndex = arrived;
+    return;
+  }
+  // Back or Forward owns its outcome, including when a click is already loading the same scope.
   const opened = await selectScope(wanted.id, { history: 'none' });
   if (opened === false) {
     // Back is one step, Forward minus one; an entry without a position is treated as one step Back.
@@ -709,7 +827,7 @@ function renderEditorState() {
   $('#source-position').textContent = selected ? `${linesLabel(selection)} selected · ${plural(selection.text.length, 'character')}` : `Ln ${selection.line}, Col ${selection.column}`;
   const bar = $('#passage-bar'); bar.hidden = !(selected && passageEligible());
   if (bar.hidden) return;
-  const reason = state.sourceDirty ? 'Save your edits to act on a passage.' : selection.text.length > MAX_PASSAGE ? `A passage can be at most ${MAX_PASSAGE.toLocaleString()} characters.` : state.thinking ? 'Igor is answering.' : '';
+  const reason = state.sourceDirty ? 'Save your edits to act on a passage.' : selection.text.length > MAX_PASSAGE ? `A passage can be at most ${MAX_PASSAGE.toLocaleString()} characters.` : state.sending === threadFor() ? 'Igor is answering.' : '';
   $('#passage-label').textContent = reason || `${linesLabel(selection)} of “${state.node.title}”`;
   bar.querySelectorAll('button').forEach((button) => { button.disabled = Boolean(reason); });
 }
@@ -724,17 +842,21 @@ function renderEditorState() {
 function choosePassageAction(action) {
   const selection = editorSelection();
   if (selection.end <= selection.start || state.sourceDirty || !passageEligible()) return;
-  state.passage = { nodeId: state.node.id, title: state.node.title, baseHash: state.node.hash, start: selection.start, end: selection.end, text: selection.text, startLine: selection.startLine, endLine: selection.endLine, action };
+  const thread = threadFor();
+  thread.passage = { nodeId: state.node.id, title: state.node.title, baseHash: state.node.hash, start: selection.start, end: selection.end, text: selection.text, startLine: selection.startLine, endLine: selection.endLine, action };
   const input = $('#message'); const current = input.value.trim();
   // A message the author wrote is kept; one an earlier action filled in is replaced.
   if (!current || Object.values(PASSAGE_ACTIONS).some((entry) => entry.prompt === current)) input.value = PASSAGE_ACTIONS[action].prompt;
+  thread.message = input.value;
   renderPassageChip(); sizeComposer();
   input.focus(); input.setSelectionRange(input.value.length, input.value.length);
 }
 
 /** The passage attached to the next message: what will be sent, and a way to remove it. */
 function renderPassageChip() {
-  const chip = $('#passage-chip'); const passage = state.passage;
+  const thread = threadFor();
+  if (thread.passage?.nodeId === state.node.id && thread.passage.baseHash !== state.node.hash) thread.passage = null;
+  const chip = $('#passage-chip'); const passage = thread.passage;
   chip.hidden = !passage;
   if (!passage) { chip.replaceChildren(); return; }
   const preview = element('details', 'passage-preview');
@@ -747,7 +869,7 @@ function renderPassageChip() {
   );
   const remove = element('button', 'quiet-button passage-remove', 'Remove'); remove.type = 'button';
   remove.setAttribute('aria-label', 'Remove the selected passage from this message');
-  remove.addEventListener('click', () => { state.passage = null; renderPassageChip(); $('#message').focus(); });
+  remove.addEventListener('click', () => { thread.passage = null; renderPassageChip(); $('#message').focus(); });
   chip.replaceChildren(preview, remove);
 }
 
@@ -816,57 +938,85 @@ async function refreshIgor() {
 // re-render leaves the form filled in and sendable again.
 /** Submits the user's approved answer for the selected prompt. */
 async function sendAnswer(promptId, values) {
-  const scope = state.scope; const conversationId = sessions.id(); if (state.thinking) return;
-  state.drafts.set(promptId, values); state.thinking = true; state.notice = ''; renderTurns({ follow: true });
-  try {
-    await request(turnPath(scope.id, conversationId), { method: 'POST', body: JSON.stringify({ answer: { promptId, values } }) });
-    state.drafts.delete(promptId);
-  } catch (error) {
-    state.notice = `Answer not sent: ${error.message}`;
-    if (error.status === 503) refreshIgor();
-  } finally {
-    // Reload either way: a 409 means it was answered elsewhere, and the thread should show that.
-    const here = () => state.scope?.id === scope.id && sessions.id() === conversationId;
-    if (here()) [state.turns, state.changeSet] = await Promise.all([request(turnsPath(scope.id, conversationId)), request(`/api/scopes/${scope.id}/changes`)]).catch(() => [state.turns, state.changeSet]);
-    if (state.scope?.id === scope.id) state.contracts = await contractsFor(scope.id);
-    state.thinking = false;
-    if (here()) renderTurns({ follow: true });
-    refreshPending(); sessions.refresh();
-  }
+  if (!state.scope || state.sending || sessions.closed()) return;
+  const thread = threadFor();
+  if (!thread.ready) return;
+  thread.answers.set(promptId, values);
+  await submitTurn({ answer: { promptId, values } });
 }
 
 /** Submits the current scoped request and its approved source selection. */
 async function sendTurn(event) {
   event?.preventDefault();
-  const input = $('#message'); const button = $('#turn-form [type="submit"]'); const message = input.value.trim();
-  if (!message || !state.scope || state.thinking) return;
-  // A completed or abandoned conversation takes no message; the engine refuses it too (409 SESSION_CLOSED).
-  if (sessions.closed()) { state.notice = 'This conversation is closed. Reopen it, or continue from its summary in a new conversation.'; renderTurns(); return; }
+  if (!state.scope || state.sending || sessions.closed()) return;
+  const thread = threadFor();
+  const draft = thread.message;
+  const message = draft.trim();
+  if (!message || !thread.ready) return;
+  if (thread.unconfirmedMessage === message
+    && !await confirmAction('Send this message again?', 'The earlier send could not be confirmed. Check the conversation before sending another copy.', 'Send again')) return;
+  if (thread !== threadFor() || state.sending || sessions.closed() || thread.message !== draft) return;
+  thread.unconfirmedMessage = null;
   // The engine checks the passage against the piece as it is now; the browser's copy is only a request.
-  const passage = state.passage;
+  const passage = thread.passage;
   const selection = passage ? { nodeId: passage.nodeId, baseHash: passage.baseHash, start: passage.start, end: passage.end, text: passage.text, action: passage.action } : undefined;
-  const scope = state.scope; const conversationId = sessions.id(); button.disabled = true; input.value = ''; sizeComposer(); setView('thread');
-  state.passage = null; renderPassageChip();
-  state.turns = [...state.turns, { role: 'user', message, at: new Date().toISOString(), ...(passage ? { passage } : {}) }]; state.thinking = true; state.notice = ''; renderTurns({ follow: true });
+  thread.optimistic = {
+    message, priorIds: new Set(thread.turns.map((turn) => turn.id)),
+    turn: { role: 'user', message, at: new Date().toISOString(), ...(passage ? { passage } : {}) },
+  };
+  thread.message = ''; thread.passage = null;
+  setView('thread');
+  await submitTurn({ message, ...(selection ? { selection } : {}) }, { draft, passage });
+}
+
+/** Sends one turn and reconciles its own thread even if the author leaves it open in the background. */
+async function submitTurn(payload, retry = null) {
+  const scopeId = state.scope.id;
+  const conversationId = sessions.id();
+  const thread = threadFor(scopeId, conversationId);
+  const here = () => state.scope?.id === scopeId && sessions.id() === conversationId;
+  state.sending = thread; thread.notice = '';
+  renderComposer(); renderTurns({ follow: true });
+  let result;
+  let failure;
   try {
-    const result = await request(turnPath(scope.id, conversationId), { method: 'POST', body: JSON.stringify({ message, ...(selection ? { selection } : {}) }) });
+    const response = await request(turnPath(scopeId, conversationId), { method: 'POST', body: JSON.stringify(payload) });
+    if (typeof response?.userTurn?.id !== 'string' || typeof response?.assistantTurn?.id !== 'string') throw new Error('Frige returned an invalid turn receipt.');
+    result = response;
+    if (payload.answer) thread.answers.delete(payload.answer.promptId);
     if (result.availability !== 'available') refreshIgor();
-    // The author may have opened another scope or conversation while Igor answered; the answer stays in its own thread.
-    if (state.scope?.id !== scope.id || sessions.id() !== conversationId) return;
-    [state.turns, state.changeSet, state.contracts] = await Promise.all([request(turnsPath(scope.id, conversationId)), request(`/api/scopes/${scope.id}/changes`), contractsFor(scope.id)]);
-    refreshPending();
+    // A confirmed POST stays visible even if the follow-up read fails.
+    thread.version += 1;
+    const turns = [result.userTurn, result.assistantTurn];
+    const received = new Set(turns.map((turn) => turn.id));
+    thread.turns = [...thread.turns.filter((turn) => !received.has(turn.id)), ...turns];
   } catch (error) {
-    if (!input.value) input.value = message; sizeComposer(); state.turns = state.turns.slice(0, -1);
-    // A passage the engine refused is not offered again: the author selects it afresh.
-    const refusedPassage = error.code === 'PASSAGE_STALE' || error.code === 'INVALID_PASSAGE';
-    if (passage && !refusedPassage && state.scope?.id === scope.id) { state.passage = passage; renderPassageChip(); }
-    state.notice = `Not sent: ${error.message}`;
+    failure = error;
+    if (error.status === 503) refreshIgor();
+  }
+  const rejected = failure && ['PASSAGE_STALE', 'INVALID_PASSAGE', 'SESSION_CLOSED', 'CONVERSATION_NOT_FOUND', 'ACTOR_REQUIRED', 'PROJECT_LOCKED', 'ALREADY_ANSWERED'].includes(failure.code);
+  try {
+    if (result || !rejected || failure.code === 'ALREADY_ANSWERED') {
+      const [changeSet, contracts] = await Promise.all([
+        request(`/api/scopes/${scopeId}/changes`), contractsFor(scopeId), fetchThread(thread),
+      ]);
+      if (state.scope?.id === scopeId) { state.changeSet = changeSet; state.contracts = contracts; }
+    }
+  } catch (error) {
+    if (result) thread.notice = `Sent, but the conversation could not be refreshed: ${error.message}`;
   } finally {
-    state.thinking = false; button.disabled = false;
-    if (state.scope?.id === scope.id && sessions.id() === conversationId) renderTurns({ follow: true });
-    renderEditorState();
-    // A send can resume a paused conversation, or find it closed elsewhere: the bar and composer follow the engine.
-    sessions.refresh();
+    if (failure) {
+      if (retry && !thread.message) {
+        thread.message = retry.draft;
+        if (failure.code !== 'PASSAGE_STALE' && failure.code !== 'INVALID_PASSAGE') thread.passage = retry.passage;
+        if (!rejected) thread.unconfirmedMessage = payload.message;
+      }
+      thread.notice = `${!rejected ? 'Send could not be confirmed' : retry ? 'Not sent' : 'Answer not sent'}: ${failure.message}`;
+    }
+    thread.optimistic = null; state.sending = null;
+    renderComposer(); renderEditorState();
+    if (state.scope?.id === scopeId) renderTurns({ follow: here() });
+    refreshPending(); sessions.refresh();
   }
 }
 
@@ -875,25 +1025,40 @@ async function sendTurn(event) {
 /** Sends the author's decision on a pending editorial change. */
 async function decide(nodeId, decision) {
   const scope = state.scope; const changeSet = state.changeSet;
+  const thread = threadFor();
+  const original = state.node;
+  const version = state.sourceVersion;
   // Only a text change rewrites the open piece; a layout change leaves its source alone.
-  const touchesOpen = changeSet.changes.some((change) => change.kind !== 'set-layout' && change.status === 'pending' && change.nodeId === state.node.id && (!nodeId || nodeId === change.nodeId));
-  if (decision === 'accept' && touchesOpen && state.sourceDirty && !confirm('Your unsaved edits to this page will be replaced by the accepted change. Continue?')) return;
+  const touchesOpen = changeSet.changes.some((change) => change.kind !== 'set-layout' && change.status === 'pending' && change.nodeId === original.id && (!nodeId || nodeId === change.nodeId));
+  if (decision === 'accept' && touchesOpen && state.sourceDirty
+    && !await confirmAction('Accept the proposed change?', 'The accepted text will replace your current unsaved Markdown.', 'Accept change', 'Keep editing')) return;
+  if (thread !== threadFor() || state.changeSet !== changeSet || state.sourceVersion !== version) return;
   $('#turns').querySelectorAll('.changes button').forEach((button) => { button.disabled = true; });
   try {
-    state.changeSet = await request(`/api/scopes/${scope.id}/changes/decide`, { method: 'POST', body: JSON.stringify({ changeSetId: changeSet.id, nodeId, decision }) });
-    const accepted = state.changeSet.changes.some((change) => change.status === 'accepted' && (!nodeId || change.nodeId === nodeId));
+    const decided = await request(`/api/scopes/${scope.id}/changes/decide`, { method: 'POST', body: JSON.stringify({ changeSetId: changeSet.id, nodeId, decision }) });
+    const accepted = (change) => change.status === 'accepted' && (!nodeId || change.nodeId === nodeId);
     // Reload the open page only when its own change was written; a stale one leaves the author's text alone.
-    const openAccepted = touchesOpen && state.changeSet.changes.some((change) => change.nodeId === state.node.id && change.status === 'accepted');
+    const openAccepted = touchesOpen && decided.changes.some((change) => change.nodeId === original.id && accepted(change));
     state.graph = await request('/api/project/graph');
-    if (state.changeSet.changes.some((change) => change.kind === 'set-layout' && change.status === 'accepted')) await refreshDesign();
-    if (openAccepted) { state.node = await request(`/api/nodes/${state.node.id}`); state.sourceDirty = false; }
-    [state.turns, state.contracts] = await Promise.all([request(turnsPath(scope.id, sessions.id())), contractsFor(scope.id)]); state.notice = '';
+    if (decided.changes.some((change) => change.kind === 'set-layout' && accepted(change))) await refreshDesign();
+    if (openAccepted) await reloadChangedSource(original, version);
+    const [contracts] = await Promise.all([contractsFor(scope.id), fetchThread(thread)]);
+    if (state.scope?.id === scope.id) { state.changeSet = decided; state.contracts = contracts; }
+    thread.notice = '';
     refreshPending();
-    // renderNode reloads the editor, so it must not run over unsaved edits to an untouched page.
-    if (state.sourceDirty) { renderNodes(); renderStatus(); } else renderNode();
+    renderNode({ replaceSource: false });
     renderTurns();
-    if (accepted) await build();
-  } catch (error) { state.notice = error.message; renderTurns(); }
+    if (state.scope?.id === scope.id && decided.changes.some(accepted)) await build();
+  } catch (error) { thread.notice = error.message; if (thread === threadFor()) renderTurns(); }
+}
+
+/** Updates the editor after an explicit decision if the original buffer is still on screen. */
+async function reloadChangedSource(original, version) {
+  if (state.node !== original || state.sourceVersion !== version) return;
+  const node = await request(`/api/nodes/${original.id}`);
+  if (state.node !== original || state.sourceVersion !== version) return;
+  state.node = node; state.sourceDirty = false;
+  renderNode();
 }
 
 /**
@@ -907,26 +1072,25 @@ async function decide(nodeId, decision) {
  */
 async function revert(contractId, nodeId, { layout = false } = {}) {
   // Rolling back a layout change restores the profile, not the open piece's text.
-  const scope = state.scope; const touchesOpen = !layout && state.node?.id === nodeId;
-  if (touchesOpen && state.sourceDirty && !confirm('Your unsaved edits to this page will be replaced by the restored text. Continue?')) return;
+  const scope = state.scope; const thread = threadFor(); const original = state.node;
+  const version = state.sourceVersion;
+  const touchesOpen = !layout && original?.id === nodeId;
+  if (touchesOpen && state.sourceDirty
+    && !await confirmAction('Restore the previous text?', 'The restored text will replace your current unsaved Markdown.', 'Restore text', 'Keep editing')) return;
+  if (thread !== threadFor() || state.sourceVersion !== version) return;
   $('#turns').querySelectorAll('.decision-revert').forEach((button) => { button.disabled = true; });
   try {
     await request(`/api/contracts/${contractId}/revert`, { method: 'POST', body: JSON.stringify({ nodeId }) });
     state.graph = await request('/api/project/graph');
     if (layout) await refreshDesign();
-    // The author may open another conversation while any of these requests runs.
-    // Each result is applied only if its conversation is still the one on screen.
-    /** Checks whether the reviewed change still permits a rollback. */
-    const stillOpen = () => state.scope?.id === scope.id;
-    if (!stillOpen()) { renderNodes(); return; }
-    const [node, turns, contracts] = await Promise.all([touchesOpen ? request(`/api/nodes/${nodeId}`) : null, request(turnsPath(scope.id, sessions.id())), contractsFor(scope.id)]);
-    if (!stillOpen()) { renderNodes(); return; }
-    if (node) { state.node = node; state.sourceDirty = false; }
-    state.turns = turns; state.contracts = contracts; state.notice = '';
-    if (state.sourceDirty) { renderNodes(); renderStatus(); } else renderNode();
+    if (touchesOpen) await reloadChangedSource(original, version);
+    const [contracts] = await Promise.all([contractsFor(scope.id), fetchThread(thread)]);
+    if (state.scope?.id === scope.id) state.contracts = contracts;
+    thread.notice = '';
+    renderNode({ replaceSource: false });
     renderTurns(); refreshPending();
-    await build();
-  } catch (error) { if (state.scope?.id === scope.id) { state.notice = error.message; renderTurns(); } }
+    if (state.scope?.id === scope.id) await build();
+  } catch (error) { thread.notice = error.message; if (thread === threadFor()) renderTurns(); }
 }
 
 /** Uploads the author-selected files to the current project. */
@@ -950,13 +1114,23 @@ async function uploadAttachments(files) {
 
 /** Converts stored attachments one at a time; each result still needs the author's review. */
 async function convertAttachments(ids, notice = '') {
-  let failure = '';
+  ids = ids.filter((id) => !convertingAttachments.has(id));
+  if (!ids.length) return;
+  ids.forEach((id) => { convertingAttachments.add(id); conversionErrors.delete(id); });
+  renderAttachments();
+  let failures = 0;
   for (const [index, id] of ids.entries()) {
     $('#attachment-state').textContent = ids.length > 1 ? `Converting ${index + 1} of ${ids.length}…` : 'Converting…';
-    try { await request(`/api/project/attachments/${id}/convert`, { method: 'POST' }); } catch (error) { failure = error.message; }
+    try { await request(`/api/project/attachments/${id}/convert`, { method: 'POST' }); }
+    catch (error) { failures += 1; conversionErrors.set(id, error.message); }
   }
-  try { state.attachments = await request('/api/project/attachments'); renderAttachments(); } catch (error) { failure ||= error.message; }
-  $('#attachment-state').textContent = [failure, notice].filter(Boolean).join(' ');
+  let refreshError = '';
+  try { state.attachments = await request('/api/project/attachments'); }
+  catch (error) { refreshError = `Attachments could not be refreshed: ${error.message}`; }
+  ids.forEach((id) => convertingAttachments.delete(id));
+  renderAttachments();
+  const summary = failures ? `${plural(failures, 'file')} could not be converted. See the file list.` : '';
+  $('#attachment-state').textContent = [summary, refreshError, notice].filter(Boolean).join(' ');
 }
 
 /** Previews the exact bytes and binds the next approval to their hash. */
@@ -969,9 +1143,10 @@ async function previewAttachment(id) {
   dialog.previewTicket = ticket;
   $('#attachment-title').textContent = 'Review document excerpt';
   approve.disabled = true;
+  approve.textContent = 'Use this excerpt in chat';
   text.textContent = '';
   status.textContent = 'Loading excerpt…';
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
   try {
     const preview = await request(`/api/project/attachments/${id}/excerpt`);
     if (!dialog.open || dialog.previewTicket !== ticket) return;
@@ -981,13 +1156,21 @@ async function previewAttachment(id) {
     approve.disabled = false;
     approve.onclick = async () => {
       approve.disabled = true;
+      status.textContent = 'Approving excerpt…';
       try {
         await request(`/api/project/attachments/${id}/approve`, { method: 'POST', body: JSON.stringify({ hash: preview.hash }) });
         state.attachments = await request('/api/project/attachments');
         if (dialog.open && dialog.previewTicket === ticket) dialog.close();
         renderAttachments();
       } catch (error) {
-        if (dialog.open && dialog.previewTicket === ticket) status.textContent = error.message;
+        if (dialog.open && dialog.previewTicket === ticket) {
+          status.textContent = error.message;
+          if (error.code === 'STALE_SOURCE') {
+            approve.textContent = 'Reload excerpt';
+            approve.onclick = () => previewAttachment(id);
+          }
+          approve.disabled = false;
+        }
       }
     };
   } catch (error) {
@@ -1022,7 +1205,8 @@ async function build({ wholeBook = false } = {}) {
 async function sendLiveBuild() {
   const scope = state.scope || scopeFor('book');
   if (!proofIsCurrent()) return;
-  if (!confirm(`Stage the proof for "${scope.title}" for the live build?`)) return;
+  if (!await confirmAction('Stage this proof?', `Stage the proof for “${scope.title}” for the live build.`, 'Stage proof')) return;
+  if (state.scope?.id !== scope.id || !proofIsCurrent()) return;
   const button = $('#send-live-build'); button.disabled = true; button.textContent = 'Staging…';
   try { state.liveBuild = await request('/api/project/live-build', { method: 'POST', body: JSON.stringify({ scopeId: scope.id }) }); renderLiveBuild(); }
   catch (error) { $('#live-build-state').textContent = error.message; }
@@ -1039,10 +1223,16 @@ async function refresh() {
 
 /** Disables the composer while the open conversation is completed or abandoned. */
 function renderComposer() {
+  if (!state.scope) return;
+  const thread = threadFor();
+  const input = $('#message');
   const closed = sessions.closed();
-  $('#message').disabled = closed; $('#attach').disabled = closed;
-  $('#message').placeholder = closed ? 'This conversation is closed. Reopen it to keep talking.' : 'Message…';
-  if (!state.thinking) $('#turn-form [type="submit"]').disabled = closed;
+  input.disabled = closed; $('#attach').disabled = closed;
+  input.readOnly = state.sending === thread && Boolean(thread.optimistic);
+  if (input.value !== thread.message) input.value = thread.message;
+  input.placeholder = closed ? 'This conversation is closed. Reopen it to keep talking.' : 'Message…';
+  $('#turn-form [type="submit"]').disabled = closed || !thread.ready || Boolean(state.sending);
+  renderPassageChip(); sizeComposer();
   // The composer names the conversation too, so a message never goes to an unseen one.
   if (state.scope) $('#composer-scope').textContent = `To ${scopeSubject(state.scope).short}${sessions.suffix()}`;
 }
@@ -1055,11 +1245,14 @@ const sessions = connectSessions({
   /** Loads the chosen conversation's thread; a result that arrives after the author moved on is dropped. */
   onSwitch: async (conversationId) => {
     const scope = state.scope;
-    const turns = await request(turnsPath(scope.id, conversationId));
+    const thread = threadFor(scope.id, conversationId);
+    renderComposer(); renderTurns(); renderEditorState();
+    await fetchThread(thread);
     if (state.scope?.id !== scope.id || sessions.id() !== conversationId) return;
-    state.turns = turns; state.notice = ''; renderTurns();
+    renderTurns();
   },
   onChange: renderComposer,
+  onSwitchError: () => { renderComposer(); renderTurns(); renderEditorState(); },
 });
 
 /** Initializes the workspace with its selected source and controls. */
@@ -1071,7 +1264,7 @@ async function bootstrap() {
     ...['/api/project/build', '/api/project/live-build', '/api/project/page-map', '/api/project/reference-map'].map((url) => request(url)),
   ]);
   Object.assign(state, { graph, attachments, build: buildState, liveBuild, pageMap, referenceMap });
-  const design = await request('/api/project/design');
+  const design = await requestDesign();
   Object.assign(state, { design: design.design, designHash: design.hash, defaultDesignHash: design.defaultHash, trimSizes: design.trimSizes });
   $('#book-title').textContent = state.graph.book?.title || book.replaceAll('-', ' ');
   renderNodes(); renderAttachments();
@@ -1082,7 +1275,7 @@ async function bootstrap() {
   shownIndex = Number.isInteger(history.state?.index) ? history.state.index : 0;
   if (initial?.anchorNodeId) await loadNode(initial.anchorNodeId, initial.id, { history: 'replace' });
   renderBuild(state.build); renderLiveBuild(); refreshPreflight(); refreshIgor(); refreshPending();
-  addEventListener('popstate', (event) => { followHistory(event).catch((error) => { state.notice = error.message; renderTurns(); }); });
+  addEventListener('popstate', (event) => { followHistory(event).catch((error) => { $('#navigation-status').textContent = error.message; }); });
   // Touch selection handles fire no key or mouse events; the document's selection change covers them.
   document.addEventListener('selectionchange', () => { if (document.activeElement === $('#source')) renderEditorState(); });
   // Navigator: filter by title or file; Enter opens the first match; Escape clears.
@@ -1098,14 +1291,16 @@ async function bootstrap() {
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 's') { event.preventDefault(); if (state.sourceDirty) saveSource(); }
   });
   $('#passage-bar').addEventListener('click', (event) => { const action = event.target.closest('button[data-action]')?.dataset.action; if (action) choosePassageAction(action); });
-  $('#open-design').addEventListener('click', () => toggleDesign()); $('#design-cancel').addEventListener('click', () => toggleDesign(false)); $('#design-panel').addEventListener('submit', saveDesign); $('#design-panel').addEventListener('input', () => { state.designDirty = true; });
+  $('#open-design').addEventListener('click', () => toggleDesign()); $('#design-cancel').addEventListener('click', () => toggleDesign(false)); $('#design-panel').addEventListener('submit', saveDesign);
+  $('#design-discard').addEventListener('click', discardDesign);
+  $('#design-panel').addEventListener('input', () => { state.designVersion += 1; state.designDirty = true; $('#design-discard').hidden = false; });
   $('#turn-form').addEventListener('submit', sendTurn);
   // Settings is a disclosure holding one link, to the shared Company screen
   // (/igor/team?app=frige, served by Igor); a click anywhere else closes it.
   document.addEventListener('click', (event) => { if (!$('#settings-menu').contains(event.target)) $('#settings-menu').open = false; });
   // Enter sends; Shift+Enter starts a new line; the box grows with its text.
   $('#message').addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendTurn(); } });
-  $('#message').addEventListener('input', sizeComposer);
+  $('#message').addEventListener('input', (event) => { threadFor().message = event.target.value; sizeComposer(); });
   $('#show-thread').addEventListener('click', () => setView('thread')); $('#show-source').addEventListener('click', () => setView('source'));
   $('#save-source').addEventListener('click', saveSource); $('#build').addEventListener('click', () => build()); $('#build-book').addEventListener('click', () => build({ wholeBook: true }));
   connectRevisionHistory({
@@ -1117,7 +1312,9 @@ async function bootstrap() {
   $('#send-live-build').addEventListener('click', sendLiveBuild); $('#refresh').addEventListener('click', refresh);
   $('#attach').addEventListener('click', () => $('#attachment-input').click()); $('#attachment-input').addEventListener('change', () => uploadAttachments([...$('#attachment-input').files]));
   $('#source').addEventListener('input', () => {
-    const first = !state.sourceDirty; state.sourceDirty = true; $('#save-state').textContent = 'Unsaved Markdown changes';
+    state.sourceVersion += 1;
+    const first = !state.sourceDirty; state.sourceDirty = true;
+    if ($('#save-state').textContent !== 'Unsaved Markdown changes') $('#save-state').textContent = 'Unsaved Markdown changes';
     renderLiveBuild(); renderStatus(); renderEditorState();
     // The tree marks the piece with unsaved edits; it is rebuilt only when that first becomes true.
     if (first) renderNodes();
@@ -1162,8 +1359,17 @@ bootstrap().catch((error) => {
   if (error.code === 'PROJECT_LOCKED') { renderUnlock(); return; }
   // The server reads these files fresh from disk, so a server started before an update serves a page it cannot answer.
   const stale = error.message === 'Unknown API route.';
-  document.querySelector('main').textContent = stale ? `Frige could not start: this page is newer than the Frige server at ${location.host}. Stop that server and start it again (corepack pnpm dev:frige), then reload.` : `Frige could not start: ${error.message}`;
+  $('.studio-shell').classList.add('hidden');
+  $('.workspace-views').classList.add('hidden');
+  $('#recovery-status').textContent = stale ? 'Restart the local Frige server, then retry opening the book.' : error.message;
+  $('#workstation-recovery').classList.remove('hidden');
+  $('#retry-workstation').addEventListener('click', () => location.reload(), { once: true });
+  $('#retry-workstation').focus();
 });
 
-// Global platform navigation must not discard an unsaved manuscript draft.
-addEventListener('beforeunload', (event) => { if (state.sourceDirty) { event.preventDefault(); event.returnValue = ''; } });
+// Protect both editable parts of the workstation when leaving the page.
+addEventListener('beforeunload', (event) => {
+  if (state.sourceDirty || state.designDirty || state.sending || [...state.threads.values()].some((thread) => thread.message || thread.passage || thread.answers.size)) {
+    event.preventDefault(); event.returnValue = '';
+  }
+});
