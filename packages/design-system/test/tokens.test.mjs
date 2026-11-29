@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { access, readFile } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -106,8 +106,13 @@ test('every font file exists and every family covers Ē (U+0112) for Ēostre', a
 
 test('the P12 environmental canvas is one static rule over existing tokens and registered media', async () => {
   const componentsCss = (await readFile(path.join(packageDirectory, 'src', 'components.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
-  const media = JSON.parse(await readFile(path.join(packageDirectory, '..', '..', 'assets', 'manifest.json'), 'utf8'));
-  const registered = JSON.stringify(media).match(/media\/material\/pantheon-material-canvas-\d+w\.webp/g) ?? [];
+  // In the suite the derivatives are registered in assets/manifest.json. The vendored copy inside stex-igor has no
+  // manifest, so it checks the synced files that Igor serves at /media/material/ instead.
+  const manifestFile = path.join(packageDirectory, '..', '..', 'assets', 'manifest.json');
+  const registered = await access(manifestFile).then(
+    async () => JSON.stringify(JSON.parse(await readFile(manifestFile, 'utf8'))).match(/media\/material\/pantheon-material-canvas-\d+w\.webp/g) ?? [],
+    async () => (await readdir(path.join(packageDirectory, '..', '..', 'apps', 'igor', 'public', 'media', 'material'))).map((name) => `media/material/${name}`),
+  );
   const textureReferences = [...componentsCss.matchAll(/([^{}]+)\{([^{}]*material[^{}]*)\}/g)];
   assert.ok(textureReferences.length >= 2, 'the canvas rule and its wide-screen variant');
   for (const [, selector, body] of textureReferences) {
