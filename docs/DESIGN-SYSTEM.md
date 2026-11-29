@@ -225,15 +225,20 @@ The owner approved one dark, finely textured material ground (asset P12) as
 institutional material. It is an environment, not illustration, and it is
 opt-in through the single `.stex-canvas` rule in the design system.
 
-- **Allowed:** editorial negative space (Pantheon home, projects, studios,
-  graph, activity, studio entrances), the empty surroundings of instrumental
-  workspaces, and Igor's conversational surround outside the message column.
-- **Forbidden:** behind manuscripts, code, PDF proofs, generated websites,
+- **Allowed:** the surround of editorial pages (Pantheon home, projects,
+  studios, graph, activity, studio entrances): the gutters beside an opaque
+  `.page` column and the space between regions. Also the empty surroundings of
+  instrumental workspaces and Igor's conversational surround outside the
+  message column.
+- **Forbidden:** headings, labels, forms or running text directly on the
+  texture (the Graph page's forms sit in the opaque `.page` column, never on
+  the bare canvas); behind manuscripts, code, PDF proofs, generated websites,
   image canvases, dense tables, forms, composers, dialogs, the splash, or the
   masthead; stacked on components; with gradients, glass, transparency stacks,
   or animation over it. Cards, lists, and controls keep opaque surface tokens.
-- **Contrast:** text never sits directly on the texture unless its contrast
-  against the brightest region passes WCAG AA, or an opaque surface carries it.
+- **Contrast:** text sits on an opaque surface; the bare texture carries none
+  except the masthead-free chrome exceptions that pass WCAG AA against the
+  brightest region.
   Measured on the 1536 px derivative (brightest 24 px region, luminance 0.019):
   primary text 11.9:1, secondary 8.9:1, muted 6.3:1, accent 5.6:1.
 - **Fallback:** Abyssal Ink `#0B1518`; also used under `prefers-reduced-data`.

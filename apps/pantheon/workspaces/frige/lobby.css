@@ -17,7 +17,7 @@
 .new-book summary::before { content: "+" / ""; margin-inline-end: var(--stex-space-2); color: var(--stex-accent); font-size: 18px; }
 .new-book[open] summary::before { content: "2" / ""; }
 .new-book summary:hover { background: var(--stex-surface-hover); }
-.create-project { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: var(--stex-space-3) var(--stex-space-4); margin: var(--stex-space-3) 0 0; padding: var(--stex-space-4) var(--stex-space-5); background: var(--stex-surface); border-inline-start: 3px solid var(--stex-accent); border-radius: var(--stex-radius); }
+.create-project { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: var(--stex-space-3) var(--stex-space-4); margin: var(--stex-space-3) 0 0; padding: var(--stex-space-4) var(--stex-space-5); background: var(--stex-surface); border-inline-start: var(--stex-space-1) solid var(--stex-accent); border-radius: var(--stex-radius); }
 /* Label text (and its "(optional)") on one line, the field below at full width. */
 .create-project label { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--stex-space-1); color: var(--stex-text-secondary); font: 600 12px/1.3 var(--stex-font-sans); letter-spacing: .06em; text-transform: uppercase; }
 .create-project label span { color: var(--stex-text-muted); font-weight: 400; letter-spacing: 0; text-transform: none; }

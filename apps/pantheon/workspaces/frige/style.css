@@ -23,7 +23,7 @@ h1, h2, h3, p { margin-top: 0; }
    Vellum) is the plain <button>: Typeset, Send, Accept, Save. */
 :where(.frige-workstation) button {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--stex-space-2);
-  min-height: 40px; padding: 0 var(--stex-space-4);
+  min-height: var(--stex-control-height); padding: 0 var(--stex-space-4);
   border: var(--stex-hairline) solid transparent; border-radius: var(--stex-radius-control);
   background: var(--stex-action); color: var(--stex-action-text);
   font: 600 14px/1.2 var(--stex-font-sans); text-decoration: none; cursor: pointer;
@@ -34,13 +34,13 @@ h1, h2, h3, p { margin-top: 0; }
 .quiet-button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--stex-space-3); border: var(--stex-hairline) solid var(--stex-border-control); border-radius: var(--stex-radius-control); background: transparent; color: var(--stex-text); font: 500 13px/1.2 var(--stex-font-sans); text-decoration: none; }
 .quiet-button:hover { background: var(--stex-surface-hover); }
 /* Navigation and housekeeping actions are plain text in a 44px target; boxes are kept for actions that change the work. */
-.text-button, .toolbar-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--stex-space-2); border: 0; border-radius: var(--stex-radius-control); background: transparent; color: var(--stex-text-secondary); font: 500 13px/1.2 var(--stex-font-sans); text-decoration: none; cursor: pointer; }
+.text-button, .toolbar-link { display: inline-flex; align-items: center; min-height: var(--stex-control-height); padding: 0 var(--stex-space-2); border: 0; border-radius: var(--stex-radius-control); background: transparent; color: var(--stex-text-secondary); font: 500 13px/1.2 var(--stex-font-sans); text-decoration: none; cursor: pointer; }
 .text-button:hover, .toolbar-link:hover { background: var(--stex-surface-hover); color: var(--stex-text); }
 .text-button:focus-visible, .toolbar-link:focus-visible { outline: 2px solid var(--stex-focus); outline-offset: -2px; }
 .reject { background: transparent; color: var(--stex-destructive); border-color: var(--stex-destructive); }
 .reject:hover { background: var(--stex-surface-hover); }
 :where(.frige-workstation) :where(textarea, select, input:not([type="checkbox"], [type="radio"], [type="file"])) {
-  min-height: 40px; padding: 0 var(--stex-space-3);
+  min-height: var(--stex-control-height); padding: 0 var(--stex-space-3);
   border: var(--stex-hairline) solid var(--stex-border-control); border-radius: var(--stex-radius-control);
   background: var(--stex-bg); color: var(--stex-text); font: 400 14px/1.4 var(--stex-font-sans);
 }
@@ -73,13 +73,13 @@ h1, h2, h3, p { margin-top: 0; }
 .navigator-toolbar #diagnostics:empty { display: none; }
 .book-tree { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; margin: 0 -8px; padding-bottom: var(--stex-space-3); }
 .book-tree button { all: unset; box-sizing: border-box; cursor: pointer; }
-.book-tree :is(.tree-book, .tree-section-title, .tree-piece) { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 40px; padding: 4px 8px; border-radius: var(--stex-radius-control); color: var(--stex-text-secondary); font: 400 14px/1.3 var(--stex-font-sans); }
+.book-tree :is(.tree-book, .tree-section-title, .tree-piece) { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--stex-control-height); padding: 4px 8px; border-radius: var(--stex-radius-control); color: var(--stex-text-secondary); font: 400 14px/1.3 var(--stex-font-sans); }
 .book-tree .tree-book { margin-bottom: 6px; color: var(--stex-text); font-weight: 600; }
 .book-tree .tree-section-title { color: var(--stex-text); font-weight: 500; }
 .book-tree .tree-static { cursor: default; color: var(--stex-text-muted); font: italic 400 15px/1.3 var(--stex-font-serif); }
 .tree-row { display: flex; align-items: center; min-width: 0; }
 .tree-row > .tree-section-title { flex: 1; }
-.book-tree .tree-toggle { display: grid; place-items: center; flex: 0 0 32px; width: 32px; min-height: 40px; border-radius: var(--stex-radius-control); color: var(--stex-text-muted); font: 400 11px/1 var(--stex-font-sans); }
+.book-tree .tree-toggle { display: grid; place-items: center; flex: 0 0 32px; width: 32px; min-height: var(--stex-control-height); border-radius: var(--stex-radius-control); color: var(--stex-text-muted); font: 400 11px/1 var(--stex-font-sans); }
 .tree-children { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; margin: 1px 0 6px 16px; padding-left: 6px; border-left: var(--frige-rule); }
 .tree-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-pages { flex: none; color: var(--stex-text-muted); font: 400 11px/1 var(--stex-font-mono); }
@@ -106,7 +106,7 @@ h1, h2, h3, p { margin-top: 0; }
 .conversation-bar .session-bar { flex: 1 1 auto; padding: 0; border: 0; }
 .conversation[data-mode="source"] :is(.session-bar, .session-note) { display: none; }
 .view-switch { display: inline-flex; flex: none; border: var(--stex-hairline) solid var(--stex-border-control); border-radius: var(--stex-radius-control); overflow: hidden; }
-.view-switch button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--stex-space-4); color: var(--stex-text-secondary); font: 500 14px/1 var(--stex-font-sans); cursor: pointer; }
+.view-switch button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; min-height: var(--stex-control-height); padding: 0 var(--stex-space-4); color: var(--stex-text-secondary); font: 500 14px/1 var(--stex-font-sans); cursor: pointer; }
 .view-switch button + button { border-left: var(--stex-hairline) solid var(--stex-border-control); }
 .view-switch button:hover { color: var(--stex-text); }
 .view-switch button[aria-selected="true"] { background: var(--stex-surface-raised); color: var(--stex-text); box-shadow: inset 0 -2px 0 var(--stex-accent); }
@@ -353,7 +353,7 @@ h1, h2, h3, p { margin-top: 0; }
 
 /* ---- Settings menu (masthead): links to the shared Company screen -------- */
 .settings-menu { position: relative; }
-.settings-menu summary { display: flex; align-items: center; gap: var(--stex-space-1); min-height: 44px; padding: 0 var(--stex-space-2); border: var(--stex-hairline) solid transparent; border-radius: var(--stex-radius-control); background: transparent; color: var(--stex-text-secondary); font: 500 13px/1 var(--stex-font-sans); white-space: nowrap; list-style: none; cursor: pointer; }
+.settings-menu summary { display: flex; align-items: center; gap: var(--stex-space-1); min-height: var(--stex-control-height); padding: 0 var(--stex-space-2); border: var(--stex-hairline) solid transparent; border-radius: var(--stex-radius-control); background: transparent; color: var(--stex-text-secondary); font: 500 13px/1 var(--stex-font-sans); white-space: nowrap; list-style: none; cursor: pointer; }
 .settings-menu summary::after { content: "▾" / ""; font-size: 10px; }
 .settings-menu summary:hover { background: var(--stex-surface-hover); }
 .settings-menu summary::-webkit-details-marker { display: none; }
@@ -361,7 +361,7 @@ h1, h2, h3, p { margin-top: 0; }
 .settings-menu summary:focus-visible { outline: 2px solid var(--stex-focus); outline-offset: -2px; }
 .settings-menu[open] summary { color: var(--stex-text); border-color: var(--stex-accent); }
 .settings-items { position: absolute; z-index: 60; right: 0; top: calc(100% + 4px); min-width: 180px; padding: 4px; white-space: nowrap; background: var(--stex-surface-raised); border: var(--stex-hairline) solid var(--stex-border-control); border-radius: var(--stex-radius-control); }
-.settings-items a { display: flex; align-items: center; min-height: 44px; padding: 0 var(--stex-space-3); border-radius: var(--stex-radius-control); color: var(--stex-text); font: 500 14px/1.2 var(--stex-font-sans); text-decoration: none; }
+.settings-items a { display: flex; align-items: center; min-height: var(--stex-control-height); padding: 0 var(--stex-space-3); border-radius: var(--stex-radius-control); color: var(--stex-text); font: 500 14px/1.2 var(--stex-font-sans); text-decoration: none; }
 .settings-items a:is(:hover, :focus-visible) { background: var(--stex-surface-hover); }
 
 /* ---- Below desktop width (workspace.js holds the view state) -------------
@@ -370,7 +370,7 @@ h1, h2, h3, p { margin-top: 0; }
    Proof tabs. Hidden panels keep their state (a draft is never rebuilt). */
 @media (max-width: 1023.98px) {
   .workspace-views { display: flex; flex: none; gap: var(--stex-space-1); padding: 0 var(--stex-space-4); background: var(--stex-surface); border-bottom: var(--frige-rule); }
-  .workspace-views button { min-height: 44px; padding: 0 var(--stex-space-3); border: 0; border-radius: 0; background: transparent; color: var(--stex-text-secondary); font: 500 14px/1.2 var(--stex-font-sans); box-shadow: inset 0 -2px 0 transparent; }
+  .workspace-views button { min-height: var(--stex-control-height); padding: 0 var(--stex-space-3); border: 0; border-radius: 0; background: transparent; color: var(--stex-text-secondary); font: 500 14px/1.2 var(--stex-font-sans); box-shadow: inset 0 -2px 0 transparent; }
   .workspace-views button:hover { background: transparent; color: var(--stex-text); }
   .workspace-views button:is([aria-selected="true"], [aria-expanded="true"]) { color: var(--stex-text); box-shadow: inset 0 -2px 0 var(--stex-accent); }
   .workspace-views button:focus-visible { outline-offset: -2px; }
@@ -446,7 +446,7 @@ h1, h2, h3, p { margin-top: 0; }
 .session-menu summary { max-width: min(22rem, calc(100vw - 2 * var(--stex-space-4))); overflow: hidden; text-overflow: ellipsis; }
 .session-menu .settings-items { left: 0; right: auto; width: max-content; min-width: 14rem; max-width: calc(100vw - 2 * var(--stex-space-4)); max-height: 60dvh; overflow: auto; white-space: normal; }
 .session-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.session-choice { display: grid; justify-items: start; gap: 2px; width: 100%; min-height: 44px; padding-block: 6px; text-align: start; border-color: transparent; }
+.session-choice { display: grid; justify-items: start; gap: 2px; width: 100%; min-height: var(--stex-control-height); padding-block: 6px; text-align: start; border-color: transparent; }
 .session-choice[aria-current="true"] { border-color: var(--stex-accent); }
 .session-choice-title { color: var(--stex-text); font: 500 14px/1.25 var(--stex-font-sans); overflow-wrap: anywhere; }
 .session-choice-meta { color: var(--stex-text-secondary); font: 400 12px/1.3 var(--stex-font-sans); }

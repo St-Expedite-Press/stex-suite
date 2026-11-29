@@ -58,17 +58,17 @@
 
 /* Tabs */
 .tabs { display: flex; align-items: center; gap: var(--stex-space-4); padding-inline: clamp(8px, 4vw, 64px); background: var(--stex-bg); border-block: var(--stex-hairline) solid var(--stex-border-decor); }
-/* min-width: 0 lets the list shrink and scroll sideways instead of widening the page. */
-.tabs ul { display: flex; flex: 1; min-width: 0; gap: var(--stex-space-1); margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
+/* The list wraps onto a second row rather than clipping or scrolling, so every tab stays visible. */
+.tabs ul { display: flex; flex: 1; min-width: 0; gap: var(--stex-space-1); margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
 .tabs a { display: block; padding: var(--stex-space-3) var(--stex-space-4); color: var(--stex-text-secondary); font: 500 15px / 1.4 var(--stex-font-sans); text-decoration: none; white-space: nowrap; box-shadow: inset 0 -2px 0 transparent; }
 .tabs a:hover { color: var(--stex-text); }
 .tabs a[aria-current="page"] { color: var(--stex-text); box-shadow: inset 0 -2px 0 var(--stex-accent); }
-/* Phones: the tabs share one compact row (it scrolls rather than widens the page); Company and the
+/* Phones: the tabs share a compact row that wraps if the width runs out; Company and the
    motion toggle take a second, shorter row. */
 @media (max-width: 599px) {
   .tabs { flex-wrap: wrap; gap: 0 var(--stex-space-3); padding-inline: 8px; }
-  .tabs ul { flex: 1 1 100%; padding-inline: 0; }
-  .tabs a { padding: var(--stex-space-3) 7px; font-size: 14px; }
+  .tabs ul { flex: 1 1 100%; gap: 0; padding-inline: 0; }
+  .tabs a { padding: var(--stex-space-3) var(--stex-space-2); font-size: 14px; }
   .tabs .utility-link { margin-inline-start: auto; }
 }
 /* Utility link (Company): a boxed control beside the tabs, never one of them. It keeps
@@ -80,7 +80,7 @@
 .motion-toggle:hover { color: var(--stex-text); text-decoration-color: currentColor; }
 
 /* Page */
-.page { max-width: 1200px; margin: 0 auto; padding: var(--stex-space-6) clamp(16px, 4vw, 64px) var(--stex-space-8); }
+.page { background: var(--stex-bg); max-width: 1200px; margin: 0 auto; padding: var(--stex-space-6) clamp(16px, 4vw, 64px) var(--stex-space-8); }
 .page > section + section { margin-top: var(--stex-space-6); }
 .page-title { margin: 0 0 var(--stex-space-5); font: 500 clamp(32px, 4vw, 44px) / 1.1 var(--stex-font-display); }
 .page-lede { max-width: 40rem; margin: 0 0 var(--stex-space-6); color: var(--stex-text-secondary); }
@@ -169,8 +169,8 @@
 .knowledge-workspace #knowledge-notice { margin: 0; color: var(--stex-text-secondary); }
 .knowledge-workspace :is(form, section) { display: grid; gap: var(--stex-space-3); padding-block: var(--stex-space-5); border-bottom: 1px solid var(--stex-border-decor); }
 .knowledge-workspace label { display: grid; gap: var(--stex-space-2); font-family: var(--stex-font-sans); }
-.knowledge-workspace label:has(input[type="checkbox"]) { display: flex; align-items: center; min-height: 44px; }
-.knowledge-workspace :is(input:not([type="checkbox"]), select, button, a.stex-button) { min-height: 44px; max-width: 100%; }
+.knowledge-workspace label:has(input[type="checkbox"]) { display: flex; align-items: center; min-height: var(--stex-control-height); }
+.knowledge-workspace :is(input:not([type="checkbox"]), select, button, a.stex-button) { min-height: var(--stex-control-height); max-width: 100%; }
 .knowledge-workspace :is(p, code, label) { overflow-wrap: anywhere; min-width: 0; }
 .knowledge-workspace input[type="checkbox"] { width: 18px; height: 18px; flex-shrink: 0; }
 .knowledge-workspace pre { white-space: pre-wrap; overflow-wrap: anywhere; }

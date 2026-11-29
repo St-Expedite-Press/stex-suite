@@ -128,8 +128,33 @@ production" and is outside this documentation pass).
 
 ## Review fixes
 
-In progress. The coordinator completes this section with the fixes, the
-re-run verification tier and the second-round outcome.
+The independent review found nothing blocking, three important findings and
+several minor ones. One fix round closed all eight items:
+
+| Finding | Fix |
+| --- | --- |
+| Graph headings, labels and forms on bare texture (important) | `.page` has an opaque `--stex-bg` surface, so every canvas page shows the texture only in its gutters. The canvas subsection of `DESIGN-SYSTEM.md` now agrees with itself |
+| Pantheon tab row had no spare width below 390 px (important) | The tabs wrap instead of scrolling, with 8 px padding. At 390 and 375 px every tab and Company is visible; at 360 and 320 px they wrap; no page scrolls sideways |
+| The Company's phone "More" menu (important) | Closes on an item, on Escape (focus returns) and on an outside press. The ledger revision is visible text, not a `title` |
+| Off-scale values (minor) | The 7 px tab padding and the 3 px rule now use spacing tokens; literal `44px` is now `--stex-control-height`. No new tokens |
+| Company catalog overflow at exactly 768 px (minor) | It stacks below 840 px; no overflow at 768 |
+| Retry button's accessible name (minor) | Follows "Retrying…" |
+| Frige phone tab inert before a scope loads (minor) | The tab follows the tap until Frige reports its mode |
+| Frige 40 px controls (minor) | Tree rows, toggles, session buttons and inputs are 44 px |
+
+Also fixed: the design-system charter's Ēostre descriptor now matches its
+pages ("Visual work and print production"). The synced copy is in stex-igor.
+
+**Re-run after the fixes:**
+
+- suite: `test:pantheon` (43), `test:design-system` (9), `test:assets` (4),
+  `test:stex-igor-sync`, `test:instructions`, `build:pantheon`,
+  `verify:home`, `verify:frige` and `verify:igor`;
+- stex-igor: `corepack pnpm test`, `typecheck:igor` and `build:igor`.
+
+All passed. Captures after the fixes are in the local evidence folder (not
+committed). A second review round was not needed: every finding came from
+round one and is fixed, with its tier re-run.
 
 ## Limitations
 

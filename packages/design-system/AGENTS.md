@@ -41,7 +41,7 @@ authentication, operational state, agent actions, or functionality.
 | Pantheon | `apps/pantheon` | Antique Ochre `#BA9866` | Public splash, command center, cross-suite navigation, project discovery, account entry points |
 | Frige | `apps/frige` | Dusty Garnet `#C58F96` | Publishing, manuscripts, typesetting, proofs |
 | Seaxneat | `apps/seaxneat` | Azurite `#8CAEC4` | Software construction, builds, previews, revisions |
-| Ēostre | `apps/eostre` | Burnished Amber `#D69B65` | Image and print production — **deferred** |
+| Ēostre | `apps/eostre` | Burnished Amber `#D69B65` | Visual work and print production — **deferred** |
 | Woden | `apps/woden` | Juniper `#A9B998` | Narrative writing, structures, story graphs — **deferred** |
 
 IDs, paths, and the registry (`protocol/applications/registry.v2.json`) stay

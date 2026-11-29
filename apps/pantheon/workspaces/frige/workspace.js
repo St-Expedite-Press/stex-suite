@@ -24,6 +24,8 @@ const phone = matchMedia('(max-width: 639.98px)');
 const tablet = matchMedia('(min-width: 640px) and (max-width: 1023.98px)');
 // The middle panel's mode, as app.js last reported it.
 let mode = 'thread';
+// True once app.js has reported a mode, which it does when a scope opens.
+let ready = false;
 
 /** The tab that names what the phone shows now. */
 const currentTab = () => (shell.dataset.view === 'editor' ? mode : shell.dataset.view);
@@ -46,7 +48,9 @@ function paintTabs() {
 function showTab(tab) {
   if (tab === 'source' || tab === 'thread') {
     shell.dataset.view = 'editor';
-    if (mode !== tab) document.dispatchEvent(new CustomEvent('frige:set-mode', { detail: tab }));
+    // Until a scope is open app.js ignores the request (there is nothing to switch), so the tab follows locally;
+    // opening a section or piece then chooses its own mode and reports it.
+    if (mode !== tab) { if (!ready) mode = tab; document.dispatchEvent(new CustomEvent('frige:set-mode', { detail: tab })); }
   } else shell.dataset.view = tab;
   paintTabs();
 }
@@ -99,7 +103,7 @@ bar.addEventListener('keydown', (event) => {
   event.preventDefault(); showTab(buttons[next].dataset.view); buttons[next].focus();
 });
 // app.js reports the middle panel's mode (a piece opens as Manuscript, a section or the book as Conversation).
-document.addEventListener('frige:mode', (event) => { mode = event.detail; if (phone.matches) paintTabs(); });
+document.addEventListener('frige:mode', (event) => { ready = true; mode = event.detail; if (phone.matches) paintTabs(); });
 scrim.addEventListener('click', () => setDrawer(false, { restoreFocus: true }));
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && shell.dataset.drawer === 'open') setDrawer(false, { restoreFocus: true });
