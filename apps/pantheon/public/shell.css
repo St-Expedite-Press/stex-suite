@@ -161,7 +161,7 @@
 @media (max-width: 639px) { .project-table thead { display: none; } .project-table tr { display: grid; padding-block: var(--stex-space-2); border-bottom: var(--stex-hairline) solid var(--stex-border-decor); } .project-table :is(th, td) { padding-block: 2px; border: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .masthead-motion, .studio-card { transition: none; }
+  .masthead-motion, .studio-card, .platform-instrumental .tabs-menu::after { transition: none; }
 }
 .knowledge-workspace { max-width: 1000px; margin-inline: auto; }
 .knowledge-workspace h2 { margin: 0; font: 500 28px / 1.15 var(--stex-font-display); }

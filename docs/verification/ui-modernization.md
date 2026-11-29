@@ -56,25 +56,43 @@ muted 6.3:1). See [the design system](../DESIGN-SYSTEM.md).
 
 ## Knowledge internal-only enforcement
 
-- **Code:** `403 KNOWLEDGE_INTERNAL_ONLY` on `/v1/hermes/turn`,
-  `/document-turn` and the TexGraph routes when a request names Knowledge as
-  agent, profile, task, recipient, target or product, or through the
-  `x-stex-agent`, `x-stex-profile` or `x-stex-task` headers. `turn` also
-  refuses a route whose agent is Knowledge. Matching is on identifier form
-  (`knowledge`, `knowledge.consultation`, `knowledge-...`), so titles and
-  messages that merely mention knowledge are answered. Igor's consultation is
-  unchanged.
+- **Rule (final form, stex-igor `53614d0`):** the inference service
+  authenticates the calling product server and resolves each turn's route
+  from the endpoint, `product` and `operation`.
+  - **Addressing fields and headers:** the fields are `agent`, `agentId`,
+    `profile`, `gateway`, `recipient`, `task` and `taskId`, at the top level
+    or in `operation`; the headers are `x-stex-agent`, `x-stex-profile` and
+    `x-stex-task`. Each must be absent or exactly the resolved agent or task.
+  - **Knowledge:** `product: knowledge`, or Knowledge named in an addressing
+    field or header, gets `403 KNOWLEDGE_INTERNAL_ONLY`.
+  - **Other agents:** any other foreign agent or task gets
+    `403 ROUTE_NOT_CALLER_CHOSEN`.
+  - **Message text is never inspected.** Users may discuss Knowledge or ask
+    Igor to consult it.
+  - **Second guard:** `turn` also refuses a route whose agent is Knowledge.
+  - **Consultation:** Igor's bounded consultation is unchanged. No current
+    Frige, Igor, Pantheon or Seaxneat caller sends an addressing field.
+  - **First version:** an identifier-match heuristic (`bc9980a`, `4f121dc`),
+    replaced by this rule.
 - **Vectors audited (local evidence, not committed):** direct selection at
   the inference service (already route-safe; now explicit); the browser
   through Igor's `/igor/api/*` (already enforced, no recipient concept);
   gateway URL or key reaching a browser (already safe, regression test
   added); The Company (Knowledge is configurable, not conversational). The
   Frige and Pantheon relays were not audited beyond the inference contract.
-- **Tests:** two new in `services/inference/test/agent-gateways.test.mjs`,
-  which fail without the change (six body shapes, a header, three routes, no
-  upstream call, a legitimate turn still consults, free text is answered);
-  one in `apps/igor/test/consultation.test.mjs` documenting existing health
-  behavior. Contract note: [Hermes protocol](../../protocol/hermes/README.md).
+- **Tests:** `services/inference/test/knowledge-boundary.test.mjs` (6) and
+  `apps/igor/test/knowledge-boundary.test.mjs` (4) cover the following:
+  - ordinary talk and requests to consult are answered;
+  - structural addressing is refused with no gateway call;
+  - client fields cannot change any product's route;
+  - session ids come from the service;
+  - consultation sessions cannot be listed, resumed or reached through
+    conversation endpoints;
+  - model configuration grants no conversational path;
+  - Igor's consultation works end to end.
+
+  The negative tests fail without the rule. Contract note:
+  [Hermes protocol](../../protocol/hermes/README.md).
 
 ## Per-application improvements (before, then after)
 
@@ -156,15 +174,78 @@ All passed. Captures after the fixes are in the local evidence folder (not
 committed). A second review round was not needed: every finding came from
 round one and is fixed, with its tier re-run.
 
+## Final stabilization (owner brief, 2026-11-29)
+
+- **Knowledge authorization:** made structural (see above).
+- **Phone chrome:**
+  - On instrumental pages at 599 px and below, Pantheon shows one 48 px bar
+    with a "Pantheon menu". It opens every destination and Company as 44 px
+    items: `aria-expanded`, `aria-current`, Escape restores focus, an outside
+    press or focus moving away closes it. Without script the full list stays
+    visible.
+  - Composed Igor merges its header into one thread bar: drawer, title, new
+    conversation and an options disclosure.
+  - Chrome above the first message is **105 px** at 320, 360 and 390 px,
+    down from about 206 to 249.
+  - Standalone Igor is 137 px, its protected masthead unchanged.
+  - Frige's phone panel tabs start at 93 px, down from 143 to 187.
+- **Igor composer:** with the keyboard open the composer and last message
+  stay visible. Long messages do not overflow, and a failed reply's Retry
+  works. A suspected double-send was a test-harness artifact: the real
+  composer sends one request per Enter or click.
+- **Frige scenarios on a phone:** pass at 390 and 360 px. They covered no
+  book open, a populated book, unsaved edits, a pending proposal, proofs
+  before and after a real build and on failure, and a composer draft.
+  - Fixed: a failed build request now opens its log.
+- **Seaxneat:** a populated disposable project, run offline. It covered
+  create, simulator proposals, three revisions, diff, preview start and stop,
+  restore, and a broken build.
+  - Fixed: Restore is disabled on the current revision, which previously
+    surfaced a raw git error.
+- **Pantheon density:** reviewed. Nothing useful was removed.
+- **Second independent review and keyboard and accessibility audit:** no
+  blocking findings; release-ready. The two important findings are fixed:
+  - Frige's toolbar More menu now closes on Escape and returns focus;
+  - the new chevron transitions respect reduced motion.
+
+  Igor's Copy reply and Retry buttons reach 44 px on touch screens. These
+  checks pass:
+  - focus order, focus trapping and restoration in drawers and dialogs;
+  - tab and menu ARIA states;
+  - reduced motion on the splash and home;
+  - P12 on 11 routes at three widths, with no text on bare canvas.
+- **Merge of the owner's Frige stabilization branch** (`c38f32f`): complete.
+  Two later deliberate edits are the "Markdown" label and the phone-aware
+  verifier clicks.
+- **Gates, all passing (local Node 24, not release evidence):**
+  - suite `pnpm test`;
+  - stex-igor test, typecheck and build;
+  - Pantheon build;
+  - design-system, assets, sync and instruction checks;
+  - `verify:splash`, `verify:home`, `verify:frige`, `verify:igor` and
+    `verify:igor-login`;
+  - `run-gates --repo all` 25 of 25, report `CURRENT`;
+  - protected assets unchanged;
+  - release dry runs for both archives.
+
 ## Limitations
 
-Local synthetic data and a fake inference transport only; no CI, no hosted
-run, no live model. Seaxneat was captured in its empty state. Widths below 390
-px were not captured. Frige and Pantheon relays were not audited for
-Knowledge addressing.
+- **Local only:** synthetic data and a fake inference transport; no hosted
+  run or live model yet.
+- **Not exercised in the browser:** Igor Retry and the Frige proposal
+  buttons, which the verifiers cover.
+- **Small touch targets remain** at 40 px or less: Igor's options summary and
+  "Make this a working session"; Company "Discard changes"; Frige's quiet
+  buttons, Attach and dialog buttons; the motion toggle; the standalone
+  Igor brand link.
+- **Igor's working-session dialog** opens with focus on Cancel, not the
+  objective field.
 
-## Open owner decisions
+## Owner decisions (2026-11-29)
 
-- Whether the Frige library page keeps the canvas in its gutters.
-- Whether the Company screen stays boxed on desktop.
-- Whether the Seaxneat work region stays boxed and opaque.
+| Decision | Outcome |
+| --- | --- |
+| Canvas around the Frige library | Retain |
+| Boxed desktop Company link | Retain |
+| Seaxneat's opaque work region, canvas around it | Retain |
+| Release | Merge and deploy after verification |

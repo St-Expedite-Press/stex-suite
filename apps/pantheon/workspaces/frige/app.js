@@ -1318,6 +1318,8 @@ async function bootstrap() {
   // Settings is a disclosure holding one link, to the shared Company screen
   // (/igor/team?app=frige, served by Igor); a click anywhere else closes it.
   document.addEventListener('click', (event) => { if (!$('#settings-menu').contains(event.target)) $('#settings-menu').open = false; });
+  // Escape closes it with focus back on its summary, like the session menus.
+  $('#settings-menu').addEventListener('keydown', (event) => { if (event.key === 'Escape' && $('#settings-menu').open) { event.stopPropagation(); $('#settings-menu').open = false; $('#settings-menu > summary').focus(); } });
   // Enter sends; Shift+Enter starts a new line; the box grows with its text.
   $('#message').addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendTurn(); } });
   $('#message').addEventListener('input', (event) => { threadFor().message = event.target.value; sizeComposer(); });
