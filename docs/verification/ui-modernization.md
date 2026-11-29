@@ -1,8 +1,9 @@
 # Interface modernization and Knowledge internal-only enforcement
 
-Classification: **implemented**, **locally verified**, **not CI-verified**,
-**not deployed**. Every result below comes from one local candidate; none of
-it is release evidence.
+Classification: **CI-verified**, **deployed** and **production-verified**
+(2026-11-29). See [Production release](#production-release-2026-11-29). The
+sections before it record the local candidate as it was verified; their
+local results were not release evidence.
 
 ## Objective and authorization
 
@@ -249,3 +250,55 @@ round one and is fixed, with its tier re-run.
 | Boxed desktop Company link | Retain |
 | Seaxneat's opaque work region, canvas around it | Retain |
 | Release | Merge and deploy after verification |
+
+## Production release (2026-11-29)
+
+The owner authorized merging and deploying after verification.
+
+**Revisions and CI.**
+
+- stex-igor PR 21 was fast-forwarded to `main` at `d56709a` and deployed as
+  Igor generation 31.
+- Suite PR 31 merged as `27cebea`, whose tree is identical to the
+  CI-verified `7e9f511`. Pantheon generation 6 was built from it and
+  installed by hand.
+- Trusted CI on the PR (Node 22.23.5, exact Igor `d56709a`) passed 25 of 25
+  checks, and "Require release evidence" reported `CURRENT`. stex-igor CI
+  passed on the PR and again in the deploy workflow.
+
+**Recovery.** A disk snapshot was taken before the release, and a fresh
+studio backup before the Pantheon install. The previous releases (Igor
+generation 30, Pantheon generation 5) remain on disk, and the installers
+roll back with `--allow-downgrade`.
+
+The first Pantheon install attempt stopped before changing anything. Its
+deployment bundle had been archived with CRLF line endings because the
+release worktree's submodule lacked `core.autocrlf=false`. The bundle was
+rebuilt, checked free of CRs, and installed.
+
+**Production checks.**
+
+| Check | Result |
+| --- | --- |
+| Installed revisions | Igor generation 31 `d56709a`, Pantheon generation 6 `27cebea`; all ten services active, three gateways routed |
+| Signed-out gates | Login 200; API 401; pages and assets 303 to sign-in |
+| Data preserved | Users file hash, conversation count and both canonical manuscript tree hashes identical to the pre-release baseline |
+| Knowledge direct access | `403 KNOWLEDGE_INTERNAL_ONLY` for a body field and for a header, with no model call |
+| Signed-in navigation | Home, Projects, Studios, Graph and Activity render; Ēostre and Woden show "Planned"; the boxed Company link is present |
+| P12 delivery | `200 image/webp` on Pantheon (`/media/material/…`) and Igor (`/igor/media/material/…`); content sits on opaque surfaces |
+| Igor composed, 390 px | 105 px to the first message; the Pantheon menu and conversation options open and close (Escape); the composer stays visible at 390×420 |
+| Igor standalone, 390 px | 137 px (protected masthead); the same conversation appears, so ownership holds |
+| Igor reply | One free-mode turn answered over the remote transport |
+| Frige, disposable book | Phone tabs show one panel at a time; a real proof was built and rendered; the More menu closes on Escape with focus restored |
+| Seaxneat | Honest deferred state ("Not available yet.") |
+
+The temporary account's conversation and its disposable book were deleted.
+The users file was restored byte-identical.
+
+**Limits.**
+
+- No paid inference was run, so Frige turns, working-session turns and the
+  Knowledge consultation were not exercised in this release. Trusted CI and
+  D-032's production acceptance cover them.
+- Remaining small touch targets and the working-session dialog's initial
+  focus are listed under Limitations above.
