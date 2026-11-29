@@ -66,18 +66,23 @@ export const companyLink = Object.freeze({ id: 'company', label: 'Company', rout
  * utility link, then the masthead motion toggle (hidden until motion.js needs it).
  * At most one entry carries aria-current, so a page never claims two locations.
  * @param {string} active A tab id, or `companyLink.id` on the Company screen.
+ * @param {boolean} [instrumental] Instrumental pages also get a phone menu button (hidden until
+ *   shell-menu.js enhances it; without script the list stays visible). It names the current destination
+ *   and carries no aria-current, so a page still claims one location.
  * @returns {string} Trusted HTML; every value interpolated here is a constant.
  */
-function navigation(active) {
+function navigation(active, instrumental = false) {
   const items = tabs.map((tab) => `<li><a href="${tab.route}"${tab.id === active ? ' aria-current="page"' : ''}>${tab.label}</a></li>`).join('');
   // The hidden suffix gives screen readers the purpose; the accessible name still starts with the visible label.
   const company = `<a class="utility-link" href="${companyLink.route}"${active === companyLink.id ? ' aria-current="page"' : ''}>${companyLink.label}<span class="stex-visually-hidden"> — ${companyLink.description}</span></a>`;
-  return `<nav class="tabs" aria-label="Pantheon"><ul>${items}</ul>${company}<button class="motion-toggle" type="button" hidden>Pause motion</button></nav>`;
+  const current = active === companyLink.id ? companyLink.label : tabs.find((tab) => tab.id === active)?.label ?? '';
+  const menu = instrumental ? `<button class="tabs-menu" type="button" hidden aria-expanded="false" aria-controls="pantheon-menu"><span class="stex-visually-hidden">Pantheon menu: </span><span class="tabs-menu__current">${current}</span></button>` : '';
+  return `<nav class="tabs" aria-label="Pantheon">${menu}<ul${instrumental ? ' id="pantheon-menu"' : ''}>${items}</ul>${company}<button class="motion-toggle" type="button" hidden>Pause motion</button></nav>`;
 }
 
 /** Wraps a Pantheon page in the common navigation and document structure. */
 export function shell({ active, title, body, scripts = [], styles = [], app = 'pantheon', instrumental = false, contentClass = 'page', skipTarget = 'main', contentTag = 'main', canvas = !instrumental }) {
-  const pageScripts = ['/shell.js', ...scripts].map((src) => `<script type="module" src="${src}"></script>`).join('');
+  const pageScripts = ['/shell.js', ...(instrumental ? ['/shell-menu.js'] : []), ...scripts].map((src) => `<script type="module" src="${src}"></script>`).join('');
   return `<!doctype html>
 <html lang="en" data-stex-app="${escape(app)}">
 <head>
@@ -94,7 +99,7 @@ export function shell({ active, title, body, scripts = [], styles = [], app = 'p
 <body class="shell${instrumental ? ' platform-instrumental' : ''}${canvas ? ' stex-canvas' : ''}">
   <a class="skip-link" href="#${escape(skipTarget)}">Skip to content</a>
   ${instrumental ? '<header class="masthead platform-compact"><a class="masthead-brand" href="/home/"><span class="stex-emblem" aria-hidden="true"></span><span>Pantheon</span></a></header>' : masthead}
-  ${navigation(active)}
+  ${navigation(active, instrumental)}
   <${contentTag} class="${escape(contentClass)}" id="main">
 ${body}
   </${contentTag}>

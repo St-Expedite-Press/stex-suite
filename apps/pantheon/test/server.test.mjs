@@ -257,6 +257,15 @@ test('proxies Igor, publishes the v2 registry, and no longer relays turns itself
     assert.equal(seen.length, before, `${route} is composed by Pantheon, not proxied`);
   }
   assert.match(await (await fetch(`${base}/igor/`)).text(), /<a href="\/igor\/" aria-current="page">Igor<\/a>[\s\S]*<a class="utility-link" href="\/igor\/team">Company/);
+  // Instrumental pages carry the phone menu button, hidden until shell-menu.js enhances it; it names the
+  // current destination and never adds a second aria-current. Editorial pages have neither button nor script.
+  const igorPage = await (await fetch(`${base}/igor/`)).text();
+  assert.match(igorPage, /<button class="tabs-menu" type="button" hidden aria-expanded="false" aria-controls="pantheon-menu"><span class="stex-visually-hidden">Pantheon menu: <\/span><span class="tabs-menu__current">Igor<\/span><\/button><ul id="pantheon-menu">/);
+  assert.match(igorPage, /<script type="module" src="\/shell-menu.js">/);
+  assert.equal((igorPage.match(/aria-current="page"/g) || []).length, 1);
+  assert.match(await (await fetch(`${base}/igor/team`)).text(), /tabs-menu__current">Company</);
+  const homeHtml = await (await fetch(`${base}/home/`)).text();
+  assert.doesNotMatch(homeHtml, /tabs-menu|shell-menu/);
   const teamWrite = await fetch(`${base}/igor/team`, { method: 'POST' });
   assert.equal(teamWrite.status, 405); await teamWrite.arrayBuffer();
   // Only the exact page route is composed; neighbouring paths still reach Igor.
