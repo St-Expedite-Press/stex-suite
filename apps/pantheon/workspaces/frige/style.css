@@ -103,8 +103,9 @@ h1, h2, h3, p { margin-top: 0; }
 .view-switch button[aria-selected="true"] { background: var(--stex-surface-raised); color: var(--stex-text); box-shadow: inset 0 -2px 0 var(--stex-accent); }
 .view-switch button:focus-visible { outline: 2px solid var(--stex-focus); outline-offset: -2px; }
 .source-panel { flex: 1; display: flex; flex-direction: column; gap: var(--stex-space-2); min-height: 0; }
-:is(#source-history, #attachment-review, #session-name, #session-summary) { box-sizing: border-box; width: min(46rem, calc(100% - 2rem)); max-height: 88dvh; overflow: auto; padding: var(--stex-space-4); background: var(--stex-surface); color: var(--stex-text); border: var(--frige-rule); }
-:is(#source-history, #attachment-review, #session-name, #session-summary)::backdrop { background: color-mix(in srgb, var(--stex-bg) 80%, transparent); }
+:is(#source-history, #attachment-review, #session-name, #session-summary, #confirm-action) { box-sizing: border-box; width: min(46rem, calc(100% - 2rem)); max-height: 88dvh; overflow: auto; padding: var(--stex-space-4); background: var(--stex-surface); color: var(--stex-text); border: var(--frige-rule); }
+:is(#source-history, #attachment-review, #session-name, #session-summary, #confirm-action)::backdrop { background: color-mix(in srgb, var(--stex-bg) 80%, transparent); }
+#confirm-action { width: min(28rem, calc(100% - 2rem)); }
 .history-heading { display: flex; justify-content: space-between; align-items: start; gap: var(--stex-space-2); }
 .history-list { display: grid; gap: var(--stex-space-2); padding-inline-start: var(--stex-space-4); }
 .history-list button { text-align: start; }
@@ -224,6 +225,8 @@ h1, h2, h3, p { margin-top: 0; }
 .attachments:empty { display: none; }
 .attachment { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 2px 2px 8px; border: var(--frige-rule); border-radius: var(--stex-radius-control); background: var(--stex-surface-raised); color: var(--stex-text-secondary); font: 400 12px/1.4 var(--stex-font-sans); }
 .attachment.approved { border-color: var(--stex-success); color: var(--stex-success); padding-right: 8px; }
+.attachment:has(.attachment-error) { flex-wrap: wrap; overflow-wrap: anywhere; }
+.attachment-error { flex-basis: 100%; color: var(--stex-error); }
 #attachment-state { color: var(--stex-text-secondary); font-size: 12px; }
 
 /* Hermes reply parts: artifact cards and interactive prompts. */
@@ -394,6 +397,10 @@ h1, h2, h3, p { margin-top: 0; }
 
 .publishing-toolbar { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: var(--stex-space-3); padding: var(--stex-space-2) var(--stex-space-4); border-bottom: var(--frige-rule); }
 .publishing-toolbar p { margin: 0 auto 0 0; color: var(--stex-accent); }
+#navigation-status { margin: 0; padding: var(--stex-space-2) var(--stex-space-4); color: var(--stex-error); }
+#navigation-status:empty { padding: 0; }
+.workstation-recovery { display: grid; gap: var(--stex-space-2); justify-items: start; margin: var(--stex-space-5) auto; width: min(32rem, calc(100% - 2rem)); }
+.workstation-recovery :is(h1, p) { margin: 0; }
 
 /* Password-protected project: the prompt shown before anything of the project loads. */
 .unlock-panel { display: grid; gap: var(--stex-space-2); width: min(420px, calc(100% - 2 * var(--stex-space-4))); margin: var(--stex-space-6, 48px) auto; padding: var(--stex-space-4); border: var(--frige-rule); }

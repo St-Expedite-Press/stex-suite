@@ -17,6 +17,25 @@ Frige is the local, single-user STEX application for building a book one
 page at a time. Its working surface pairs a page-specific writing conversation
 with an explicit LuaLaTeX/PDF preview.
 
+## Workstation drafts and recovery
+
+Conversation drafts and selected passages stay with their own conversation
+while you move around the open book. If a send cannot be confirmed, Frige
+refreshes that conversation where possible and asks before sending the same
+message again. These drafts stay in the open browser tab.
+
+Frige asks before discarding unsaved Markdown. If you type while a destination
+loads, the editor stays on the current piece and keeps the new text. The
+Design panel keeps its unsaved values and their original scope while closed
+or while you browse contents. Use **Save profile** to commit them or
+**Discard edits** to reload the saved profile. With unsaved work or an
+unsettled send, Frige asks the browser to warn before leaving.
+
+An excerpt approval error keeps the review open for a retry. When the excerpt
+has changed, **Reload excerpt** shows the current text before approval.
+Conversion errors appear beside their files. If a book fails to open,
+**Retry opening book** and **Book projects** remain available.
+
 ## Run locally
 
 From the repository root:

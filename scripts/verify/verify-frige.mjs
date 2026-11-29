@@ -70,8 +70,8 @@ try {
   await Promise.all(children.map((child) => started(child, /ready/, 'Publishing stack')));
   browser = await launchBrowser(); const tab = await page(browser.devtools);
   const evaluate = tab.evaluate; pageEvaluate = evaluate;
-  // Dialogs the workflow expects are answered in the page (window.confirm is replaced first). A native
-  // dialog would block the page and every later check, so one is dismissed, recorded, and fails the run.
+  // In-workstation confirmations are ordinary HTML dialogs. An unexpected browser prompt would block
+  // every later check, so it is dismissed, recorded, and fails the run.
   const unexpectedDialogs = [];
   browser.devtools.listeners.add((message) => {
     if (message.method !== 'Page.javascriptDialogOpening') return;
@@ -82,6 +82,9 @@ try {
   const input = (selector, value) => evaluate(`(() => { const node = document.querySelector(${JSON.stringify(selector)}); node.value = ${JSON.stringify(value)}; node.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   /** Activates the matching page control. */
   const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const confirmOpen = () => until(() => evaluate(`document.querySelector('#confirm-action').open`), 'confirmation sheet');
+  const confirmProceed = async () => { await confirmOpen(); await click('#confirm-proceed'); };
+  const wouldWarnOnExit = () => evaluate(`!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))`);
   /** Delays the browser's receipt of a real source-save response. */
   const pauseSaveResponse = () => evaluate(`(() => {
     const original = window.fetch;
@@ -149,8 +152,8 @@ try {
   await until(() => evaluate(`/changed|stale|reload/i.test(document.querySelector('#save-state').textContent)`), 'visible stale save refusal');
   assert.doesNotMatch(await readFile(poemPath, 'utf8'), /Stale browser/); report.workflow.push('stale save refuses to overwrite concurrent source');
   // The refused edit is still unsaved, so Refresh asks before discarding it; the author chooses to discard.
-  await evaluate('window.confirm = () => true');
-  await click('#refresh'); await until(() => evaluate(`!document.querySelector('#save-state').textContent.includes('Unsaved')`), 'refresh');
+  await click('#refresh'); await confirmProceed();
+  await until(() => evaluate(`!document.querySelector('#save-state').textContent.includes('Unsaved')`), 'refresh');
   await click('#show-thread'); await input('#message', 'Prepare a synthetic proposal'); await click('#turn-form [type="submit"]');
   await until(() => evaluate(`!!document.querySelector('.changes .accept')`), 'visible proposal diff');
   assert.doesNotMatch(await readFile(poemPath, 'utf8'), /A proposed synthetic line/);
@@ -216,15 +219,18 @@ try {
   // Review finding H1: Back with unsaved edits asks first; refusing keeps the edit, the scope and the
   // address, and steps back without adding a history entry (N3).
   await click('#show-source');
-  await evaluate(`(() => { const area = document.querySelector('#source'); area.value += '\\nAn unsaved line.'; area.dispatchEvent(new Event('input', { bubbles: true })); window.__asked = 0; window.confirm = () => { window.__asked += 1; return false; }; })()`);
+  await evaluate(`(() => { const area = document.querySelector('#source'); area.value += '\\nAn unsaved line.'; area.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   const entries = await evaluate('history.length');
   await evaluate('history.back()');
-  await until(() => evaluate('window.__asked === 1'), 'Back asks before discarding unsaved edits');
+  await confirmOpen();
+  assert.equal(await evaluate('document.activeElement.id'), 'confirm-cancel');
+  await capture('confirm-keep-markdown.png');
+  await tab.key('Escape', 'Escape', 27);
   await until(async () => (await scopeParam()) === selected.id, 'the address returns to the piece');
   assert.equal(await evaluate(`document.querySelector('#source').value.endsWith('An unsaved line.')`), true, 'the unsaved edit survives');
   assert.match(await evaluate(`document.querySelector('#conversation-title').textContent`), /Morning/);
   assert.equal(await evaluate('history.length'), entries, 'no history entry is added');
-  await evaluate('window.confirm = () => true'); await click('#refresh');
+  await click('#refresh'); await confirmProceed();
   await until(() => evaluate(`!document.querySelector('#source').value.endsWith('An unsaved line.')`), 'edit discarded on an accepted refresh');
   report.workflow.push('Back with unsaved edits asks first; refusing keeps the edit, scope and address and adds no entry');
   // Review finding M1: Back then Forward during a slow load ends where the address says.
@@ -430,7 +436,7 @@ try {
     await click('#session-show-archived'); await click('#session-current');
     // Leave the fixture as it was: the proposal is rejected through the engine and the unsaved edit discarded.
     await api(`/scopes/${selected.id}/changes/decide?book=fixture-book`, { changeSetId: proposal.id, decision: 'reject' });
-    await evaluate('window.confirm = () => true'); await click('#refresh');
+    await click('#refresh'); await confirmProceed();
     await until(() => evaluate(`!document.querySelector('#source').value.endsWith('Unsaved while switching.')`), 'the unsaved edit is discarded');
     assert.equal(await readFile(poemPath, 'utf8'), beforeAccept, 'the manuscript was never changed by conversations');
   };
@@ -439,6 +445,157 @@ try {
   await sessionRun(390, 844, true, 'Phone');
   await tab.send('Emulation.clearDeviceMetricsOverride');
   report.workflow.push('the same conversation workflow at 390 px: switcher, sheets and notices fit without horizontal scroll');
+  // Hold an actual fetch or supply one failed response, then restore the browser's real fetch.
+  const holdRequest = (method, fragment) => evaluate(`(() => {
+    delete window.releaseFrigeRequest;
+    const original = window.fetch;
+    window.fetch = (url, options) => {
+      if ((options?.method || 'GET') !== ${JSON.stringify(method)} || !String(url).includes(${JSON.stringify(fragment)})) return original(url, options);
+      window.fetch = original;
+      return new Promise(resolve => {
+        window.releaseFrigeRequest = (status, body) => resolve(status
+          ? new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+          : original(url, options));
+      });
+    };
+  })()`);
+  const held = () => until(() => evaluate(`typeof window.releaseFrigeRequest === 'function'`), 'the fixture held the request');
+  const selectConversation = (title) => evaluate(`[...document.querySelectorAll('.session-choice')].find(node => node.querySelector('.session-choice-title').textContent === ${JSON.stringify(title)}).click()`);
+  await tab.go(`${base}/frige/?book=fixture-book&scope=${selected.id}`); await ready();
+  await click('#show-thread');
+  await holdRequest('POST', `/scopes/${selected.id}/turn?`);
+  await input('#message', 'Synthetic failed request'); await click('#turn-form [type="submit"]');
+  await held();
+  assert.equal(await wouldWarnOnExit(), true, 'leaving during an unsettled send is guarded');
+  await selectConversation('Continued: Desktop review');
+  await until(() => evaluate(`document.querySelector('#turns').textContent.includes('Session context check.')`), 'another conversation with existing messages');
+  const messageCount = () => evaluate(`document.querySelectorAll('#turns .msg:not(.thinking, .notice)').length`);
+  const otherTurns = await messageCount();
+  assert.equal(await evaluate(`!!document.querySelector('#turns .thinking')`), false, 'the pending message stays in its own conversation');
+  await evaluate(`window.releaseFrigeRequest(503, { error: 'Synthetic failed request', code: 'HERMES_UNAVAILABLE' })`);
+  await until(() => evaluate(`!document.querySelector('#turn-form [type="submit"]').disabled`), 'failed send finishes');
+  const otherComposer = await evaluate(`document.querySelector('#message').value`);
+  await input('#message', 'Draft for the other conversation');
+  await selectConversation('Main conversation');
+  await until(() => evaluate(`document.querySelector('#session-current').textContent === 'Main conversation' && !document.querySelector('#turns').textContent.includes('Session context check.')`), 'returned to the sending conversation');
+  const originDraft = await evaluate(`document.querySelector('#message').value`);
+  await selectConversation('Continued: Desktop review');
+  await until(() => evaluate(`document.querySelector('#turns').textContent.includes('Session context check.')`), 'returned to the other conversation');
+  const whichThread = {
+    otherComposer, originDraft,
+    otherRestored: await evaluate(`document.querySelector('#message').value`),
+    otherTurns: await messageCount(),
+  };
+
+  await tab.go(`${base}/frige/?book=fixture-book&scope=${selected.id}`); await ready();
+  const beforeLoad = await evaluate(`document.querySelector('#source').value`);
+  await holdRequest('GET', '/v1/nodes/');
+  await click('.tree-book'); await held();
+  const typedDuringLoad = beforeLoad + '\nSynthetic draft entered during navigation.';
+  await input('#source', typedDuringLoad);
+  await evaluate(`window.releaseFrigeRequest()`);
+  await until(() => evaluate(`!new URLSearchParams(location.search).has('scope') || document.querySelector('#save-state').textContent.includes('while opening')`), 'slow navigation settled');
+  const navigation = {
+    scope: await scopeParam(),
+    text: await evaluate(`document.querySelector('#source').value`),
+    tree: await evaluate(`document.querySelector('#book-tree [aria-current="true"]').dataset.treeId`),
+  };
+  assert.deepEqual({ whichThread, navigation }, {
+    whichThread: { otherComposer: '', originDraft: 'Synthetic failed request', otherRestored: 'Draft for the other conversation', otherTurns },
+    navigation: { scope: selected.id, text: typedDuringLoad, tree: selected.id },
+  });
+  report.workflow.push('a delayed failed send restores only its own draft, and text typed during navigation keeps its manuscript and address');
+
+  await click('#refresh'); await confirmProceed();
+  await until(() => evaluate(`!document.querySelector('#source').value.includes('Synthetic draft entered during navigation.')`), 'discarded the synthetic draft');
+  const listed = (await api(`/scopes/${selected.id}/conversations?book=fixture-book`)).conversations;
+  const desktopId = listed.find((entry) => entry.title === 'Continued: Desktop review').id;
+  const phoneId = listed.find((entry) => entry.title === 'Continued: Phone review').id;
+  await holdRequest('GET', `/conversations/${desktopId}/turns?`);
+  await selectConversation('Continued: Desktop review'); await held();
+  await evaluate(`window.releaseFirstSwitch = window.releaseFrigeRequest; delete window.releaseFrigeRequest`);
+  await holdRequest('GET', `/conversations/${phoneId}/turns?`);
+  await selectConversation('Continued: Phone review'); await held();
+  await evaluate(`window.releaseFrigeRequest(503, { error: 'Later switch failed' })`);
+  await until(() => evaluate(`document.querySelector('#session-note').textContent.includes('Later switch failed')`), 'last conversation switch failed');
+  await evaluate(`window.releaseFirstSwitch(503, { error: 'Earlier switch failed' })`);
+  assert.equal(await evaluate(`document.querySelector('#session-current').textContent`), 'Main conversation');
+  assert.equal(await evaluate(`document.querySelector('#turn-form button[type="submit"]').disabled`), false);
+  report.workflow.push('two overlapping failed switches return to the last opened conversation');
+
+  await click('#show-thread');
+  await evaluate(`(() => {
+    const original = window.fetch;
+    window.fetch = async (url, options) => {
+      const response = await original(url, options);
+      if (options?.method !== 'POST' || !String(url).includes('/scopes/${selected.id}/turn?') || !response.ok) return response;
+      window.fetch = original;
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+  })()`);
+  await input('#message', 'Session context check.'); await click('#turn-form [type="submit"]');
+  await until(() => evaluate(`document.querySelector('#turns').textContent.includes('Send could not be confirmed')`), 'malformed success response takes the unconfirmed path');
+  assert.match(await evaluate(`document.querySelector('#turns').textContent`), /Session context received/);
+  assert.equal(await evaluate(`document.querySelector('#message').value`), 'Session context check.');
+  const savedTurns = (await api(`/scopes/${selected.id}/turns?book=fixture-book`)).length;
+  await click('#turn-form [type="submit"]'); await confirmOpen();
+  assert.equal(await evaluate(`document.querySelector('#confirm-title').textContent`), 'Send this message again?');
+  await click('#confirm-cancel');
+  assert.equal((await api(`/scopes/${selected.id}/turns?book=fixture-book`)).length, savedTurns);
+  await input('#message', '');
+  report.workflow.push('an uncertain reply reloads the recorded transcript and asks before repeating the same draft');
+
+  await click('#open-design');
+  const savedHeader = await evaluate(`document.querySelector('[name="headTitle"]').value`);
+  await holdRequest('PUT', '/v1/project/design');
+  await input('[name="headTitle"]', 'First synthetic heading');
+  await click('#design-panel [type="submit"]'); await held();
+  await input('[name="headTitle"]', 'Later synthetic heading');
+  await evaluate(`window.releaseFrigeRequest()`);
+  await until(() => evaluate(`document.querySelector('#design-state').textContent.includes('Later edits are unsaved')`), 'profile keeps later typing');
+  assert.equal(await evaluate(`document.querySelector('[name="headTitle"]').value`), 'Later synthetic heading');
+  await holdRequest('PUT', '/v1/project/design');
+  await click('#design-panel [type="submit"]'); await held();
+  await input('[name="headTitle"]', 'Kept after invalid receipt');
+  await evaluate(`window.releaseFrigeRequest(200, {})`);
+  await until(() => evaluate(`document.querySelector('#design-state').textContent.includes('invalid publication profile')`), 'malformed design receipt refused');
+  const currentDesign = await api('/project/design?book=fixture-book');
+  await api('/project/design?book=fixture-book', { baseHash: currentDesign.hash, headTitle: 'Concurrent author heading' }, 'PUT');
+  await click('#design-panel [type="submit"]');
+  await until(() => evaluate(`document.querySelector('#design-state').textContent.includes('The saved profile changed.')`), 'retry still submits a guarded revision');
+  assert.equal((await api('/project/design?book=fixture-book')).design.headTitle, 'Concurrent author heading');
+  assert.equal(await evaluate(`document.querySelector('[name="headTitle"]').value`), 'Kept after invalid receipt');
+  await click('#design-cancel');
+  assert.equal(await wouldWarnOnExit(), true, 'leaving from a hidden dirty design panel is guarded');
+  await click('.tree-book'); await until(async () => (await scopeParam()) === null, 'navigated with a retained design draft');
+  await click('#open-design');
+  assert.equal(await evaluate(`document.querySelector('[name="headTitle"]').value`), 'Kept after invalid receipt');
+  assert.match(await evaluate(`document.querySelector('#override-legend').textContent`), /Morning/, 'the edited override still belongs to its original piece');
+  await click('#design-discard'); await confirmProceed();
+  await until(() => evaluate(`document.querySelector('#design-state').textContent === 'Saved profile loaded.'`), 'latest design reloaded');
+  assert.equal(await wouldWarnOnExit(), false);
+  await input('[name="headTitle"]', savedHeader); await click('#design-panel [type="submit"]');
+  await until(() => evaluate(`document.querySelector('#design-state').textContent === 'Saved.'`), 'fixture design restored');
+  await click('#design-cancel');
+  report.workflow.push('layout drafts survive save responses, protect concurrent revisions, retain their original scope and guard unload');
+
+  const { identifier: startupFault } = await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+    if (sessionStorage.getItem('frige-startup-tested')) return;
+    const original = window.fetch;
+    window.fetch = (url, options) => {
+      if (!String(url).includes('/v1/project/graph')) return original(url, options);
+      sessionStorage.setItem('frige-startup-tested', 'true');
+      return Promise.resolve(new Response(JSON.stringify({ error: 'Synthetic startup outage' }), { status: 503, headers: { 'content-type': 'application/json' } }));
+    };
+  })()` });
+  await tab.go(`${base}/frige/?book=fixture-book&scope=${selected.id}`);
+  await until(() => evaluate(`!document.querySelector('#workstation-recovery').classList.contains('hidden')`), 'recovery panel');
+  assert.equal(await evaluate(`document.activeElement.id`), 'retry-workstation');
+  assert.match(await evaluate(`document.querySelector('#recovery-status').textContent`), /Synthetic startup outage/);
+  assert.equal(await evaluate(`!!document.querySelector('.publishing-toolbar a[href="/frige/"]')`), true);
+  await click('#retry-workstation'); await ready();
+  await tab.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: startupFault });
+  report.workflow.push('startup failure keeps the book navigation available and retry opens the workstation');
   for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844], [320, 568]]) {
     await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
@@ -511,6 +668,10 @@ try {
   await evaluate(`[...document.querySelectorAll('#attachments .attachment')].find(item => item.textContent.startsWith('reference.md')).querySelector('button').click()`);
   await until(() => evaluate(`!document.querySelector('#approve-excerpt').disabled`), 'document excerpt ready');
   assert.equal(await evaluate(`document.querySelector('#attachment-excerpt').textContent`), referenceBefore);
+  await holdRequest('POST', '/approve?');
+  await click('#approve-excerpt'); await held();
+  await evaluate(`window.releaseFrigeRequest(503, { error: 'Synthetic approval outage' })`);
+  await until(() => evaluate(`!document.querySelector('#approve-excerpt').disabled && document.querySelector('#attachment-review-status').textContent === 'Synthetic approval outage'`), 'approval is immediately retryable');
   await click('#approve-excerpt');
   await until(() => evaluate(`!document.querySelector('#attachment-review').open`), 'exemplar approved');
   await evaluate(`(() => {
@@ -527,6 +688,36 @@ try {
   assert.notEqual(copies[0].id, reference.id);
   assert.equal(copies[0].contextState, 'pending-review');
   report.workflow.push('Frige reports identical source bytes and keeps the new upload separately reviewable');
+  await evaluate(`(() => {
+    const original = window.fetch;
+    const failures = new Map();
+    const reply = (value, status) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+    window.fetch = async (url, options) => {
+      if (options?.method !== 'POST') return original(url, options);
+      const match = String(url).match(/attachments\\/([a-f0-9]+)\\/convert\\?/);
+      if (match && failures.has(match[1])) return reply({ error: failures.get(match[1]) }, 503);
+      const response = await original(url, options);
+      if (!String(url).includes('/v1/project/attachments?') || !response.ok) return response;
+      const uploads = await response.json();
+      for (const [index, attachment] of uploads.entries()) failures.set(attachment.id, 'Conversion service response ' + (index + 1));
+      return reply(uploads.map((attachment) => ({ ...attachment, contextState: 'awaiting-extraction' })), 201);
+    };
+    const selection = new DataTransfer();
+    selection.items.add(new File(['Synthetic document A'], 'batch-one.pdf', { type: 'application/pdf' }));
+    selection.items.add(new File(['Synthetic document B'], 'batch-two.pdf', { type: 'application/pdf' }));
+    const picker = document.querySelector('#attachment-input');
+    picker.files = selection.files;
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await until(() => evaluate(`document.querySelector('#attachment-state').textContent.includes('2 files could not be converted')`), 'batch conversion failure summary');
+  for (const [name, reason] of [['batch-one.pdf', 'Conversion service response 1'], ['batch-two.pdf', 'Conversion service response 2']]) {
+    const row = await evaluate(`(() => {
+      const button = document.querySelector('[aria-label="Convert ${name} to text"]');
+      return { error: button.closest('.attachment').querySelector('.attachment-error').textContent, retryable: !button.disabled };
+    })()`);
+    assert.deepEqual(row, { error: reason, retryable: true });
+  }
+  report.workflow.push('attachment approval can be retried and two conversion failures stay next to their own files');
   await input('#message', 'Inspect reference fixture.'); await click('#turn-form [type="submit"]');
   await until(() => Boolean(documentTurn), 'the stub has the document turn');
   assert.deepEqual(documentTurn.map(({ id, excerpt }) => ({ id, excerpt })), [{ id: reference.id, excerpt: referenceBefore }]);
@@ -537,8 +728,8 @@ try {
   await pauseSaveResponse();
   await input('#source', revised); await click('#save-source');
   await until(() => evaluate(`typeof window.__finishSave === 'function'`), 'save response paused before navigation');
-  await evaluate('window.confirm = () => true');
-  await click('.tree-book'); await until(async () => (await scopeParam()) === null, 'navigated to the book during the save');
+  await click('.tree-book'); await confirmProceed();
+  await until(async () => (await scopeParam()) === null, 'navigated to the book during the save');
   await evaluate('window.__restoreFetch(); window.__finishSave()');
   await until(() => evaluate(`document.querySelector('#production-status').textContent.includes('1 node changed since proof')`), 'the book reflects the saved piece');
   assert.match(await evaluate(`document.querySelector('#source').value`), /^# Programme/);

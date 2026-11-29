@@ -137,6 +137,10 @@ and `report.json` to the system temp folder, or to `--out <dir>`.
   text and links, studio counts, the Projects table, a studio that is down,
   the Igor handoff when Igor is not running, keyboard order, and motion.
   `verify:igor` covers the full handoff and the Igor application.
+- `verify:frige` uses a synthetic manuscript, a local inference stub and
+  LuaLaTeX. Its workflow covers source, design and conversation conflicts,
+  recovery controls, and a compiler-derived proof across five viewports.
+  [Workstation stabilization evidence](../../docs/verification/frige-workstation-stabilization.md)
 
 ## Settings
 
