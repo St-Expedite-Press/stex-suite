@@ -206,6 +206,12 @@ try {
   await until(async () => (await readFile(poemPath, 'utf8')) === beforeAccept, 'anchored edit rolled back to the exact prior text');
   await until(() => evaluate(`!document.querySelector('#turn-form [type="submit"]').disabled && !document.querySelector('#build').disabled`), 'workspace idle after the anchored edit');
   report.workflow.push('an anchored edit through the gateway reply is shown as its headed passage, accepted byte-exact and rolled back');
+  // A build request that fails outright shows its reason open in the proof panel and leaves the controls usable.
+  await evaluate(`(() => { const original = window.fetch; window.__buildFetch = original; window.fetch = (url, options) => String(url).includes('/project/build') && options?.method === 'POST' ? Promise.resolve(new Response(JSON.stringify({ error: 'Simulated build failure.' }), { status: 500, headers: { 'content-type': 'application/json' } })) : original(url, options); })()`);
+  await click('#build');
+  await until(() => evaluate(`document.querySelector('#build-state').textContent === 'Simulated build failure.' && document.querySelector('#build-log-section').open && !document.querySelector('#build').disabled`), 'failed build request shown open');
+  await evaluate('window.fetch = window.__buildFetch');
+  report.workflow.push('a failed build request shows its reason open in the proof panel and leaves the controls usable');
 
   // Interface increment 1: the open scope is in the address, survives a reload, and follows Back and Forward.
   /** Reads the selected publishing scope from the browser URL. */

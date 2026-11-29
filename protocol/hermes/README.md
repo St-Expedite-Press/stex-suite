@@ -31,12 +31,20 @@ classified as `UNCONFIGURED`, `CANCELLED`, `HERMES_TIMEOUT`, `HERMES_AUTH`,
 `HERMES_UNREACHABLE`, `HERMES_UNAVAILABLE`, `HERMES_MALFORMED`, or
 `HERMES_OUTPUT_TOO_LARGE`. No error includes an authentication token.
 
-Knowledge is internal-only: a turn, document turn or TexGraph request that
-names the Knowledge agent as agent, profile, task, recipient, target or
-product (or through the `x-stex-agent`, `x-stex-profile` or `x-stex-task`
-headers) is refused with `403 KNOWLEDGE_INTERNAL_ONLY` before any upstream
-call. Only Igor's bounded consultation, below, reaches it. This is an
-additive refusal and does not change the v1 request or reply shape.
+Knowledge is internal-only, and the route of a turn is never the caller's
+choice. The service authenticates the caller, then resolves the agent, profile,
+gateway, task and model itself from the endpoint, `product` and
+`operation.kind`. A request's structured addressing is validated, not
+inspected for words: the fields `agent`, `agentId`, `profile`, `gateway`,
+`recipient`, `task` and `taskId` (top level or in `operation`) and the
+`x-stex-agent`, `x-stex-profile` and `x-stex-task` headers must be absent or
+name exactly the agent or task the request resolves to. Naming Knowledge there,
+or sending `product: knowledge`, is refused with `403 KNOWLEDGE_INTERNAL_ONLY`;
+naming any other agent or task is refused with `403 ROUTE_NOT_CALLER_CHOSEN`;
+both before any upstream call. Message text, titles, context and payloads are
+never examined, so users may discuss Knowledge or ask Igor to consult it. Only
+Igor's bounded consultation, below, reaches Knowledge. The additions are
+refusals and do not change the v1 request or reply shape.
 
 The v1 contract does not replace TexGraph's versioned scope-turn contract.
 

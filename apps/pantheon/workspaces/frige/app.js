@@ -1213,7 +1213,8 @@ async function build({ wholeBook = false } = {}) {
     const shown = state.scope; const contracts = shown ? await contractsFor(shown.id) : null;
     if (contracts && state.scope?.id === shown.id && proofsOf(contracts) !== proofsOf(state.contracts)) { state.contracts = contracts; renderTurns(); }
   } catch (error) {
-    $('#build-state').textContent = error.message; $('#build-log').textContent = 'Showing the previous proof.';
+    // A failed request is shown open, as a failed compile is, so the reason is not hidden behind a collapsed row.
+    $('#build-state').textContent = error.message; $('#build-log').textContent = 'Showing the previous proof.'; $('#build-log-section').open = true;
   } finally {
     buttons.forEach((button) => { button.disabled = false; });
     $('#build').textContent = buildPlan(state.scope || scopeFor('book')).label; $('#build-book').textContent = 'Whole book';
