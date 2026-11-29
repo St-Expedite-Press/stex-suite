@@ -77,6 +77,7 @@ type Message = {
   status: 'complete' | 'pending' | 'failed';  // user messages are always 'complete'
   replyTo?: string;           // assistant only: the user message it answers
   transport?: 'fake' | 'remote';              // assistant only, from the reply itself
+  consulted?: { agent: 'knowledge'; outcome: 'answered' | 'unavailable' };  // assistant only; added by D-032
   error?: { code: string; message: string };  // failed assistant only
 };
 
@@ -154,7 +155,10 @@ Inference is driven by the server, never by the browser:
    pending assistant message id.
 3. Success makes the message `complete` with the reply text and the transport
    the reply reports. Failure makes it `failed` with a classified `error`; the
-   user message is always kept.
+   user message is always kept. When the reply carries the inference service's
+   `CONSULTED` status event (Igor consulted the Knowledge agent, D-032), the
+   message also records `consulted`. It is additive: a client that ignores it
+   loses nothing, and a retry clears it with the rest of the earlier result.
 4. **Retry** reuses the same assistant message and the same `requestId`, which
    the inference service sends upstream as the `Idempotency-Key`, so a turn that
    actually reached Hermes is not run twice.

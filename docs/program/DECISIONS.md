@@ -619,6 +619,52 @@ the coordinating agent's defaults and stand until the owner says otherwise.
   relay, Hermes pin helper, backup), `protocol/hermes/`, Pantheon's Company
   link text, `scripts/dev/dev-alpha.mjs`, and both charters.
 
+## D-032 — Four Hermes profiles; Frige and Knowledge get their own gateways
+
+- **Decided by:** owner, 2026-11-28 ("you need to bring at least frige and
+  the knowledge agent up to online"; "we are reducing the total number of
+  profiles each app gets its own plus igor plus knowledge and thats all of
+  them"; Knowledge: "Igor consults it"; Hermes memory off, as for Igor).
+- **Historical architecture (superseded):** eight native profiles (`igor`
+  plus seven parked specialists: architect, developer, designer, artist,
+  editor, auditor, knowledge). Every turn, Frige's included, ran on the
+  single `igor` gateway.
+- **Decision (accepted target):**
+  - The catalog has exactly four profiles, one per application agent:
+    `igor`, `frige`, `seaxneat` and `knowledge`
+    (`stex.hermes.runtime-profiles.v3`). The six specialists are retired, and
+    their skills are reassigned.
+  - Each online profile has its own Hermes gateway: its own loopback port,
+    key and memory store, configured exactly as Igor's (Grok pins, empty
+    toolsets, no memory or background review).
+  - Frige's turns run on Frige's gateway.
+  - Igor may consult Knowledge at most once per eligible turn. The inference
+    service runs the consultation, not Hermes delegation.
+  - Seaxneat stays parked.
+- **Safety rule:** a gateway is used only after its own tool-negative turn
+  passed and `STEX_HERMES_<AGENT>_ISOLATION=verified` was added. Until then:
+  - Frige's turns fall back to Igor's gateway, and `/health` and the Company
+    screen say so;
+  - Knowledge is unavailable, with no fallback.
+- **Charter conflict, resolved narrowly:** the Hermes charter forbade a STEX
+  orchestration runtime. The owner's choice is met by one bounded,
+  labelled consultation per Igor turn. No general agent-to-agent path,
+  native delegation or tool was added.
+- **Status (2026-11-29):**
+  - **Implemented and verified locally:** catalog, gateway routing, the
+    consultation, profile tooling, docs (both repositories, branch
+    `feat/agent-profiles`); see
+    [evidence](../verification/agent-profiles-d032.md).
+  - **Not yet verified:** CI, the independent review's fixes in CI.
+  - **Not deployed:** no profile, unit or acknowledgement exists on the VM;
+    the paid tool-negative turns have not been run.
+  - **Parked:** Seaxneat.
+  - **Deferred:** native delegation, tools, Knowledge sources.
+- **Affects:** `stex-igor` (`hermes/`, inference service, Igor's reply
+  badge and Company screen, `deploy/hermes`, `deploy/systemd`, installer,
+  operations docs), `protocol/hermes/`, `protocol/igor/` (additive
+  `consulted`), and both charters.
+
 ## Open decisions for the owner
 
 See [the handoff](HANDOFF.md#current-work).

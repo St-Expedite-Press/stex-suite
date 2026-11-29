@@ -48,12 +48,12 @@ and integrates existing behavior; it does not redesign approved presentation,
 port backends or implement speculative vault synchronization. Retain exact
 source/artwork preservation and CI/release evidence, including skipped gates.
 
-The runtime organization uses exactly eight native IDs: `igor`, `architect`,
-`developer`, `designer`, `artist`, `editor`, `knowledge`, and `auditor`.
-Document actual profile policies and twelve reusable native skill procedures,
-not a STEX role registry or hidden alias hierarchy. Igor is the default user
-interface; specialists remain parked with empty tools. The pinned native
-child path starts fresh and skips memory, so full persistent-session specialist
-orchestration is unaccepted. Separate this increment and native-test evidence
+The runtime organization uses exactly four native IDs, one per application
+agent (D-032): `igor`, `frige`, `seaxneat` and `knowledge`. Document actual
+profile policies and twelve reusable native skill procedures, not a STEX role
+registry or hidden alias hierarchy. Igor is the default user interface; Frige
+answers in Frige; Knowledge answers only Igor's one consultation per turn;
+Seaxneat is parked. Every toolset is empty and native Hermes delegation is
+off. Separate this increment and native-test evidence
 from CI, merges, deployment and live activation. Preserve standard chat/IAM
 roles and development-review roles; they are not the removed runtime category.

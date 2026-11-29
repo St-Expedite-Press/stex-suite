@@ -197,16 +197,22 @@ lock, telemetry store, or credential store, and no A0 workflow requires it.
   configuration subtree. Development and tests use the deterministic fake
   transport or a recording fake provider unless live verification is
   explicitly approved.
-- The persistent native profile IDs are exactly `igor`, `architect`,
-  `developer`, `designer`, `artist`, `editor`, `knowledge`, and `auditor`.
-  Igor is the sole default human-facing Director. Skills and bounded temporary
-  workers create no persistent identities. Profiles hold discipline expertise
-  and reference-only working knowledge, never competing engine state or shared
-  Knowledge Base. Models are selectable independently of profile identity.
-  Specialists and temporary workers remain disabled; all CLI/API toolsets
-  remain empty. An installed skill is not an active capability: with empty
-  toolsets the model is offered none. Profile checks and CI/release proof are
-  separate gates.
+- The persistent native profile IDs are exactly `igor`, `frige`, `seaxneat`
+  and `knowledge`, one per application agent ([D-032](docs/program/DECISIONS.md)).
+  Igor is the sole default human-facing Director; Frige answers inside Frige;
+  Knowledge answers only Igor's consultations; Seaxneat stays parked until
+  activated. Skills and bounded temporary workers create no persistent
+  identities. Profiles hold discipline expertise and reference-only working
+  knowledge, never competing engine state or shared Knowledge Base. Models are
+  selectable independently of profile identity. Native Hermes delegation and
+  temporary workers remain disabled; all CLI/API toolsets remain empty. An
+  installed skill is not an active capability: with empty toolsets the model
+  is offered none. Profile checks and CI/release proof are separate gates.
+- Each online profile has its own Hermes gateway, used only after its own
+  tool-negative turn passed and its `verified` acknowledgement was added. Igor
+  may consult Knowledge at most once per turn; the inference service runs it,
+  sends Knowledge only Igor's question, and labels the reply. No other
+  agent-to-agent path exists.
 - `stex-igor/services/inference` is the only path to remote Hermes. Browsers
   and product apps never receive provider keys or call OpenRouter or any
   provider directly. Browsers talk to their product server (Frige, or the Igor
@@ -251,13 +257,12 @@ The model configuration is one shared capability, hosted on the VM
   themselves (such as `openrouter/auto`, which may pick Claude), are refused
   at every layer: the catalog, the API, Hermes side-model pins and tests.
   Hermes's own side calls are pinned to Grok in
-  `stex-igor/deploy/hermes/apply-igor-profile.sh`, with no fallback providers
-  and no multi-model presets. Never use a session `/model` command: it
-  overrides per-request selection.
+  `stex-igor/deploy/hermes/apply-hermes-profile.sh` on every profile, with no
+  fallback providers and no multi-model presets. Never use a session `/model`
+  command: it overrides per-request selection.
 - **Configuration grants nothing.** The four agents, their tasks and their
-  identity lines are fixed by the contract; the eight Hermes profiles stay
-  fixed by their specifications, and every agent runs on the `igor` profile
-  until per-application profiles are separately authorized. Choosing a model
+  identity lines are fixed by the contract; the four Hermes profiles stay
+  fixed by their specifications. Choosing a model
   never adds an agent, activates a parked profile, enables a toolset, widens
   a budget or authorizes a paid call. Each turn's identity line is always
   followed by the fixed STEX boundaries.
