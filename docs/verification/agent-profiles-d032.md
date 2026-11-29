@@ -4,6 +4,10 @@
 branch `feat/agent-profiles` in both repositories: stex-igor `cc2769b` +
 `3b9c1b1`, with the suite pinning `3b9c1b1`.
 
+> **Later:** released and production-verified on 2026-11-29. See the
+> [D-032 production record](agent-profiles-d032-production.md). This record
+> is kept as written when the candidate was prepared.
+
 ## Classification
 
 | Deliverable | State |

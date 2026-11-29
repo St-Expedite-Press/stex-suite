@@ -656,9 +656,12 @@ the coordinating agent's defaults and stand until the owner says otherwise.
     `feat/agent-profiles`); see
     [evidence](../verification/agent-profiles-d032.md).
   - **Reviewed:** two independent rounds; all findings fixed or recorded.
-  - **Not yet verified:** CI on the exact candidate.
-  - **Not deployed:** no profile, unit or acknowledgement exists on the VM;
-    the paid tool-negative turns have not been run.
+  - **CI-verified, deployed and production-verified (2026-11-29):** trusted
+    CI on the exact candidate; Igor generation 30 and Pantheon generation 5;
+    the `frige` and `knowledge` gateways provisioned, tool-negative turns
+    passed, acknowledged and active; signed-in acceptance. Two activation
+    defects were fixed through CI (stex-igor PRs 19 and 20). See the
+    [production record](../verification/agent-profiles-d032-production.md).
   - **Parked:** Seaxneat.
   - **Deferred:** native delegation, tools, Knowledge sources.
 - **Affects:** `stex-igor` (`hermes/`, inference service, Igor's reply

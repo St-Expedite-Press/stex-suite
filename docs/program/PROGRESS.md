@@ -66,7 +66,7 @@ records merged in PR 7. Evidence:
 | D-13 | Baseline debt 13: `corepack pnpm test` blocked locally by Application Control | — | Done: mypy and pytest run as Python modules; the full suite now passes as one command | `corepack pnpm test` exit 0 |
 | D-09 | Baseline debt 9: Seaxneat simulator input handling | — | Done: replacement patterns literal, braces stripped; regression test; `verify:platform` PASS | `test:seaxneat` (24) |
 | D-031 | One model configuration for four application agents ([D-031](DECISIONS.md)) | — | Done: released as Igor generation 27 (`a2f849c`, suite PR 28); migration verified on the VM | [Evidence](../verification/model-config-d031.md) |
-| D-032 | Four Hermes profiles, per-agent gateways and Igor's bounded Knowledge consultation ([D-032](DECISIONS.md)) | — | Release candidate: implemented and verified locally; independent review; not merged, deployed or live-tested | [Evidence](../verification/agent-profiles-d032.md) |
+| D-032 | Four Hermes profiles, per-agent gateways and Igor's bounded Knowledge consultation ([D-032](DECISIONS.md)) | — | Done 2026-11-29: deployed (Igor generation 30, Pantheon generation 5), Frige and Knowledge gateways active and production-verified; two activation defects fixed through CI; $0.069 of a $2 verification ceiling | [Production record](../verification/agent-profiles-d032-production.md), [local evidence](../verification/agent-profiles-d032.md) |
 
 ## Blocked or waiting
 

@@ -188,3 +188,13 @@ flags any surprise.
 ## Owner request (resolved)
 
 The key-custody request was resolved by Claude at the owner's direction on 2026-11-28 (see Stage 0 completion).
+
+## D-032 release: application profiles (2026-11-29T01:24Z to 05:25Z)
+
+Owner-authorized release of D-032 (four Hermes profiles; Frige and Knowledge gateways; Igor's bounded Knowledge consultation).
+
+- **Baseline:** Igor generation 27 and Pantheon generation 4; only the `igor` gateway; a disk snapshot and a fresh studio backup taken first.
+- **Releases:** Igor generations 28 (`3b9c1b1`), 29 (`7cfc5ff`) and 30 (`a3789cd`, active); Pantheon generation 5 (`da7a52a`).
+- **Gateways:** `frige` and `knowledge` provisioned, tool-negative turns passed, acknowledged and active; `seaxneat` parked. `inference.env` was backed up before each step.
+- **Acceptance:** signed-in checks with a temporary account, since removed (the users file is byte-identical to the baseline). Paid verification cost $0.069 of a $2 ceiling.
+- **Evidence:** [D-032 production record](agent-profiles-d032-production.md).
