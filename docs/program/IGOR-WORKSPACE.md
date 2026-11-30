@@ -90,8 +90,9 @@ Master is the editor-only profile.
 
 ## Handoff
 
-- **Local only:** nothing in this program has been pushed, merged or
-  deployed.
+- **Merged (2026-11-30):** both branches, with the owner's authorization.
+  Igor generation 32 (`5f009ac`) is live on the VM. Hosted Pantheon is
+  unchanged, and `/workspace/` and the platform API stay local-only.
 - **Accepted:** milestones 0–2, after one independent review round with its
   findings fixed. See the evidence report.
 - **Next ready task (M3):** give Igor the project list and current layout as

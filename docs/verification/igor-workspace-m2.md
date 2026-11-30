@@ -1,8 +1,7 @@
 # Igor-directed workspace: first vertical slice (D-033 milestones 0–2)
 
-**Date:** 2026-11-29. **State:** implemented and tested locally on branch
-`feat/igor-composable-workspace` in both repositories. Not pushed, merged or
-deployed.
+**Date:** 2026-11-29. **State:** implemented and tested locally, then merged
+with the owner's authorization on 2026-11-30 (see *Release*).
 
 ## Claim
 
@@ -86,6 +85,22 @@ It found no Critical issues. It confirmed the following:
 | L4: an Igor `configure` could drop the conversation id | Fixed. The platform refuses it, and the instructions say so |
 | L7: the title never followed the studio | Fixed |
 | L9: message id lengths differ between the widget and the schema | Not changed. Igor ids are 22 characters, so it is harmless today |
+
+## Release (2026-11-30)
+
+The owner authorized merging both branches. Stex-igor PR 22 passed CI and
+merged as `5f009ac`. Its deploy workflow (run 46477273323) built, installed
+and health-checked the release as Igor generation 32. It then verified that
+generation 32 at `5f009ac` is the VM's active release.
+
+Production behaviour changes only for turns that carry
+`surface: "workspace"`. Hosted Pantheon does not send that flag, because its
+`/workspace/` page and the platform API are not deployed. No signed-in
+production workflow or live model turn was run.
+
+The suite then pins `5f009ac` through its own pull request and trusted CI.
+Merging the suite deploys nothing: Pantheon ships through its separate
+hosted release.
 
 ## Limits
 
