@@ -84,6 +84,23 @@ startup rather than serving a guessed list.
 Additive optional fields may be added to v1. Removing or changing a field's
 meaning requires `stex.platform.projects.v2`, served alongside v1.
 
+## Workspace routes
+
+The platform also owns [`stex.workspace.v1`](../workspace/README.md) records. Pantheon relays
+`/api/platform/v1/workspaces...` to the platform as `/api/v1/workspaces...`. The identity rule is the
+knowledge API's: with `STEX_PLATFORM_ACTOR_SECRET` set a verified actor is required (`401 SIGN_IN_REQUIRED`);
+without it the single user `local` is used. Errors are `{ "error", "code" }`. Records live one JSON
+document per actor (file name: SHA-256 of the actor id) in `STEX_WORKSPACE_DATA_DIR`, default
+`services/knowledge/.local-data/workspaces` (ignored).
+
+| Platform route | Contract route |
+| --- | --- |
+| `GET /api/v1/workspaces/widgets` | `GET /api/platform/v1/workspaces/widgets` |
+| `GET /api/v1/workspaces/{id}` | `GET /api/platform/v1/workspaces/{id}` |
+| `POST /api/v1/workspaces/{id}/operations` | `POST /api/platform/v1/workspaces/{id}/operations` |
+| `GET /api/v1/workspaces/{id}/revisions` | `GET /api/platform/v1/workspaces/{id}/revisions` |
+| `POST /api/v1/workspaces/{id}/restore` | `POST /api/platform/v1/workspaces/{id}/restore` |
+
 ## Platform actor v1
 
 `stex.platform.actor.v1` tells an engine which signed-in person made a

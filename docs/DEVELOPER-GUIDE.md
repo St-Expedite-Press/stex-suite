@@ -95,6 +95,10 @@ corepack pnpm dev:alpha
 
 Use disposable directories for verification. `STEX_SEAXNEAT_DATA_DIR` and
 `STEX_IGOR_DATA_DIR` let authorized maintainers isolate those applications.
+The platform API keeps saved workspaces (`stex.workspace.v1`, D-033) in
+`STEX_WORKSPACE_DATA_DIR`, which defaults to the ignored
+`backend/.local-data/workspaces`. Pantheon's opt-in `/workspace/` page
+renders them; it needs the platform API, which `dev:alpha` starts.
 The optional vault reader uses a separately selected path. It is outside the
 local Graph workflow.
 

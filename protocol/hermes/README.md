@@ -194,6 +194,28 @@ Failures: `UNAUTHORIZED` (401), `INVALID_REQUEST` (400, with `issues`),
 `CONFIG_UNAVAILABLE` (503). No failure includes a token. The retired
 `/v1/settings/models` and `/v1/models/catalog` routes stay `410 Gone`.
 
+## Igor's workspace operations
+
+Added by [D-033](../../docs/program/DECISIONS.md), within
+`stex.hermes.turn.v1` (no new contract version).
+
+- **Selecting it.** `operation.payload.surface: "workspace"` on an `igor`
+  conversation turn selects the service's trusted workspace instructions and
+  reply parsing. It does not change routing, free mode or context.
+- **The event.** A `proposal` event with payload
+  `{kind: "stex.workspace.operations.v1", operations: [...], simulated}`
+  carries the operations the service read from the reply's one fenced
+  `stex-workspace` block.
+- **When it is set aside.** The block is dropped, with a notice in the
+  message text, when the reply was cut short, when the block is over 4096
+  bytes or holds more than 8 operations, or when any operation fails
+  `operations.v1`. `lock` and `unlock` are never accepted from Igor.
+- **The fake transport.** It answers a last user message
+  `Simulate workspace: <json>` with `simulated: true`.
+
+Operations change only presentation state, through the workspace owner
+([workspace protocol](../workspace/README.md)). No Hermes tool is involved.
+
 ## Igor's Knowledge consultation
 
 Added by [D-032](../../docs/program/DECISIONS.md), within

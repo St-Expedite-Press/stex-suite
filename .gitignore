@@ -18,6 +18,7 @@ coverage/
 apps/frige/.local-book/
 apps/*/.local-projects/
 services/knowledge/.local-data/
+backend/.local-data/
 apps/frige/books/*/.texgraph/
 apps/frige/books/*/.obsidian/
 # Untracked author files kept by the owner outside version control (D-015).

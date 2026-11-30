@@ -20,6 +20,9 @@ passage contributions and read-only Obsidian note import. The Node library
 remains the native default and the rollback path. Do not claim more than that;
 see [the evidence](../docs/verification/separation-m1.md).
 
+It also owns the actor-scoped [`stex.workspace.v1`](../protocol/workspace/README.md) records
+(`stex.workspace`, `/api/v1/workspaces`): presentation state only, validated against the widget registry.
+
 ## Rules
 
 - **Ownership.** The platform owns only its own read models and, in later
