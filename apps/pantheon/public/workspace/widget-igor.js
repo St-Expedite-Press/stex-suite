@@ -214,7 +214,8 @@ export function mountIgor(root, ctx) {
     if (frigeHandled.has(message.id)) return;
     frigeHandled.add(message.id);
     renderLog();
-    const book = frigeBookId(current.workspace?.project);
+    // Igor records the book the turn was about; never fall back to whatever project is open now.
+    const book = frigeBookId(message.frige?.project);
     if (!book) { frigeUnsent.set(message.id, { error: 'NO_FRIGE_PROJECT' }); renderLog(); return; }
     try {
       const answer = await postFrigeOperations(book, frigeBatch(message, conversationId));

@@ -178,9 +178,14 @@ Inference is driven by the server, never by the browser:
    24 KiB. Igor checks its shape and bounds, keeps it on the assistant
    message so a retry sends the same state, and sends it as
    `context.workspace`. A completed reply may also carry
-   `frige: {operations, simulated}`: operations re-validated against
-   `stex.frige.operations.v1` and the envelope's passage. Pantheon relays
-   them to Frige, which enforces the grant. A retry clears the field.
+   `frige: {operations, simulated, project}`: operations re-validated
+   against `stex.frige.operations.v1` and the envelope's passage, bound to
+   the Frige project the turn was about. Pantheon relays them to that
+   project only, and Frige enforces the grant. A retry clears the field. The
+   envelope, which may hold up to 12,000 characters of manuscript text, is
+   kept only while its reply is pending or failed, so a retry sends the
+   same state. A completed reply drops it, and the browser never receives
+   it.
 5. A message still `pending` when Igor starts (process restart) becomes `failed`
    with code `INTERRUPTED`; it is never replayed automatically.
 6. Turns run one at a time across all conversations, in arrival order; a

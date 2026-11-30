@@ -76,7 +76,13 @@ Statuses: `BLOCKED`, `READY`, `ACTIVE`, `REVIEW`, `ACCEPTED`, `FAILED`.
 | M2.2 | Pantheon workspace page and grid renderer (`a580e34`) | M1.1 | frontend | ACCEPTED |
 | M2.3 | Igor command path (reply → validated operation → grid) (Igor `add879d`, `5a8862b`, `74d366a`) | M1.1, M0.4 | Hermes integration | ACCEPTED |
 | M2.4 | Verification: valid, invalid, unauthorized, repeated, interrupted and reload (`verify:workspace` PASS) | M2.1–M2.3 | coordinator | ACCEPTED |
-| M3 | Frige studio widgets and the standing-grant mechanism | M2 | — | BLOCKED |
+| M3.A | Skill-first charters, D-034, native capability audit, inventory (suite `a1a82d5`, Igor `67330dc`) | M2 | coordinator | ACCEPTED |
+| M3.B | Contracts: context envelope, Frige grant and operations, revision and proof widgets (`76913e2`) | M3.A | coordinator | ACCEPTED |
+| M3.C | Frige standing grants and Igor's operations (`a0ce13a`, review fixes) | M3.B | backend | ACCEPTED |
+| M3.D | Context envelope, trusted skill delivery, six M3 skills, `stex-frige` block (Igor `57fa03b`, review fixes) | M3.B | Hermes integration | ACCEPTED |
+| M3.E | Revision and proof widgets, grant control, envelope assembly (`74a0582`, `784634f`, review fixes) | M3.B | frontend | ACCEPTED |
+| M3.F | `verify:editorial` (M3-D acceptance) PASS (`c53e23d`) | M3.C–E | coordinator | ACCEPTED |
+| M3.G | Interview-to-skill authoring, skill evaluation feedback, automation (directive phases E–G) | M3 | — | READY |
 | M4 | Seaxneat widgets; several saved workspaces per project | M3 | — | BLOCKED |
 | M5 | Knowledge retrieval; profile consolidation; editor-only Master | M2 | — | BLOCKED |
 | M6 | Release readiness | M3–M5 | — | BLOCKED |
@@ -95,7 +101,10 @@ Master is the editor-only profile.
   unchanged, and `/workspace/` and the platform API stay local-only.
 - **Accepted:** milestones 0–2, after one independent review round with its
   findings fixed. See the evidence report.
-- **Next ready task (M3):** give Igor the project list and current layout as
-  authoritative turn state, then the Frige editing widgets and the
-  standing-grant mechanism.
+- **M3 (2026-11-30, local on `feat/skill-first-m3`):** the skill-first
+  architecture (D-034) and the first editorial skill workflow. These pass
+  `verify:editorial` with a real proof. Nothing is pushed.
+- **Next ready task:** interview-to-skill authoring (phase E). Also needed:
+  a live-model check of the M3 skills, which needs a paid-call
+  authorization.
 - **Evidence:** [first-slice report](../verification/igor-workspace-m2.md).

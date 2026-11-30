@@ -132,6 +132,7 @@ runtime toolsets are empty.
 | `corepack pnpm verify:frige` | Disposable writing, proposal review and real LuaLaTeX proof |
 | `corepack pnpm verify:platform` and `verify:platform-api` | Mounted Seaxneat preview and read-only FastAPI project aggregation |
 | `corepack pnpm verify:igor`, `verify:igor-login` and `verify:knowledge` | Stub inference, disposable sign-in and consent workflows |
+| `corepack pnpm verify:editorial` | The M3 editorial skill workflow (open, grant, revise, proof, undo, revoke) on real processes with a scripted stub gateway and real LuaLaTeX (D-034) |
 | `corepack pnpm verify:workspace` | Igor's workspace command, persistence, refusals, undo and outage on real disposable processes with the fake transport (D-033) |
 | `corepack pnpm check:hermes-runtime` | Read-only reconciliation of the installed runtime catalog |
 | `corepack pnpm test:stex-igor-sync` | Compare suite-owned source to the pinned synchronized copies |

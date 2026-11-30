@@ -391,7 +391,7 @@ above. A `conversationId` is `main` or `c-` and sixteen hex digits.
 
 An author may let Igor read a book's source and apply recoverable
 revisions without a click per edit. Frige owns the grant
-([`stex.frige.grant.v1`](grant.v1.schema.json)) and enforces it. Igor's
+([`stex.frige.grant.v1`](grant.v1.schema.json)) and enforces `revise-source`. Igor's
 proposals arrive as [`stex.frige.operations.v1`](operations.v1.schema.json)
 batches, relayed by Pantheon's workspace page. All routes sit under the
 publishing v1 prefix with `?book=<id>`.
@@ -407,6 +407,28 @@ publishing v1 prefix with `?book=<id>`.
 hosted mode, or the local single user. A grant is never created from a
 turn: no operation in `stex.frige.operations.v1` touches grants.
 
+**Whose grant.** A grant authorizes only requests from the actor who
+recorded it. Another signed-in actor's request never borrows it. Under a
+grant, `revert` may undo only a change a grant applied, never a layout
+change or a change the author accepted by hand (`OUTSIDE_GRANT`). The author
+can still revert anything from the workstation.
+
+**What binds a batch to Igor.** The batch is relayed by the actor's own
+workspace page, and Frige cannot verify that Igor wrote it. `origin`
+(including `simulated`) is recorded as given. That grants no new
+capability, because the same actor can already save the piece. Read
+`decidedBy` as "accepted under this actor's grant", not as cryptographic
+proof that Igor authored the change. Signing batches between Igor and Frige
+would need a new shared credential and its own decision.
+
+**`read-source`** decides whether the author's workspace page includes the
+focused passage in Igor's context. The page enforces it, not Frige or Igor.
+The text comes from the author's own Frige read.
+
+**Supersession.** A `revise` supersedes an undecided earlier proposal in the
+same scope, exactly as a scope turn does. The earlier proposal is kept as
+`superseded`.
+
 **Results.** Operations run in order, and the first refusal stops the batch.
 Each result is
 `{op, status, code?, message?, contract?, node?, afterHash?, grant?, build?}`.
@@ -416,7 +438,7 @@ text. A refused operation gives `200`, with one of these codes:
 `NODE_NOT_FOUND`, `PROGRAMME_PROTECTED`, `NODE_TOO_LARGE`, `STALE_SOURCE`,
 `EDITS_UNRESOLVED`, `ACCEPT_FAILED`, `GRANT_REQUIRED`, `SIMULATED_REFUSED`,
 `BUILD_FAILED`, `NOTHING_TO_REVERT`, `CONTRACT_NOT_FOUND`,
-`OPERATION_FAILED` or `GRANTS_UNAVAILABLE`. A grant revoked between proposal
+`OPERATION_FAILED`, `OUTSIDE_GRANT` or `GRANTS_UNAVAILABLE`. A grant revoked between proposal
 and acceptance leaves the contract `pending` with `GRANT_REVOKED`. Every
 completed batch is remembered, refusals included, so a retry needs a new
 operation id.

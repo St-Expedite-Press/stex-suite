@@ -226,7 +226,9 @@ export class GrantStore {
    */
   async authority(operation, actorId) {
     const grant = await this.active();
-    if (!grant?.operations.includes(operation)) return null;
+    // A grant is the granting author's own standing permission: another signed-in actor's request never
+    // borrows it (in local mode both sides are `local`).
+    if (!grant?.operations.includes(operation) || grant.createdBy !== actorId) return null;
     const grantId = grant.id;
     return {
       actor: actorId, grantId,

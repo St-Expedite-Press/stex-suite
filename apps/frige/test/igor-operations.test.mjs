@@ -108,7 +108,7 @@ test('an unreadable grant record fails closed instead of reporting no grant', as
 
 test('a revise under an active grant is accepted through the atomic path and leaves its audit trail', async (context) => {
   const { store, first, firstFile } = await syntheticBook(context);
-  const active = await grant(store);
+  const active = await grant(store, undefined, undefined, 'ada');
   const { operationId, replayed, results } = await runOperations(store, batch([revise(first, sourceHash(FIRST))], { id: 'op-accepted-0001' }), { id: 'ada', role: 'member', verified: true });
   assert.equal(operationId, 'op-accepted-0001'); assert.equal(replayed, false);
   const edited = FIRST.replace('One line,', 'Two lines,');
@@ -191,18 +191,18 @@ test('a revert under a grant restores the original hash and journals the restore
   const [accepted] = (await runOperations(store, batch([revise(first, sourceHash(FIRST))]), LOCAL_ACTOR)).results;
   assert.notEqual(await readFile(firstFile, 'utf8'), FIRST);
 
-  const [reverted] = (await runOperations(store, batch([{ op: 'revert', contract: accepted.contract }]), { id: 'bob', role: 'owner', verified: true })).results;
+  const [reverted] = (await runOperations(store, batch([{ op: 'revert', contract: accepted.contract }]), LOCAL_ACTOR)).results;
   assert.deepEqual(reverted, { op: 'revert', status: 'reverted', contract: accepted.contract, node: first, afterHash: sourceHash(FIRST), grant: active.id });
   assert.equal(await readFile(firstFile, 'utf8'), FIRST);
   assert.equal(sourceHash(await readFile(firstFile, 'utf8')), sourceHash(FIRST));
 
   const contract = await store.contract(accepted.contract);
   assert.equal(contract.changes[0].status, 'reverted');
-  assert.deepEqual(contract.changes[0].decidedBy, { actor: 'bob', via: 'grant', grantId: active.id });
+  assert.deepEqual(contract.changes[0].decidedBy, { actor: 'local', via: 'grant', grantId: active.id });
   assert.deepEqual(violations(await read('change-contract.v1.schema.json'), contract), []);
   const [latest, earlier] = (await store.listRevisions(first)).entries;
   assert.equal(latest.kind, 'restore'); assert.equal(latest.hash, sourceHash(FIRST));
-  assert.deepEqual(latest.provenance, { role: 'grant', actor: 'bob', grantId: active.id, contractId: accepted.contract });
+  assert.deepEqual(latest.provenance, { role: 'grant', actor: 'local', grantId: active.id, contractId: accepted.contract });
   assert.equal(earlier.provenance.role, 'grant', 'the accept stays in history');
 
   const [again] = (await runOperations(store, batch([{ op: 'revert', contract: accepted.contract }]), LOCAL_ACTOR)).results;
@@ -225,6 +225,32 @@ test('a revert is refused without an active revise-source grant, and after the p
   await grant(store, ['revise-source'], 'key-revise-02');
   await store.updateNode(first, `${edited}\nAn author's later line.\n`, sourceHash(edited));
   assert.equal((await runOperations(store, batch([revert]), LOCAL_ACTOR)).results[0].code, 'STALE_SOURCE', 'a later edit is never overwritten');
+});
+
+test('a grant serves only the actor who recorded it: another signed-in actor neither revises nor reverts under it', async (context) => {
+  const { store, first, firstFile } = await syntheticBook(context);
+  await grant(store, undefined, 'key-ada-00001', 'ada');
+  const bob = { id: 'bob', role: 'owner', verified: true };
+  const [proposed] = (await runOperations(store, batch([revise(first, sourceHash(FIRST))], { id: 'op-bob-revise-1' }), bob)).results;
+  assert.equal(proposed.status, 'pending', 'a request from bob does not borrow the grant ada recorded');
+  assert.equal(await readFile(firstFile, 'utf8'), FIRST);
+  const [accepted] = (await runOperations(store, batch([revise(first, sourceHash(FIRST))], { id: 'op-ada-revise-1' }), { id: 'ada', role: 'member', verified: true })).results;
+  assert.equal(accepted.status, 'accepted');
+  const [refused] = (await runOperations(store, batch([{ op: 'revert', contract: accepted.contract }], { id: 'op-bob-revert-1' }), bob)).results;
+  assert.deepEqual([refused.status, refused.code], ['refused', 'GRANT_REQUIRED']);
+});
+
+test('under a grant, a revert never undoes a change the author accepted by hand', async (context) => {
+  const { store, first, firstFile } = await syntheticBook(context);
+  const [proposed] = (await runOperations(store, batch([revise(first, sourceHash(FIRST))], { id: 'op-no-grant-01' }), LOCAL_ACTOR)).results;
+  assert.equal(proposed.status, 'pending');
+  await store.decideChanges(first, proposed.contract, { nodeId: first, decision: 'accept' });
+  const accepted = await readFile(firstFile, 'utf8');
+  assert.notEqual(accepted, FIRST, 'the author accepted it');
+  await grant(store);
+  const [refused] = (await runOperations(store, batch([{ op: 'revert', contract: proposed.contract }], { id: 'op-outside-01' }), LOCAL_ACTOR)).results;
+  assert.deepEqual([refused.status, refused.code], ['refused', 'OUTSIDE_GRANT']);
+  assert.equal(await readFile(firstFile, 'utf8'), accepted, 'nothing was written');
 });
 
 test('a grant revoked between proposal and acceptance leaves the contract pending', async (context) => {

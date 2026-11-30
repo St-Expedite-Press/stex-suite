@@ -2040,6 +2040,11 @@ export class ProjectStore {
     if (record.applying) await this.#settleInterrupted(record);
     const targets = record.changes.filter((change) => change.status === 'accepted' && (!nodeId || change.nodeId === nodeId));
     if (!targets.length) throw codedError('This contract has no accepted change to roll back.', 'NOTHING_TO_REVERT');
+    // Under a grant, Igor may undo only what a grant applied: never a layout change, and never a change
+    // the author accepted by hand. The author can still revert anything from the workstation.
+    if (via && targets.some((change) => change.kind === LAYOUT_CHANGE || change.decidedBy?.via !== 'grant')) {
+      throw codedError('Under a grant, only a change that a grant applied can be reverted.', 'OUTSIDE_GRANT');
+    }
 
     // Check every piece before writing any, so a rollback of several pieces is
     // not left half done because one of them was edited afterwards. A layout
