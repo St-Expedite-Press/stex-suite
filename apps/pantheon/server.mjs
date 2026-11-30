@@ -6,12 +6,13 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { deferredStudioPage, homePage, projectsPage, studiosPage, tabs, unbuiltPage, developmentPage, publishingPage, directorPage, graphPage } from './src/pages.mjs';
+import { deferredStudioPage, homePage, workspacePage, projectsPage, studiosPage, tabs, unbuiltPage, developmentPage, publishingPage, directorPage, graphPage } from './src/pages.mjs';
 import { bindAddress, internalHosts, isLoopbackHost, localProxyTarget, mountedApplication, platformPath, proxyApplication, requestPlatform, shellApplications, validateRegistry } from './src/shell.mjs';
 import { openKnowledgeLibrary } from '../../services/knowledge/src/library.mjs';
 import { ACTOR_RECEIVERS, actorHeaders, actorSecret, stripActorHeaders } from './src/actor.mjs';
 import { knowledgeApi } from './src/knowledge-api.mjs';
 import { knowledgeRelay } from './src/knowledge-relay.mjs';
+import { isWorkspacePath, workspaceRelay } from './src/workspace-relay.mjs';
 import { createHostedGate, createIgorSessionCheck, hostedConfig, HostedRefusal, withoutIgorSession } from './src/hosted.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
@@ -80,7 +81,10 @@ else {
 // The shared design system is served from its own package; only its public folders are reachable.
 const designSystemDirectory = path.dirname(createRequire(import.meta.url).resolve('@stex/design-system/package.json'));
 const designSystemFolders = new Set(['src', 'fonts', 'brand', 'icons', 'specimen']);
+const workspaceRoute = workspaceRelay({ target: platformTarget, hosted: Boolean(hosted) });
 const pages = {
+  /** Renders the opt-in composable workspace (stex.workspace.v1). */
+  '/workspace/': () => workspacePage(),
   /** Renders the command center for the shell route. */
   '/home/': () => homePage(applications),
   /** Renders the combined project library. */
@@ -151,6 +155,8 @@ http.createServer(async (request, response) => {
   const actor = hosted ? actorHeaders(user, platformActorSecret) : null;
   try {
     if (url.pathname === '/api/knowledge/v1' || url.pathname.startsWith('/api/knowledge/v1/')) return await knowledgeRoute(request, response, url, { user: hosted ? user : null, actor });
+    // Workspace reads, plus exactly two same-origin writes, carry the admitted actor (D-028).
+    if (isWorkspacePath(url.pathname)) return await workspaceRoute(request, response, url, { actor });
     if (url.pathname === '/api/platform/v1' || url.pathname.startsWith('/api/platform/v1/')) {
       const upstreamPath = platformPath(url.pathname);
       if (!upstreamPath) return send(response, 404, { error: 'Not found.' });
@@ -228,6 +234,7 @@ http.createServer(async (request, response) => {
     }
     const tab = tabs.find((entry) => url.pathname === entry.route.slice(0, -1));
     if (tab) { response.writeHead(308, { location: `${tab.route}${url.search}` }); response.end(); return; }
+    if (url.pathname === '/workspace') { response.writeHead(308, { location: `/workspace/${url.search}` }); response.end(); return; }
     if (pages[url.pathname] && ['GET', 'HEAD'].includes(request.method)) return sendPage(response, pages[url.pathname]());
     if (url.pathname.startsWith('/design-system/')) {
       const file = designSystemFile(url.pathname);

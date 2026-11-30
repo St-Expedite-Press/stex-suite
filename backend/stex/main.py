@@ -22,6 +22,10 @@ from stex.knowledge.library import KnowledgeLibrary
 from stex.platform.projects.api import router as projects_router
 from stex.platform.projects.service import ProjectSummaryService
 from stex.platform.registry import load_registry
+from stex.workspace.api import router as workspace_router
+from stex.workspace.registry import load_widget_registry
+from stex.workspace.service import WorkspaceService
+from stex.workspace.store import WorkspaceStore
 
 
 class Health(BaseModel):
@@ -38,6 +42,8 @@ def create_app(
     """Build the app. ``transport`` replaces the network in tests only."""
     resolved = settings or Settings.from_environment()
     registry = load_registry(resolved.registry_path)
+    # An invalid widget registry stops startup rather than serving a guessed one.
+    widget_registry = load_widget_registry(resolved.workspace_widgets_path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -61,6 +67,9 @@ def create_app(
                 limit=knowledge.open_limit,
             )
             app.state.knowledge_secret = knowledge.actor_secret
+            app.state.workspace = WorkspaceService(
+                widget_registry, WorkspaceStore(resolved.workspace_directory)
+            )
             app.state.knowledge_igor_secret = knowledge.igor_secret
             app.state.knowledge_vault = knowledge.vault
             app.state.knowledge_owners = OwnerClient(
@@ -93,6 +102,7 @@ def create_app(
 
     app.include_router(projects_router)
     app.include_router(knowledge_router)
+    app.include_router(workspace_router)
     # Outermost: a request addressed to a foreign name never reaches a route (DNS-rebinding defence).
     app.add_middleware(HostAdmission, internal_hosts=resolved.internal_hosts)
 

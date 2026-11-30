@@ -1,0 +1,70 @@
+/*
+ * Workspace page (/workspace/): responsive grid of registered widgets.
+ * Design-system tokens only (--stex-*). Solid surfaces, hairline borders and accent bars keep the
+ * bold boxed editorial look; nothing here touches the splash, masthead or shell visuals.
+ * Layout: single column in (y, x) order below 900px; a 12-column grid at 900px and above, with
+ * each widget placed by --ws-column / --ws-row set from its saved geometry.
+ */
+.ws { display: grid; gap: var(--stex-space-4); min-width: 0; }
+.ws [hidden] { display: none !important; }
+
+.ws-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--stex-space-3); padding: var(--stex-space-3) var(--stex-space-4); background: var(--stex-surface); border: var(--stex-hairline) solid var(--stex-border-decor); border-inline-start: 4px solid var(--stex-accent); }
+.ws-controls label { color: var(--stex-text-secondary); }
+.ws-select { min-height: var(--stex-control-height); padding: 0 var(--stex-space-3); background: var(--stex-surface-raised); color: var(--stex-text); border: var(--stex-hairline) solid var(--stex-border-control); border-radius: var(--stex-radius-control); font: inherit; max-inline-size: 100%; }
+.ws-notice { margin: 0; min-height: 1.5em; color: var(--stex-text-secondary); overflow-wrap: anywhere; }
+
+.ws-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--stex-space-4); min-width: 0; }
+
+.ws-widget { display: flex; flex-direction: column; min-width: 0; min-height: calc(var(--ws-h, 8) * var(--stex-space-4)); max-height: 80vh; background: var(--stex-surface); border: var(--stex-hairline) solid var(--stex-border-decor); border-block-start: 4px solid var(--stex-accent); }
+.ws-widget[data-focused="true"] { border-color: var(--stex-accent); outline: 2px solid var(--stex-accent); outline-offset: 2px; }
+.ws-widget:focus-within { border-color: var(--stex-focus); }
+.ws-widget__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--stex-space-2); padding: var(--stex-space-2) var(--stex-space-3); border-block-end: var(--stex-hairline) solid var(--stex-border-decor); }
+.ws-widget__title { margin: 0; margin-inline-end: auto; font: 600 1.125rem / 1.2 var(--stex-font-display); color: var(--stex-text); overflow-wrap: anywhere; }
+.ws-widget__body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--stex-space-3); }
+.ws-toolbar { display: flex; flex-wrap: wrap; gap: var(--stex-space-1); padding: var(--stex-space-2) var(--stex-space-3); background: var(--stex-surface-raised); border-block-end: var(--stex-hairline) solid var(--stex-border-decor); }
+
+.ws-badge { padding: 0 var(--stex-space-2); border: var(--stex-hairline) solid var(--stex-accent); color: var(--stex-accent); font: 600 0.75rem / 1.6 var(--stex-font-sans); text-transform: uppercase; letter-spacing: 0.06em; }
+
+.ws-button { min-height: var(--stex-control-height); padding: 0 var(--stex-space-3); background: var(--stex-surface-raised); color: var(--stex-text); border: var(--stex-hairline) solid var(--stex-border-control); border-radius: var(--stex-radius-control); font: inherit; cursor: pointer; text-align: start; overflow-wrap: anywhere; }
+.ws-button:hover:not(:disabled) { background: var(--stex-surface-hover); }
+.ws-button--quiet { background: transparent; }
+.ws-button[aria-pressed="true"], .ws-button[aria-current="true"] { border-color: var(--stex-accent); box-shadow: inset 4px 0 0 var(--stex-accent); }
+.ws-button:disabled { color: var(--stex-text-muted); cursor: not-allowed; }
+.ws-controls .stex-button, .ws-form .stex-button { min-height: var(--stex-control-height); }
+.ws .stex-button:focus-visible, .ws-button:focus-visible, .ws-select:focus-visible, .ws-input:focus-visible, .ws-source:focus-visible { outline: 2px solid var(--stex-focus); outline-offset: 2px; }
+
+.ws-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--stex-space-2); }
+.ws-project { display: grid; gap: var(--stex-space-1); }
+.ws-project .ws-button { display: block; inline-size: 100%; }
+.ws-project-title { font-weight: 600; }
+.ws-meta { margin: 0; color: var(--stex-text-secondary); font: 0.875rem / 1.4 var(--stex-font-sans); overflow-wrap: anywhere; }
+/* In-widget links follow the shell's content-link treatment (shell.css .empty a), not the browser default. */
+.ws-widget a { color: var(--stex-text); }
+.ws-state { margin: 0; padding: var(--stex-space-3); border: var(--stex-hairline) dashed var(--stex-border-decor); color: var(--stex-text-secondary); overflow-wrap: anywhere; }
+.ws-state[data-state="unavailable"], .ws-state[data-state="error"], .ws-state[data-state="unsupported"] { border-style: solid; border-color: var(--stex-warning); color: var(--stex-text); }
+
+.ws-igor { display: grid; gap: var(--stex-space-3); }
+.ws-log { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--stex-space-3); }
+.ws-message { display: grid; gap: var(--stex-space-1); padding: var(--stex-space-2) var(--stex-space-3); background: var(--stex-surface-raised); border-inline-start: 4px solid var(--stex-border-decor); }
+.ws-message--igor { border-inline-start-color: var(--stex-accent); }
+.ws-who { font: 600 0.75rem / 1.4 var(--stex-font-sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--stex-text-secondary); }
+.ws-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-verdict { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--stex-space-2); font: 0.875rem / 1.4 var(--stex-font-sans); color: var(--stex-text-secondary); }
+.ws-verdict[data-ok="true"] { color: var(--stex-success); }
+.ws-form { display: grid; gap: var(--stex-space-2); }
+.ws-input { inline-size: 100%; box-sizing: border-box; padding: var(--stex-space-2) var(--stex-space-3); background: var(--stex-surface-raised); color: var(--stex-text); border: var(--stex-hairline) solid var(--stex-border-control); border-radius: var(--stex-radius-control); font: inherit; resize: vertical; }
+
+.ws-manuscript__layout { display: grid; gap: var(--stex-space-3); grid-template-columns: minmax(0, 1fr); }
+.ws-sections { max-block-size: 12rem; overflow: auto; }
+.ws-source { margin: 0; padding: var(--stex-space-3); background: var(--stex-surface-raised); color: var(--stex-text); border: var(--stex-hairline) solid var(--stex-border-decor); font: 1rem / 1.6 var(--stex-font-serif); white-space: pre-wrap; overflow-wrap: break-word; tab-size: 4; }
+
+@media (min-width: 900px) {
+  .ws-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: var(--stex-space-6); row-gap: var(--stex-space-1); column-gap: var(--stex-space-4); }
+  .ws-widget { grid-column: var(--ws-column); grid-row: var(--ws-row); min-height: 0; max-height: none; }
+  .ws-manuscript__layout { grid-template-columns: minmax(8rem, 1fr) minmax(0, 3fr); }
+  .ws-sections { max-block-size: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws *, .ws *::before, .ws *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

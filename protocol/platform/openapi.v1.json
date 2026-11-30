@@ -1524,10 +1524,336 @@
           }
         ]
       }
+    },
+    "/api/v1/workspaces/widgets": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Widgets",
+        "description": "The widget registry and studio presets (``stex.workspace.widgets.v1``).",
+        "operationId": "widgets_api_v1_workspaces_widgets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Widgets Api V1 Workspaces Widgets Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "WORKSPACE_INVALID"
+          },
+          "401": {
+            "description": "SIGN_IN_REQUIRED"
+          },
+          "404": {
+            "description": "WORKSPACE_NOT_FOUND"
+          },
+          "409": {
+            "description": "WORKSPACE_STALE, WORKSPACE_LOCKED or OPERATION_CONFLICT"
+          },
+          "413": {
+            "description": "WORKSPACE_TOO_LARGE"
+          },
+          "422": {
+            "description": "WORKSPACE_REJECTED or WORKSPACE_FULL"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Read Workspace",
+        "description": "The actor's workspace; an unsaved id returns the conversation studio at revision 0.",
+        "operationId": "read_workspace_api_v1_workspaces__workspace_id__get",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "WORKSPACE_INVALID"
+          },
+          "401": {
+            "description": "SIGN_IN_REQUIRED"
+          },
+          "404": {
+            "description": "WORKSPACE_NOT_FOUND"
+          },
+          "409": {
+            "description": "WORKSPACE_STALE, WORKSPACE_LOCKED or OPERATION_CONFLICT"
+          },
+          "413": {
+            "description": "WORKSPACE_TOO_LARGE"
+          },
+          "422": {
+            "description": "WORKSPACE_REJECTED or WORKSPACE_FULL"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/operations": {
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Apply Operations",
+        "description": "Apply an atomic, idempotent operation batch.",
+        "operationId": "apply_operations_api_v1_workspaces__workspace_id__operations_post",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "WORKSPACE_INVALID"
+          },
+          "401": {
+            "description": "SIGN_IN_REQUIRED"
+          },
+          "404": {
+            "description": "WORKSPACE_NOT_FOUND"
+          },
+          "409": {
+            "description": "WORKSPACE_STALE, WORKSPACE_LOCKED or OPERATION_CONFLICT"
+          },
+          "413": {
+            "description": "WORKSPACE_TOO_LARGE"
+          },
+          "422": {
+            "description": "WORKSPACE_REJECTED or WORKSPACE_FULL"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/revisions": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "List Revisions",
+        "description": "The last 20 revisions, newest first.",
+        "operationId": "list_revisions_api_v1_workspaces__workspace_id__revisions_get",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "WORKSPACE_INVALID"
+          },
+          "401": {
+            "description": "SIGN_IN_REQUIRED"
+          },
+          "404": {
+            "description": "WORKSPACE_NOT_FOUND"
+          },
+          "409": {
+            "description": "WORKSPACE_STALE, WORKSPACE_LOCKED or OPERATION_CONFLICT"
+          },
+          "413": {
+            "description": "WORKSPACE_TOO_LARGE"
+          },
+          "422": {
+            "description": "WORKSPACE_REJECTED or WORKSPACE_FULL"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/restore": {
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Restore Revision",
+        "description": "Create a new revision equal to a retained one.",
+        "operationId": "restore_revision_api_v1_workspaces__workspace_id__restore_post",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "WORKSPACE_INVALID"
+          },
+          "401": {
+            "description": "SIGN_IN_REQUIRED"
+          },
+          "404": {
+            "description": "WORKSPACE_NOT_FOUND"
+          },
+          "409": {
+            "description": "WORKSPACE_STALE, WORKSPACE_LOCKED or OPERATION_CONFLICT"
+          },
+          "413": {
+            "description": "WORKSPACE_TOO_LARGE"
+          },
+          "422": {
+            "description": "WORKSPACE_REJECTED or WORKSPACE_FULL"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ApplyResponse": {
+        "properties": {
+          "workspace": {
+            "$ref": "#/components/schemas/Workspace"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/OperationOutcome"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation"
+        ],
+        "title": "ApplyResponse",
+        "description": "Success body of the operation and restore routes."
+      },
+      "Config": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "Geometry": {
+        "properties": {
+          "x": {
+            "type": "integer",
+            "maximum": 11.0,
+            "minimum": 0.0,
+            "title": "X"
+          },
+          "y": {
+            "type": "integer",
+            "maximum": 47.0,
+            "minimum": 0.0,
+            "title": "Y"
+          },
+          "w": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "W"
+          },
+          "h": {
+            "type": "integer",
+            "maximum": 24.0,
+            "minimum": 1.0,
+            "title": "H"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "Geometry",
+        "description": "A rectangle in grid cells. Bounds beyond the schema's are the owner's checks."
+      },
       "Health": {
         "properties": {
           "status": {
@@ -1550,6 +1876,35 @@
         },
         "type": "object",
         "title": "Health"
+      },
+      "OperationOutcome": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "title": "Operationid"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "replayed": {
+            "type": "boolean",
+            "title": "Replayed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "revision",
+          "replayed"
+        ],
+        "title": "OperationOutcome",
+        "description": "What happened to a submitted batch."
+      },
+      "Origin": {
+        "additionalProperties": true,
+        "type": "object"
       },
       "PlatformProject": {
         "properties": {
@@ -1672,6 +2027,53 @@
         ],
         "title": "ProjectStatus"
       },
+      "RevisionList": {
+        "properties": {
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/RevisionSummary"
+            },
+            "type": "array",
+            "title": "Revisions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revisions"
+        ],
+        "title": "RevisionList",
+        "description": "Success body of the revisions route, newest first."
+      },
+      "RevisionSummary": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updatedat"
+          },
+          "operationId": {
+            "type": "string",
+            "title": "Operationid"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "updatedAt",
+          "operationId",
+          "origin"
+        ],
+        "title": "RevisionSummary",
+        "description": "One retained revision, without its content."
+      },
       "StudioAvailability": {
         "properties": {
           "id": {
@@ -1693,6 +2095,124 @@
           "state"
         ],
         "title": "StudioAvailability"
+      },
+      "WidgetInstance": {
+        "properties": {
+          "instance": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Instance"
+          },
+          "widget": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}\\.[a-z][a-z0-9-]{0,31}$",
+            "title": "Widget"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "at": {
+            "$ref": "#/components/schemas/Geometry"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          },
+          "config": {
+            "$ref": "#/components/schemas/Config"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "instance",
+          "widget",
+          "version",
+          "at",
+          "locked",
+          "config"
+        ],
+        "title": "WidgetInstance",
+        "description": "One placed widget."
+      },
+      "Workspace": {
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "stex.workspace.v1",
+            "title": "Schemaversion"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^stex://[a-z][a-z0-9-]*/project/[A-Za-z0-9._-]{1,128}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision"
+          },
+          "updatedAt": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Updatedat"
+          },
+          "widgets": {
+            "items": {
+              "$ref": "#/components/schemas/WidgetInstance"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Widgets"
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schemaVersion",
+          "id",
+          "title",
+          "project",
+          "revision",
+          "updatedAt",
+          "widgets",
+          "focus"
+        ],
+        "title": "Workspace",
+        "description": "``stex.workspace.v1``: the stored record."
       },
       "knowledge.api.v1.idempotencyKey": {
         "type": "string",

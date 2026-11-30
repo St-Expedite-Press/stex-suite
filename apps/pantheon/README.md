@@ -16,6 +16,8 @@ the release preserves the existing implementation and presentation.
 | --- | --- |
 | `/` | Public splash (`public/index.html`) |
 | `/home/` | Command center: Continue working, Igor, Studios, Recent projects |
+| `/workspace/` | Opt-in composable workspace: renders the actor's saved workspace `home` (`stex.workspace.v1`) as a 12-column grid of registered widgets (`projects.navigator`, `igor.conversation`, `frige.manuscript`); stacked below 900 px. Not in the navigation; `/home/` is unchanged. Honest unavailable state when the platform API is down. Code: `public/workspace/` (plain ES modules), `src/workspace-relay.mjs` |
+| `/api/platform/v1/workspaces/…` | Relay to the platform API (`/api/v1/workspaces/…`): `GET` for `widgets`, `{id}`, `{id}/revisions`; `POST` only for `{id}/operations` and `{id}/restore` (same-origin JSON, 32 KiB). Client actor headers are dropped; the admitted D-028 actor is asserted (hosted). Other methods `405`, other paths `404`. Contract: [protocol/workspace](../../protocol/workspace/README.md) |
 | `/projects/` | Every project in the active studios, newest first |
 | `/studios/` | The four studios with their registered state and project counts |
 | `/graph/` | Optional source/provenance and user-context projections; honest disabled state by default |

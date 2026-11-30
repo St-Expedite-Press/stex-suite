@@ -15,6 +15,9 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 ALL_INTERFACES = "0.0.0.0"  # noqa: S104 - opt-in through STEX_BIND_ALL=1 only
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_REGISTRY = REPOSITORY_ROOT / "protocol" / "applications" / "registry.v2.json"
+DEFAULT_WORKSPACE_WIDGETS = REPOSITORY_ROOT / "protocol" / "workspace" / "widgets.v1.json"
+# The platform's own ignored local state (see .gitignore); hosted installs set STEX_WORKSPACE_DATA_DIR.
+DEFAULT_WORKSPACE_DIRECTORY = REPOSITORY_ROOT / "backend" / ".local-data" / "workspaces"
 ACTOR_SECRET_MIN = 32
 _SERVICE_NAME = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 
@@ -123,6 +126,9 @@ class Settings:
     max_summary_bytes: int = 2_000_000
     knowledge: KnowledgeSettings = field(default_factory=KnowledgeSettings)
     internal_hosts: frozenset[str] = frozenset()
+    # Workspace records (stex.workspace.v1): one JSON document per actor in this directory.
+    workspace_directory: Path = DEFAULT_WORKSPACE_DIRECTORY
+    workspace_widgets_path: Path = DEFAULT_WORKSPACE_WIDGETS
 
     def __post_init__(self) -> None:
         """Reject invalid ports, bind hosts and engine origins during construction."""
@@ -174,4 +180,7 @@ class Settings:
             registry_path=Path(registry) if registry else DEFAULT_REGISTRY,
             knowledge=knowledge,
             internal_hosts=internal,
+            workspace_directory=Path(env["STEX_WORKSPACE_DATA_DIR"]).resolve()
+            if env.get("STEX_WORKSPACE_DATA_DIR")
+            else DEFAULT_WORKSPACE_DIRECTORY,
         )

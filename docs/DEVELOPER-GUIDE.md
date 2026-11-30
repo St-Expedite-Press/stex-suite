@@ -95,6 +95,10 @@ corepack pnpm dev:alpha
 
 Use disposable directories for verification. `STEX_SEAXNEAT_DATA_DIR` and
 `STEX_IGOR_DATA_DIR` let authorized maintainers isolate those applications.
+The platform API keeps saved workspaces (`stex.workspace.v1`, D-033) in
+`STEX_WORKSPACE_DATA_DIR`, which defaults to the ignored
+`backend/.local-data/workspaces`. Pantheon's opt-in `/workspace/` page
+renders them; it needs the platform API, which `dev:alpha` starts.
 The optional vault reader uses a separately selected path. It is outside the
 local Graph workflow.
 
@@ -128,6 +132,7 @@ runtime toolsets are empty.
 | `corepack pnpm verify:frige` | Disposable writing, proposal review and real LuaLaTeX proof |
 | `corepack pnpm verify:platform` and `verify:platform-api` | Mounted Seaxneat preview and read-only FastAPI project aggregation |
 | `corepack pnpm verify:igor`, `verify:igor-login` and `verify:knowledge` | Stub inference, disposable sign-in and consent workflows |
+| `corepack pnpm verify:workspace` | Igor's workspace command, persistence, refusals, undo and outage on real disposable processes with the fake transport (D-033) |
 | `corepack pnpm check:hermes-runtime` | Read-only reconciliation of the installed runtime catalog |
 | `corepack pnpm test:stex-igor-sync` | Compare suite-owned source to the pinned synchronized copies |
 | `corepack pnpm sync:stex-igor` | Refresh those copies for a separately authorized integration change |

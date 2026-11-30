@@ -162,6 +162,17 @@ Inference is driven by the server, never by the browser:
 4. **Retry** reuses the same assistant message and the same `requestId`, which
    the inference service sends upstream as the `Idempotency-Key`, so a turn that
    actually reached Hermes is not run twice.
+   **Workspace surface ([D-033](../../docs/program/DECISIONS.md)).** A
+   message POST may carry `surface: "workspace"`. That is the only accepted
+   value; any other gets `400 INVALID_REQUEST`. Igor sends it as
+   `operation.payload.surface` and keeps `surface: "workspace"` on the
+   assistant message, so a retry asks the same way. The idempotency
+   fingerprint includes it only when present. A completed assistant message
+   may carry `workspace: {operations, simulated}`, an additive field holding
+   operations that passed `stex.workspace.operations.v1` validation in the
+   inference service and again in Igor. Absence means none, and a retry
+   clears it. Igor applies nothing: the workspace owner authorizes and
+   applies the batch ([workspace protocol](../workspace/README.md)).
 5. A message still `pending` when Igor starts (process restart) becomes `failed`
    with code `INTERRUPTED`; it is never replayed automatically.
 6. Turns run one at a time across all conversations, in arrival order; a
