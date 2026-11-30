@@ -399,7 +399,7 @@ publishing v1 prefix with `?book=<id>`.
 | Method and path | Body | Success | Errors |
 | --- | --- | --- | --- |
 | `GET /project/grants` | — | `200 {grants}`: every grant for the book, newest first, revoked ones included | `PROJECT_LOCKED` |
-| `POST /project/grants` | `{operations, idempotencyKey}` | `201` (or `200` on replay) the new grant. An active grant for the book is revoked by the new one, so at most one is active | `400 INVALID_GRANT`, `401 ACTOR_REQUIRED` |
+| `POST /project/grants` | `{operations, idempotencyKey}` (key required: 8–96 of `[A-Za-z0-9_-]`) | `201` (or `200` on replay) the new grant. An active grant for the book is revoked by the new one, so at most one is active | `400 INVALID_GRANT`, `401 ACTOR_REQUIRED`, `409 IDEMPOTENCY_CONFLICT` (same key, other operations), `503 GRANTS_UNAVAILABLE` (store unreadable; fails closed) |
 | `POST /project/grants/:id/revoke` | — | `200` the revoked grant (idempotent) | `404 GRANT_NOT_FOUND` |
 | `POST /igor/operations` | `stex.frige.operations.v1` | `200 {operationId, replayed, results: [...]}` | `400 INVALID_OPERATIONS`, `409 OPERATION_CONFLICT` (same id, different body) |
 
@@ -409,9 +409,17 @@ turn: no operation in `stex.frige.operations.v1` touches grants.
 
 **Results.** Operations run in order, and the first refusal stops the batch.
 Each result is
-`{op, status, code?, contract?, node?, afterHash?, grant?, build?}`. The
-status is one of `accepted`, `pending`, `built`, `reverted`, `refused` or
-`skipped`.
+`{op, status, code?, message?, contract?, node?, afterHash?, grant?, build?}`.
+The status is one of `accepted`, `pending`, `built`, `reverted`, `refused` or
+`skipped`. `message` is at most 300 characters and never holds manuscript
+text. A refused operation gives `200`, with one of these codes:
+`NODE_NOT_FOUND`, `PROGRAMME_PROTECTED`, `NODE_TOO_LARGE`, `STALE_SOURCE`,
+`EDITS_UNRESOLVED`, `ACCEPT_FAILED`, `GRANT_REQUIRED`, `SIMULATED_REFUSED`,
+`BUILD_FAILED`, `NOTHING_TO_REVERT`, `CONTRACT_NOT_FOUND`,
+`OPERATION_FAILED` or `GRANTS_UNAVAILABLE`. A grant revoked between proposal
+and acceptance leaves the contract `pending` with `GRANT_REVOKED`. Every
+completed batch is remembered, refusals included, so a retry needs a new
+operation id.
 
 | Operation | Rule |
 | --- | --- |
@@ -421,7 +429,14 @@ status is one of `accepted`, `pending`, `built`, `reverted`, `refused` or
 
 **Audit and undo.**
 - An accept or revert under a grant records `decidedBy: {actor, via:
-  "grant", grantId}` on the change.
+  "grant", grantId}` on the change. A revert overwrites `decidedBy`, so it
+  names the latest decider. The earlier decision stays in the journal.
+- The contract's `origin` also records `agent`, `conversation`, `message`
+  and `simulated` for an Igor proposal. These are additive fields in
+  `change-contract.v1`.
+- Grant state lives in the book's `.texgraph/grants/`: an append-only
+  `journal.jsonl`, a derived `index.json`, and the `operations.json`
+  idempotency ledger.
 - It also writes an editorial-journal revision with provenance `{role:
   "grant", actor, grantId, contractId}`, so history shows who acted and
   under which grant.
