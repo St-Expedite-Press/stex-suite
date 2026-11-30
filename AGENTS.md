@@ -120,14 +120,14 @@ to its replacement only when that replacement's gate passes.
 | Pantheon adds no shared operational store | No duplicated engine state | Saved workspaces are presentation records with one owner named by `protocol/workspace/` | Permanent |
 
 **Runtime profile target.** The target identities are Igor, Knowledge and
-**Master**. Master is owner-only and is isolated by authenticated
-server-side owner identity, never by a prompt or a frontend label. It does
-not exist yet and needs its own decision, gateway and negative tests. The
-directive's "NOUS research agent" matches no profile, skill or service in
-either repository (suite `4cf20a2`, Igor `d56709a`); Nous Research is the
-upstream Hermes author. The owner identifies it before milestone 5, and
-nothing is created under that name meanwhile. Retire a working profile only
-after parity.
+**Master**. Exactly one signed-in Igor account may use Master: the
+Press editor's, named in VM configuration and never in source. The server
+checks that identity; a prompt or a frontend label never grants it. Master
+does not exist yet. It needs its own gateway and negative tests, and it gets
+no tool until the OS/container boundary passes. "NOUS" is Nous Research,
+the upstream author of Hermes. Keeping the pinned Hermes runtime preserves
+it; there is no separate agent to build. Retire a working profile only after
+parity.
 
 **Transition rules.**
 
@@ -140,9 +140,7 @@ after parity.
 - Everything works with inference or knowledge retrieval unavailable.
 - The Python migration is not a prerequisite for the workspace. New logic
   still follows the Python destination where it is backend logic.
-- D-033 authorizes local development of milestones 0–4 and 6 on branches.
-  Milestone 5's profile retirement and Master start only after the owner's
-  answers are recorded in D-033. Pushes, merges, deployment, paid calls,
+- D-033 authorizes local development of milestones 0–6 on branches. Pushes, merges, deployment, paid calls,
   credential changes and production data migration still need the owner's
   authorization for the named operation.
 

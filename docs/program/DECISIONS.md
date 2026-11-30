@@ -689,7 +689,7 @@ the coordinating agent's defaults and stand until the owner says otherwise.
     classes: A, autonomous; B, recoverable mutation; C, controlled. The owning
     service enforces each grant.
   - Target runtime identities: Igor, Knowledge and an owner-only Master.
-    Preserve "NOUS" as a research capability.
+    Preserve "NOUS" as a research capability (resolved below).
   - The approach is incremental, reversible and evidence-backed. Pushes,
     merges, deployment, paid calls, credential changes and production data
     migration still need the owner's authorization for the named operation.
@@ -699,16 +699,18 @@ the coordinating agent's defaults and stand until the owner says otherwise.
   An independent review found no safety regression; its findings (class C
   policy wording, the manuscript carve-out, the unsettled transport, nested
   pointers) were fixed before commit.
-- **Open questions for the owner:**
-  1. "NOUS research agent": nothing of that name exists in either repository
-     (suite `4cf20a2`, Igor `d56709a`). Nous Research authors upstream Hermes.
-     The owner should identify what is meant before milestone 5.
-  2. Master: confirm the scope of "infrastructure and security operations".
-     A Master turn that could change the VM needs the OS/container boundary
-     that Hermes tools are still waiting for. Milestone 5's profile
-     retirement and Master start only after these answers are recorded here.
-- **Status:** milestone 0 (governance) in progress on branch
-  `feat/igor-composable-workspace` in both repositories. See
+- **Owner answers (2026-11-30):**
+  1. "NOUS" is Nous Research, the company that develops Hermes. Keeping the
+     pinned upstream Hermes runtime preserves it. No agent, profile or skill
+     is to be created under that name.
+  2. Master is the profile that only the Press editor's account may use:
+     exactly one account, whose address is held in VM configuration and not
+     in this public repository. The server checks it against the signed-in
+     Igor session. Any tool for Master still waits for the OS/container
+     boundary.
+- **Status (2026-11-30):** milestones 0–2 accepted locally after
+  independent review ([evidence](../verification/igor-workspace-m2.md)).
+  The owner authorized merging both branches. See
   [the program record](IGOR-WORKSPACE.md).
 - **Affects:** both root charters; later, `protocol/workspace/`, Pantheon,
   Igor, the inference service, Frige, Seaxneat and `hermes/`.

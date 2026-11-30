@@ -78,14 +78,15 @@ Statuses: `BLOCKED`, `READY`, `ACTIVE`, `REVIEW`, `ACCEPTED`, `FAILED`.
 | M2.4 | Verification: valid, invalid, unauthorized, repeated, interrupted and reload (`verify:workspace` PASS) | M2.1–M2.3 | coordinator | ACCEPTED |
 | M3 | Frige studio widgets and the standing-grant mechanism | M2 | — | BLOCKED |
 | M4 | Seaxneat widgets; several saved workspaces per project | M3 | — | BLOCKED |
-| M5 | Knowledge retrieval; profile consolidation; Master | M2, owner answers | — | BLOCKED |
+| M5 | Knowledge retrieval; profile consolidation; editor-only Master | M2 | — | BLOCKED |
 | M6 | Release readiness | M3–M5 | — | BLOCKED |
 
 ## Open questions for the owner
 
-The NOUS and Master questions are recorded in
-[D-033](DECISIONS.md#d-033--stex-becomes-an-igor-directed-composable-environment);
-milestone 5 waits for them.
+Answered on 2026-11-30 and recorded in
+[D-033](DECISIONS.md#d-033--stex-becomes-an-igor-directed-composable-environment):
+"NOUS" is Nous Research, the upstream Hermes author, and needs no agent.
+Master is the editor-only profile.
 
 ## Handoff
 
