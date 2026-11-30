@@ -37,7 +37,8 @@ Never report a tool result, test, review or remote action that did not occur.
   implementation. Tests use synthetic fixtures or temporary copies, never a
   real manuscript that is changed and restored.
 - An editorial change to literary text needs explicit author authorization
-  for that operation. If a typographic fix would need one, propose it.
+  for that operation. Root D-033 standing grants do not change this until
+  the Frige grant gate in the root charter passes. If a typographic fix would need one, propose it.
 - Ask first before deleting canonical material or user data, destructive
   repository operations, infrastructure with ongoing cost, public deployment,
   changes to credentials or permissions, or replacing a cross-application

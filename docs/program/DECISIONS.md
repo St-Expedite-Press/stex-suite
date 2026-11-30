@@ -669,6 +669,50 @@ the coordinating agent's defaults and stand until the owner says otherwise.
   operations docs), `protocol/hermes/`, `protocol/igor/` (additive
   `consulted`), and both charters.
 
+## D-033 — STEX becomes an Igor-directed, composable environment
+
+- **Decided by:** owner, 2026-11-29, in two directives given to the
+  coordinating development agent ("Igor is the operating intelligence.
+  Studios are dynamically assembled interfaces. Projects are persistent work
+  contexts. Engines provide capabilities. Knowledge supplies continuity.").
+- **Previous architecture:** separate application experiences (Pantheon
+  command center, Frige, Seaxneat, standalone Igor) with conversational
+  approval for each change, and a per-application profile catalog (D-032).
+- **Decision (accepted destination):**
+  - After sign-in the user works in Igor's conversation. Igor selects the
+    project and composes a workspace from registered widgets through
+    validated, versioned workspace operations. It never generates executable
+    frontend code for layouts.
+  - Projects persist independently of workspaces. Frige and Seaxneat remain
+    canonical capability engines, usable without inference.
+  - Authority comes from explicit, scoped, revocable standing grants in three
+    classes: A, autonomous; B, recoverable mutation; C, controlled. The owning
+    service enforces each grant.
+  - Target runtime identities: Igor, Knowledge and an owner-only Master.
+    Preserve "NOUS" as a research capability.
+  - The approach is incremental, reversible and evidence-backed. Pushes,
+    merges, deployment, paid calls, credential changes and production data
+    migration still need the owner's authorization for the named operation.
+- **Charter reconciliation (both repositories, 2026-11-29):** each conflicting
+  rule keeps its purpose and gives way only at a named gate; the table is in
+  the [root charter](../../AGENTS.md#the-igor-directed-destination-d-033).
+  An independent review found no safety regression; its findings (class C
+  policy wording, the manuscript carve-out, the unsettled transport, nested
+  pointers) were fixed before commit.
+- **Open questions for the owner:**
+  1. "NOUS research agent": nothing of that name exists in either repository
+     (suite `4cf20a2`, Igor `d56709a`). Nous Research authors upstream Hermes.
+     The owner should identify what is meant before milestone 5.
+  2. Master: confirm the scope of "infrastructure and security operations".
+     A Master turn that could change the VM needs the OS/container boundary
+     that Hermes tools are still waiting for. Milestone 5's profile
+     retirement and Master start only after these answers are recorded here.
+- **Status:** milestone 0 (governance) in progress on branch
+  `feat/igor-composable-workspace` in both repositories. See
+  [the program record](IGOR-WORKSPACE.md).
+- **Affects:** both root charters; later, `protocol/workspace/`, Pantheon,
+  Igor, the inference service, Frige, Seaxneat and `hermes/`.
+
 ## Open decisions for the owner
 
 See [the handoff](HANDOFF.md#current-work).

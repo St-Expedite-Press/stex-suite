@@ -1,0 +1,89 @@
+# Program: the Igor-directed composable workspace (D-033)
+
+**State:** authorized by the owner on 2026-11-29 for local development on
+branches ([D-033](DECISIONS.md#d-033--stex-becomes-an-igor-directed-composable-environment)).
+Pushes, merges, deployment, paid calls, credential changes and production
+data migration each still need the owner's authorization. The governing rules
+are in the [root charter](../../AGENTS.md#the-igor-directed-destination-d-033).
+This file holds the task graph and the handoff. Evidence goes in
+`docs/verification/`.
+
+## Baseline
+
+| Repository | Branch | Base | Dirty state at start |
+| --- | --- | --- | --- |
+| stex-suite | `feat/igor-composable-workspace` | `4cf20a2` (`main`) | Clean |
+| stex-igor | `feat/igor-composable-workspace` | `d56709a` (suite pin, generation 31) | Nested `runtime/hermes-agent` checked out at `e76fbd8`, but the pin is `8fc0374`. The owner's state, preserved |
+
+## Current state (read in code, 2026-11-29)
+
+- **Signed-in landing:** Pantheon `/home/` builds pages on the server
+  (`apps/pantheon/src/pages.mjs`). Its "Ask Igor" box creates a conversation
+  and navigates away to it.
+- **Igor renderer:** composed full-page through `stex.igor.interface.v1`. It
+  hard-codes `#root`, owns the window history and `document.title`, and
+  cannot mount into a container without a private-renderer change.
+- **Frige workstation:** `apps/pantheon/workspaces/frige/app.js` is one
+  monolithic module whose state is keyed off `location.search`. It does have
+  separable parts:
+  - `proof-viewer.js` (`createProofViewer(root, …)`);
+  - `thread.js`;
+  - `history.js` (injected callbacks, fixed element ids);
+  - `line-diff.js`.
+- **Seaxneat:** one React `Workspace` component.
+- **Projects:** `apps/pantheon/public/projects.js` reads the platform
+  projects list, or each studio's `stex.projects.summary.v1` as a fallback.
+- **Persistence:** Pantheon stores nothing, apart from one motion preference
+  in browser storage. The platform API owns its own records. Engines own
+  theirs.
+
+## Design of the first vertical slice
+
+1. **Contract:** `protocol/workspace/` (`stex.workspace.v1`) holds three
+   things:
+   - a workspace specification: project reference, widget instances, grid
+     geometry, configuration, locks, focus and revision;
+   - workspace operations: `open`, `close`, `move`, `focus`, `lock`,
+     `unlock`, `reset`;
+   - a widget registry with each widget's declared contract.
+2. **Owner:** the platform API stores workspace records for each verified
+   actor and project. It validates every operation against the schema, the
+   registry, the grid bounds, locks and the base revision. Operations are
+   idempotent by operation id. It keeps a bounded revision history with
+   restore.
+3. **Rendering:** a Pantheon workspace page renders the validated
+   specification from registered widgets. No generated code is executed.
+4. **Igor's command path:** settled by the transport audit; see the task
+   graph.
+
+## Task graph
+
+Statuses: `BLOCKED`, `READY`, `ACTIVE`, `REVIEW`, `ACCEPTED`, `FAILED`.
+
+| Id | Task | Depends on | Owner role | Status |
+| --- | --- | --- | --- | --- |
+| M0.1 | Inspect both repositories; record baseline | — | coordinator | ACCEPTED |
+| M0.2 | Reconcile both root charters; record D-033 | M0.1 | coordinator | REVIEW |
+| M0.3 | Frontend widget inventory | M0.1 | explorer | ACCEPTED |
+| M0.4 | Igor turn and command-transport audit | M0.1 | explorer | ACTIVE |
+| M1.1 | `protocol/workspace/` v1 contract and widget registry | M0.2–M0.4 | coordinator | READY |
+| M2.1 | Platform workspace service, routes and tests | M1.1 | backend | BLOCKED |
+| M2.2 | Pantheon workspace page and grid renderer | M1.1 | frontend | BLOCKED |
+| M2.3 | Igor command path (reply → validated operation → grid) | M1.1, M0.4 | Hermes integration | BLOCKED |
+| M2.4 | Verification: valid, invalid, unauthorized, repeated, interrupted and reload | M2.1–M2.3 | verifier | BLOCKED |
+| M3 | Frige studio widgets and the standing-grant mechanism | M2 | — | BLOCKED |
+| M4 | Seaxneat widgets; several saved workspaces per project | M3 | — | BLOCKED |
+| M5 | Knowledge retrieval; profile consolidation; Master | M2, owner answers | — | BLOCKED |
+| M6 | Release readiness | M3–M5 | — | BLOCKED |
+
+## Open questions for the owner
+
+The NOUS and Master questions are recorded in
+[D-033](DECISIONS.md#d-033--stex-becomes-an-igor-directed-composable-environment);
+milestone 5 waits for them.
+
+## Handoff
+
+- **Local only:** nothing in this program has been pushed, merged or
+  deployed.
+- **Next ready task:** M1.1, once the M0.2 review passes.
