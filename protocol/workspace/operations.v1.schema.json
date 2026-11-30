@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.workspace.operations.v1",
+  "title": "STEX workspace operation batch",
+  "description": "An atomic batch of workspace operations submitted to the workspace owner. The batch applies completely or not at all. The operation id makes a repeated submission return the original result instead of applying twice.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "operationId", "origin", "operations"],
+  "properties": {
+    "schemaVersion": { "const": "stex.workspace.operations.v1" },
+    "operationId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,96}$" },
+    "baseRevision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "When present, the batch is refused with WORKSPACE_STALE unless it equals the current revision. Igor's batches omit it and apply to the current revision."
+    },
+    "origin": { "$ref": "#/$defs/origin" },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/operation" }
+    }
+  },
+  "$defs": {
+    "origin": {
+      "description": "Provenance for the operation record. It is the submitting browser's claim, recorded as such, and grants nothing: every operation is authorized as the verified actor's own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["user", "igor"] },
+        "conversation": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+        "message": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+        "simulated": { "type": "boolean" }
+      }
+    },
+    "operation": {
+      "oneOf": [
+        { "$ref": "#/$defs/open" },
+        { "$ref": "#/$defs/close" },
+        { "$ref": "#/$defs/move" },
+        { "$ref": "#/$defs/configure" },
+        { "$ref": "#/$defs/focus" },
+        { "$ref": "#/$defs/project" },
+        { "$ref": "#/$defs/studio" },
+        { "$ref": "#/$defs/lock" },
+        { "$ref": "#/$defs/unlock" }
+      ]
+    },
+    "open": {
+      "description": "Open a registered widget. Without `at`, the owner places it at its preferred size in the first free cells. Without `instance`, the owner assigns one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "widget"],
+      "properties": {
+        "op": { "const": "open" },
+        "widget": { "$ref": "stex.workspace.v1#/$defs/widgetId" },
+        "instance": { "$ref": "stex.workspace.v1#/$defs/slug" },
+        "at": { "$ref": "stex.workspace.v1#/$defs/geometry" },
+        "config": { "$ref": "stex.workspace.v1#/$defs/config" }
+      }
+    },
+    "close": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "instance"],
+      "properties": { "op": { "const": "close" }, "instance": { "$ref": "stex.workspace.v1#/$defs/slug" } }
+    },
+    "move": {
+      "description": "Move and/or resize an instance.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "instance", "at"],
+      "properties": {
+        "op": { "const": "move" },
+        "instance": { "$ref": "stex.workspace.v1#/$defs/slug" },
+        "at": { "$ref": "stex.workspace.v1#/$defs/geometry" }
+      }
+    },
+    "configure": {
+      "description": "Replace an instance's resource selection, for example the open manuscript node.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "instance", "config"],
+      "properties": {
+        "op": { "const": "configure" },
+        "instance": { "$ref": "stex.workspace.v1#/$defs/slug" },
+        "config": { "$ref": "stex.workspace.v1#/$defs/config" }
+      }
+    },
+    "focus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "instance"],
+      "properties": { "op": { "const": "focus" }, "instance": { "$ref": "stex.workspace.v1#/$defs/slug" } }
+    },
+    "project": {
+      "description": "Switch the active project, or clear it with null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "project"],
+      "properties": {
+        "op": { "const": "project" },
+        "project": { "oneOf": [{ "$ref": "stex.workspace.v1#/$defs/projectReference" }, { "type": "null" }] }
+      }
+    },
+    "studio": {
+      "description": "Arrange a registered studio preset. Locked instances stay in place, and the preset fills the remaining cells.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "studio"],
+      "properties": {
+        "op": { "const": "studio" },
+        "studio": { "$ref": "stex.workspace.v1#/$defs/slug" }
+      }
+    },
+    "lock": {
+      "description": "User-only. Refused when origin.kind is igor.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "instance"],
+      "properties": { "op": { "const": "lock" }, "instance": { "$ref": "stex.workspace.v1#/$defs/slug" } }
+    },
+    "unlock": {
+      "description": "User-only. Refused when origin.kind is igor.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "instance"],
+      "properties": { "op": { "const": "unlock" }, "instance": { "$ref": "stex.workspace.v1#/$defs/slug" } }
+    }
+  }
+}

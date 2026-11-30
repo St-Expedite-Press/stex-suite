@@ -17,6 +17,9 @@ runtime memory or implementation modules as an integration API.
 - `seaxneat/` defines `stex.seaxneat.workspace.v1`, the composed website
   workspace's engine API.
 - `frige/` specifies publishing v1 and the extracted legacy books v1 compatibility boundary.
+- `workspace/` defines `stex.workspace.v1`: saved workspaces, their atomic
+  operation batches, the widget registry and studio presets, and Igor's
+  `stex-workspace` operation block (D-033).
 
 Contracts are versioned before two products rely on them. They describe data
 ownership and failure behavior; they do not grant authority.

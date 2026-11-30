@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "stex.workspace.widgets.v1",
+  "grid": { "columns": 12, "rows": 48 },
+  "widgets": [
+    {
+      "id": "igor.conversation",
+      "version": 1,
+      "title": "Igor",
+      "owner": "igor",
+      "capabilities": ["converse", "workspace-operations"],
+      "config": ["conversation", "project"],
+      "data": ["stex.igor.conversations.v1"],
+      "scopes": ["igor.conversation.read", "igor.conversation.write"],
+      "size": { "min": { "w": 3, "h": 4 }, "preferred": { "w": 4, "h": 12 } },
+      "maxInstances": 1,
+      "states": ["loading", "empty", "unavailable", "error", "signed-out"],
+      "persistence": "The conversation id is kept in config so the conversation survives layout changes and reloads."
+    },
+    {
+      "id": "projects.navigator",
+      "version": 1,
+      "title": "Projects",
+      "owner": "pantheon",
+      "capabilities": ["navigate"],
+      "config": [],
+      "data": ["stex.platform.projects.v1", "stex.projects.summary.v1"],
+      "scopes": ["projects.read"],
+      "size": { "min": { "w": 3, "h": 3 }, "preferred": { "w": 3, "h": 12 } },
+      "maxInstances": 1,
+      "states": ["loading", "empty", "unavailable", "error"],
+      "persistence": "None; the list is read from the project owners on every load."
+    },
+    {
+      "id": "frige.manuscript",
+      "version": 1,
+      "title": "Manuscript",
+      "owner": "frige",
+      "capabilities": ["read"],
+      "config": ["project", "node"],
+      "data": ["stex.frige.publishing.v1"],
+      "scopes": ["frige.manuscript.read"],
+      "size": { "min": { "w": 4, "h": 4 }, "preferred": { "w": 5, "h": 12 } },
+      "maxInstances": 2,
+      "states": ["loading", "empty", "unavailable", "error", "locked-project"],
+      "persistence": "The book (project) and node are kept in config. Text is always read from Frige; the workspace never stores it."
+    }
+  ],
+  "studios": [
+    {
+      "id": "conversation",
+      "title": "Conversation",
+      "widgets": [
+        { "widget": "igor.conversation", "at": { "x": 0, "y": 0, "w": 8, "h": 12 } },
+        { "widget": "projects.navigator", "at": { "x": 8, "y": 0, "w": 4, "h": 12 } }
+      ]
+    },
+    {
+      "id": "editorial",
+      "title": "Editorial",
+      "widgets": [
+        { "widget": "projects.navigator", "at": { "x": 0, "y": 0, "w": 3, "h": 12 } },
+        { "widget": "frige.manuscript", "at": { "x": 3, "y": 0, "w": 5, "h": 12 } },
+        { "widget": "igor.conversation", "at": { "x": 8, "y": 0, "w": 4, "h": 12 } }
+      ]
+    }
+  ]
+}

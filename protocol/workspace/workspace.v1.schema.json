@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.workspace.v1",
+  "title": "STEX workspace",
+  "description": "One actor's saved workspace: a validated arrangement of registered widgets on a 12-column grid. Written only by the workspace owner (the platform API). Presentation state: it references engine resources and never copies their content.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "title", "project", "revision", "updatedAt", "widgets", "focus"],
+  "properties": {
+    "schemaVersion": { "const": "stex.workspace.v1" },
+    "id": { "$ref": "#/$defs/slug", "description": "Workspace id, unique per actor." },
+    "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "project": {
+      "description": "The active project, or null for an ordinary conversation.",
+      "oneOf": [{ "$ref": "#/$defs/projectReference" }, { "type": "null" }]
+    },
+    "revision": { "type": "integer", "minimum": 0, "description": "Increases by one with every accepted operation batch or restore." },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "widgets": {
+      "type": "array",
+      "maxItems": 12,
+      "items": { "$ref": "#/$defs/widgetInstance" }
+    },
+    "focus": {
+      "description": "The focused widget instance, or null.",
+      "oneOf": [{ "$ref": "#/$defs/slug" }, { "type": "null" }]
+    }
+  },
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+    "widgetId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}\\.[a-z][a-z0-9-]{0,31}$" },
+    "projectReference": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^stex://[a-z][a-z0-9-]*/project/[A-Za-z0-9._-]{1,128}$"
+    },
+    "geometry": {
+      "description": "Grid cells: x in [0, 11], w in [1, 12] with x + w <= 12; y in [0, 47], h in [1, 24]. The owner also enforces the widget's minimum size and that instances do not overlap.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "integer", "minimum": 0, "maximum": 11 },
+        "y": { "type": "integer", "minimum": 0, "maximum": 47 },
+        "w": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "h": { "type": "integer", "minimum": 1, "maximum": 24 }
+      }
+    },
+    "config": {
+      "description": "Resource selections. Each widget accepts only the keys its registry entry lists.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": { "$ref": "#/$defs/projectReference" },
+        "node": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
+        "conversation": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" }
+      }
+    },
+    "widgetInstance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance", "widget", "version", "at", "locked", "config"],
+      "properties": {
+        "instance": { "$ref": "#/$defs/slug" },
+        "widget": { "$ref": "#/$defs/widgetId" },
+        "version": { "type": "integer", "minimum": 1 },
+        "at": { "$ref": "#/$defs/geometry" },
+        "locked": { "type": "boolean", "description": "A locked instance cannot be moved, reconfigured or closed until the user unlocks it." },
+        "config": { "$ref": "#/$defs/config" }
+      }
+    }
+  }
+}
