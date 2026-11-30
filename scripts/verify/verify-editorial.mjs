@@ -174,6 +174,7 @@ async function main() {
     check(open?.envelope?.projects?.some((entry) => /fletcher/i.test(entry.title)), 'The context envelope did not list the Fletcher project.');
     const arranged = await waitFor(`['frige.manuscript','frige.revision','frige.proof'].every((id) => document.querySelector('[data-widget="' + id + '"]'))`, 20_000);
     check(Boolean(arranged), 'Igor did not arrange the Revision studio.');
+    check(Boolean(await waitFor(`document.querySelector('#ws-studio')?.value === 'revision'`)), 'The studio picker does not show the arranged Revision studio.');
 
     // 2. The author grants Igor read and revise on the book, then reads the passage.
     await waitFor(`document.querySelector('.ws-grant [data-action=grant]')`);

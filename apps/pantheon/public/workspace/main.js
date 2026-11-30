@@ -258,7 +258,12 @@ function render() {
     grid.dataset.empty = ordered.length ? 'false' : 'true';
     emptyNode.hidden = ordered.length > 0;
   });
-  if (studioSelect) studioSelect.disabled = false;
+  if (studioSelect) {
+    studioSelect.disabled = false;
+    // The owner retitles a workspace after the studio it arranged, so the picker follows the record.
+    const current = state.registry?.studios.find((studio) => studio.title === state.workspace.title);
+    if (current && document.activeElement !== studioSelect) studioSelect.value = current.id;
+  }
 }
 
 let emptyNode = null;
