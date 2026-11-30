@@ -53,8 +53,13 @@ This file holds the task graph and the handoff. Evidence goes in
    restore.
 3. **Rendering:** a Pantheon workspace page renders the validated
    specification from registered widgets. No generated code is executed.
-4. **Igor's command path:** settled by the transport audit; see the task
-   graph.
+4. **Igor's command path** (settled by the M0.4 audit): the inference
+   service parses one fenced `stex-workspace` block into the existing
+   turn.v1 `proposal` event. Igor re-validates the block and stores it on the
+   message. Pantheon's conversation widget submits it to the platform
+   idempotently. No Hermes tool is involved. Igor's private renderer cannot
+   yet mount into a container, so the slice's conversation widget is a
+   Pantheon view over `stex.igor.conversations.v1`.
 
 ## Task graph
 
@@ -63,14 +68,14 @@ Statuses: `BLOCKED`, `READY`, `ACTIVE`, `REVIEW`, `ACCEPTED`, `FAILED`.
 | Id | Task | Depends on | Owner role | Status |
 | --- | --- | --- | --- | --- |
 | M0.1 | Inspect both repositories; record baseline | — | coordinator | ACCEPTED |
-| M0.2 | Reconcile both root charters; record D-033 | M0.1 | coordinator | REVIEW |
+| M0.2 | Reconcile both root charters; record D-033 (suite `5216013`, Igor `11493a6`) | M0.1 | coordinator | ACCEPTED |
 | M0.3 | Frontend widget inventory | M0.1 | explorer | ACCEPTED |
-| M0.4 | Igor turn and command-transport audit | M0.1 | explorer | ACTIVE |
-| M1.1 | `protocol/workspace/` v1 contract and widget registry | M0.2–M0.4 | coordinator | READY |
-| M2.1 | Platform workspace service, routes and tests | M1.1 | backend | BLOCKED |
-| M2.2 | Pantheon workspace page and grid renderer | M1.1 | frontend | BLOCKED |
-| M2.3 | Igor command path (reply → validated operation → grid) | M1.1, M0.4 | Hermes integration | BLOCKED |
-| M2.4 | Verification: valid, invalid, unauthorized, repeated, interrupted and reload | M2.1–M2.3 | verifier | BLOCKED |
+| M0.4 | Igor turn and command-transport audit | M0.1 | explorer | ACCEPTED |
+| M1.1 | `protocol/workspace/` v1 contract and widget registry (`e08dfcf`) | M0.2–M0.4 | coordinator | ACCEPTED |
+| M2.1 | Platform workspace service, routes and tests (`7d84070`) | M1.1 | backend | REVIEW |
+| M2.2 | Pantheon workspace page and grid renderer (`a580e34`) | M1.1 | frontend | REVIEW |
+| M2.3 | Igor command path (reply → validated operation → grid) (Igor `add879d`, `5a8862b`) | M1.1, M0.4 | Hermes integration | REVIEW |
+| M2.4 | Verification: valid, invalid, unauthorized, repeated, interrupted and reload (`verify:workspace` PASS) | M2.1–M2.3 | coordinator | REVIEW |
 | M3 | Frige studio widgets and the standing-grant mechanism | M2 | — | BLOCKED |
 | M4 | Seaxneat widgets; several saved workspaces per project | M3 | — | BLOCKED |
 | M5 | Knowledge retrieval; profile consolidation; Master | M2, owner answers | — | BLOCKED |
@@ -86,4 +91,7 @@ milestone 5 waits for them.
 
 - **Local only:** nothing in this program has been pushed, merged or
   deployed.
-- **Next ready task:** M1.1, once the M0.2 review passes.
+- **Next ready task:** the slice's independent review. Then M3: Frige editing
+  widgets and the standing-grant mechanism, plus giving Igor the project list
+  and current layout as authoritative turn state.
+- **Evidence:** [first-slice report](../verification/igor-workspace-m2.md).

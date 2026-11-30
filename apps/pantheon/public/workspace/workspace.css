@@ -38,6 +38,8 @@
 .ws-project .ws-button { display: block; inline-size: 100%; }
 .ws-project-title { font-weight: 600; }
 .ws-meta { margin: 0; color: var(--stex-text-secondary); font: 0.875rem / 1.4 var(--stex-font-sans); overflow-wrap: anywhere; }
+/* In-widget links follow the shell's content-link treatment (shell.css .empty a), not the browser default. */
+.ws-widget a { color: var(--stex-text); }
 .ws-state { margin: 0; padding: var(--stex-space-3); border: var(--stex-hairline) dashed var(--stex-border-decor); color: var(--stex-text-secondary); overflow-wrap: anywhere; }
 .ws-state[data-state="unavailable"], .ws-state[data-state="error"], .ws-state[data-state="unsupported"] { border-style: solid; border-color: var(--stex-warning); color: var(--stex-text); }
 
