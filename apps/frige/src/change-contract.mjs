@@ -79,6 +79,7 @@ const MAX_SUMMARY_REQUEST = 280;
  * @property {LineStats} lines
  * @property {ChangeStatus} status
  * @property {string} [decidedAt]
+ * @property {{ actor: string, via: 'grant', grantId: string }} [decidedBy]  Set when a standing grant accepted or reverted the change (D-034).
  * @property {string} [revertedAt]
  * @property {string} [supersededBy]  Id of the contract that replaced this change.
  * @property {string} [error]         Why an accept or rollback did not write.
@@ -114,6 +115,9 @@ const MAX_SUMMARY_REQUEST = 280;
  * @property {string} [conversationId]  The conversation of the scope that produced the proposal (`main` for the first). Recorded as `conversationId`.
  * @property {Array<{ conversationId: string, summaryRevision: number }>} [sessionSummaries]
  *   Saved session summaries Frige offered with the turn (category `session-summary`); what Frige sent, not confirmed by the gateway.
+ * @property {{ conversation?: string, message?: string, simulated: boolean }} [igor]
+ *   Set when Igor proposed the change through `stex.frige.operations.v1` (D-034). Recorded in `origin`
+ *   as `agent: 'igor'`, `conversation`, `message` and `simulated`.
  */
 
 /**
@@ -588,6 +592,8 @@ export function buildContract({ id, createdAt, scope, commentary, changes, dropp
       userTurnId: label(provenance.userTurnId),
       model: label(provenance.model),
       transport: label(provenance.transport),
+      // Additive (D-034): which agent proposed it through Igor's operations, and whether that reply was simulated.
+      ...(provenance.igor ? { agent: 'igor', ...(label(provenance.igor.conversation) ? { conversation: label(provenance.igor.conversation) } : {}), ...(label(provenance.igor.message) ? { message: label(provenance.igor.message) } : {}), simulated: provenance.igor.simulated === true } : {}),
     },
     context: {
       offered: offered.map(({ nodeId, relativePath, hash }) => ({ nodeId, relativePath, hash, category: 'canonical-source' })),

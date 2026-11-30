@@ -18,6 +18,8 @@ import { readPassage, searchPassages } from './src/passages.mjs';
 import { ProjectStore } from './src/project-store-vault.mjs';
 import { LOCAL_ACTOR, actorRefused, resolveActor } from './src/actor.mjs';
 import { MAIN_CONVERSATION } from './src/editorial-sessions.mjs';
+import { runOperations } from './src/igor-operations.mjs';
+import { parseGrantRequest } from './src/grants.mjs';
 import { buildPage, TRIM_SIZES } from './src/lualatex.mjs';
 import { buildBook, resolveHeadTitle } from './src/book-assembler.mjs';
 import { designHash } from './src/design-settings.mjs';
@@ -577,6 +579,18 @@ async function vaultApi(request, response, url, store) {
     return record ? json(response, 200, record) : json(response, 404, { error: 'Change contract not found.', code: 'CONTRACT_NOT_FOUND' });
   }
   if (contractRoute && request.method === 'POST' && contractRoute[2]) { const payload = await body(request); return json(response, 200, await store.revertChanges(contractRoute[1], { nodeId: payload?.nodeId || null })); }
+  // Standing grants (D-034). Reads need no actor; creating or revoking runs in the store's write queue with the
+  // admitted actor (a verified D-028 actor in hosted mode, `local` otherwise). The project password has already applied.
+  if (url.pathname === '/api/project/grants') {
+    if (request.method === 'GET') return json(response, 200, { grants: await store.grants.list() });
+    const requested = parseGrantRequest(await body(request));
+    const { grant, replayed } = await store.exclusive(() => store.grants.create(requested, (request.actor ?? LOCAL_ACTOR).id));
+    return json(response, replayed ? 200 : 201, grant);
+  }
+  const revoking = url.pathname.match(/^\/api\/project\/grants\/(grant_[A-Za-z0-9_-]{8,40})\/revoke$/);
+  if (revoking && request.method === 'POST') return json(response, 200, await store.exclusive(() => store.grants.revoke(revoking[1], (request.actor ?? LOCAL_ACTOR).id)));
+  // Igor's operations (stex.frige.operations.v1): proposals, accepted only under an active grant.
+  if (request.method === 'POST' && url.pathname === '/api/igor/operations') return json(response, 200, await runOperations(store, await body(request), request.actor ?? LOCAL_ACTOR));
   // Editorial sessions: a scope's named conversations (D-027), under the same scope ids as the routes below.
   // The pattern admits only `main` (the scope's original journal) or a generated `c-` id of 16 hex digits,
   // so a conversation id can never name a path outside the scope's session folder. The actor has already
@@ -692,6 +706,8 @@ const STATUS_BY_CODE = {
   STALE_SOURCE: 409, STALE_DESIGN: 409, STALE_PROPOSAL: 409, ALREADY_ANSWERED: 409, NOTHING_TO_REVERT: 409, PASSAGE_STALE: 409,
   INVALID_PASSAGE: 400,
   CONTRACT_NOT_FOUND: 404, HERMES_UNAVAILABLE: 503,
+  // Standing grants and Igor's operations (D-034).
+  GRANTS_UNAVAILABLE: 503, INVALID_GRANT: 400, GRANT_NOT_FOUND: 404, IDEMPOTENCY_CONFLICT: 409, GRANT_REVOKED: 409, INVALID_OPERATIONS: 400, OPERATION_CONFLICT: 409,
   // Editorial sessions (D-027) and the platform actor (D-028).
   SESSION_CLOSED: 409, INVALID_TRANSITION: 409, STALE_SUMMARY: 409, SUMMARY_REQUIRED: 409, SESSION_HISTORY_FULL: 409,
   CONVERSATION_NOT_FOUND: 404, SESSIONS_UNAVAILABLE: 503, INVALID_SESSION_REQUEST: 400, INVALID_SUMMARY: 400, ACTOR_REQUIRED: 401,

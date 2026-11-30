@@ -117,6 +117,22 @@
             "null"
           ],
           "maxLength": 120
+        },
+        "agent": {
+          "description": "Additive (D-034): present when Igor proposed the change through stex.frige.operations.v1.",
+          "const": "igor"
+        },
+        "conversation": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "message": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "simulated": {
+          "description": "Whether the Igor reply that proposed the change was simulated. A simulated proposal is never applied by a grant.",
+          "type": "boolean"
         }
       }
     },
@@ -413,6 +429,29 @@
               "decidedAt": {
                 "type": "string",
                 "maxLength": 40
+              },
+              "decidedBy": {
+                "description": "Additive (D-034): set when a standing grant accepted or reverted the change. The editorial journal holds the matching revision.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "actor",
+                  "via",
+                  "grantId"
+                ],
+                "properties": {
+                  "actor": {
+                    "type": "string",
+                    "pattern": "^[!-~]{1,128}$"
+                  },
+                  "via": {
+                    "const": "grant"
+                  },
+                  "grantId": {
+                    "type": "string",
+                    "pattern": "^grant_[A-Za-z0-9_-]{8,40}$"
+                  }
+                }
               },
               "revertedAt": {
                 "type": "string",

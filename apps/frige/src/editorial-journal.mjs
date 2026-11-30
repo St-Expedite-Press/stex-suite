@@ -42,12 +42,26 @@ export async function editorialPath(root, file, { directory = false, optional = 
   return true;
 }
 
+/**
+ * Whether a revision's provenance is allowed for its kind. Observed sources are
+ * `unattributed`; an author's save or restore is `author`; and a save or
+ * restore made under a standing grant (D-034) is `grant`, naming the verified
+ * actor, the grant and the change contract it applied or reverted, and nothing else.
+ */
+function validProvenance(provenance, observed) {
+  if (observed) return provenance?.role === 'unattributed';
+  if (provenance?.role === 'author') return true;
+  return provenance?.role === 'grant' && Object.keys(provenance).length === 4
+    && typeof provenance.actor === 'string' && /^[\x21-\x7e]{1,128}$/.test(provenance.actor)
+    && typeof provenance.grantId === 'string' && /^grant_[A-Za-z0-9_-]{8,40}$/.test(provenance.grantId) && isId(provenance.contractId);
+}
+
 function validRevision(record, parentId, ids) {
   if (!record || !Object.hasOwn(summaries, record.kind)) return false;
   const observed = record.kind === 'baseline' || record.kind === 'observed';
   return isId(record.id) && !ids.has(record.id) && isHash(record.hash)
     && record.parentId === parentId && (record.kind === 'baseline') === (parentId === null) && ids.get(parentId) !== record.hash
-    && isDate(record.at) && record.provenance?.role === (observed ? 'unattributed' : 'author')
+    && isDate(record.at) && validProvenance(record.provenance, observed)
     && record.summary === summaries[record.kind]
     && (record.kind === 'restore' ? ids.get(record.restoredFrom) === record.hash : record.restoredFrom === undefined);
 }
@@ -82,8 +96,8 @@ function validateJournal(journal) {
   if (!head || !['save', 'restore'].includes(event?.kind) || !validRevision(event, head.id, revisions.get(nodeId)) || event.hash === head.hash) throw unavailable();
 }
 
-function makeRevision(kind, hash, head, restoredFrom) {
-  const provenance = kind === 'save' || kind === 'restore' ? author : unattributed;
+function makeRevision(kind, hash, head, restoredFrom, grantProvenance) {
+  const provenance = kind === 'save' || kind === 'restore' ? grantProvenance ?? author : unattributed;
   return { id: randomUUID(), parentId: head?.id ?? null, hash, kind, at: now(), summary: summaries[kind], provenance, ...(restoredFrom ? { restoredFrom } : {}) };
 }
 
@@ -163,12 +177,18 @@ export class EditorialJournal {
     return event;
   }
 
-  /** Records the before and after bytes and the intent before the source is written. */
-  async prepare(journal, node, source, restoredFrom) {
+  /**
+   * Records the before and after bytes and the intent before the source is written.
+   *
+   * @param {{ role: 'grant', actor: string, grantId: string, contractId: string }} [grantProvenance]
+   *   Present only for a write made under a standing grant; the revision then
+   *   names who acted and under which grant. Absent means the author.
+   */
+  async prepare(journal, node, source, restoredFrom, grantProvenance) {
     const head = await this.#observe(journal, node);
     const hash = sourceHash(source);
     await this.#retain(hash, source);
-    const event = makeRevision(restoredFrom ? 'restore' : 'save', hash, head, restoredFrom);
+    const event = makeRevision(restoredFrom ? 'restore' : 'save', hash, head, restoredFrom, grantProvenance);
     journal.pending = { nodeId: node.id, event };
     await this.#save(journal);
     return event;
