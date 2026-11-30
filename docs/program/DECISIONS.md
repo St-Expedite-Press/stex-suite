@@ -715,6 +715,39 @@ the coordinating agent's defaults and stand until the owner says otherwise.
 - **Affects:** both root charters; later, `protocol/workspace/`, Pantheon,
   Igor, the inference service, Frige, Seaxneat and `hermes/`.
 
+## D-034 — Skill-first: one primary intelligence, many skills, governed tools
+
+- **Decided by:** owner, 2026-11-30 ("Do not solve a missing skill with a new
+  agent."). The directive refines D-033 and does not reopen it.
+- **Decision:**
+  - Repeated procedures become skills, deterministic operations become
+    tools, and recurring workflows become governed automations.
+  - Persistent runtime agents are exceptional. Igor is primary, Knowledge
+    stays internal, and Master stays editor-only. "NOUS" is Nous Research,
+    not a profile.
+  - Skills live in the native Hermes format in one library
+    (`stex-igor/hermes/skills/`).
+- **Automation policy:**
+  - Three consecutive successes qualify a low-risk workflow for review.
+    They never authorize unattended runs.
+  - Promotion needs passing evaluations, stable inputs, failure detection,
+    cost and time limits, a covering standing grant, recoverable execution,
+    monitoring and a stop condition.
+- **Evidence and route** ([skill-first record](../architecture/skill-first.md)):
+  - At the pin, the twelve existing skills never reached a model.
+  - The native `skills` toolset cannot be enabled read-only, because it
+    brings `skill_manage`.
+  - The inference service therefore delivers trusted skills as trusted
+    instructions. Native loading needs its own decision and isolation
+    evidence.
+- **Security finding fixed locally:** `platform_toolsets.cron` was unset, so
+  an API-created cron job would have received the default `hermes-cron`
+  tools. Only the inference service holds that API key. The profile script
+  now pins the key empty. Applying it on the VM is a separate, authorized
+  deployment step.
+- **Affects:** both root charters, `stex-igor/hermes/`, the inference
+  service, Pantheon's workspace, and Frige (standing grants, milestone 3).
+
 ## Open decisions for the owner
 
 See [the handoff](HANDOFF.md#current-work).

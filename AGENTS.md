@@ -140,9 +140,62 @@ parity.
 - Everything works with inference or knowledge retrieval unavailable.
 - The Python migration is not a prerequisite for the workspace. New logic
   still follows the Python destination where it is backend logic.
-- D-033 authorizes local development of milestones 0–6 on branches. Pushes, merges, deployment, paid calls,
-  credential changes and production data migration still need the owner's
-  authorization for the named operation.
+- D-033 authorizes local development of milestones 0–6 on branches.
+  Pushes, merges, deployment, paid calls, credential changes and production
+  data migration still need the owner's authorization for the named
+  operation.
+
+### Skill-first (D-034)
+
+> STEX uses a skill-first architecture. Persistent runtime agents are
+> exceptional. Repeated procedures become reusable skills; deterministic
+> operations become tools; recurring workflows become governed automations.
+> Igor remains the primary operational intelligence.
+
+| Unit | What it is | Rule |
+| --- | --- | --- |
+| **Agent** | A persistent reasoning identity with its own security and operating boundary | Igor is the primary agent. Knowledge stays where its internal boundary helps, and Master is the editor-only profile (D-033). Add one only for a demonstrated need for separate identity, authority, isolation or independently managed context, recorded as a decision. Never add one for a discipline, application or procedure. "NOUS" is Nous Research, not a profile |
+| **Skill** | A reusable procedure: instructions, templates, examples, checks and recovery steps | Native Hermes `SKILL.md` format under `stex-igor/hermes/skills/`. A skill grants nothing and never bypasses a tool's permission. Keep it narrow enough to test and compose |
+| **Tool** | A typed executable capability | The only unit of authority. Today Igor's tools are typed operations applied by their owning service (`protocol/<owner>/`). Hermes toolsets stay off until their isolation gate passes |
+| **Project** | Durable context: instructions, documents, conversations, resources and saved workspaces | References engine records, never copies them |
+| **Workspace** | A composed arrangement of registered widgets | A skill may declare the widgets it prefers. Igor composes the workspace while it runs the skill |
+| **Knowledge** | The Obsidian second brain and governed projections | Durable information with provenance, never a copy of engine state |
+
+- **Lifecycle.** Observe, extract, draft, test, validate, promote, improve.
+  - Repetition is a reason to *propose* a skill, never to create one
+    automatically.
+  - Search the library first, and prefer improving an existing skill to
+    adding a near-duplicate.
+  - A draft is promoted only after its declared checks pass. Each revision
+    records why it changed.
+  - A failed run produces an improvement proposal. It never silently
+    rewrites a trusted skill.
+- **Verification.** Every operational skill declares measurable acceptance
+  checks, deterministic wherever possible. A model's judgement may
+  supplement them but never replaces them for correctness-critical work.
+  Igor reports success only after the checks ran, never from its own text.
+- **Automation.**
+  - A skill is eligible for unattended runs only after all of these hold:
+    - repeated passing evaluations;
+    - stable inputs and reliable failure detection;
+    - cost and time limits;
+    - a covering standing grant;
+    - idempotent or recoverable execution;
+    - monitoring;
+    - a documented stop condition.
+  - Three consecutive successes qualify a low-risk workflow for *review*.
+    They never authorize it.
+  - Use native Hermes scheduling once its gate passes, never a parallel
+    scheduler.
+  - Every scheduled run reports what ran, what changed and whether its
+    validation passed.
+- **Runtime delegation.** Prefer a skill inside Igor's context. Native Hermes
+  delegation stays off. A delegated runtime worker needs its own decision
+  showing independent context, isolation or parallelism is required.
+- **Development skills are separate.** Claude Code and Codex skills, roles
+  and subagents are development tools (*Development agents are not runtime
+  agents*). A procedure shared by both is generated from one source, never
+  kept as divergent copies.
 
 ## Project status and map
 
