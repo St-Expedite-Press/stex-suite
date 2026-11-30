@@ -4,10 +4,12 @@
  *
  * Purpose: send messages (surface "workspace") and show replies through
  * stex.igor.conversations.v1 (`/igor/api/conversations`, protocol/igor), keep the conversation
- * id in the instance config, and submit each completed assistant message's `workspace.operations`
- * exactly once.
+ * id in the instance config, send the stex.workspace.context.v1 envelope with every message, and
+ * submit each completed assistant message's `workspace.operations` (to the platform) and
+ * `frige.operations` (to Frige, workspace first) exactly once.
  * Ownership: Igor owns conversations and accounts; the platform API owns the workspace and
- * judges every batch. This widget only relays Igor's proposal and shows the verdict.
+ * judges every batch; Frige enforces the author's grant and judges its operations. This widget
+ * only relays Igor's proposals and shows each owner's verdict, per operation for Frige.
  * Security boundary: message text is inert (textContent, `white-space: pre-wrap`); operations are
  * forwarded unmodified to the owner for validation and never interpreted here. Same-origin
  * requests only, each bounded by a timeout.
@@ -19,25 +21,27 @@
  * offers an explicit Apply, because the owner remembers only recent operation ids.
  */
 import { el, link, preserveFocus, showState } from './dom.js';
-import { igorBatch, selectSubmissions } from './model.js';
+import { describeFrigeResult, frigeBatch, frigeBookId, frigeResultsChanged, igorBatch, selectFrigeSubmissions, selectSubmissions } from './model.js';
+import { postFrigeOperations } from './frige-api.js';
 
 const API = '/igor/api/conversations';
 const POLL_MS = 1_000;
 const MAX_POLLS = 300;
 const VERDICT_KEY = 'stex.workspace.igor.verdicts.v1';
+const FRIGE_VERDICT_KEY = 'stex.workspace.igor.frige-verdicts.v1';
 const MAX_VERDICTS = 200;
 
-/** Reads the stored verdicts (message id to `{ ok, code }`); storage may be unavailable. */
-function loadVerdicts() {
+/** Reads stored verdicts (message id to a small record); storage may be unavailable. */
+function loadVerdicts(key = VERDICT_KEY) {
   try {
-    const parsed = JSON.parse(localStorage.getItem(VERDICT_KEY) || '{}');
+    const parsed = JSON.parse(localStorage.getItem(key) || '{}');
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? new Map(Object.entries(parsed)) : new Map();
   } catch { return new Map(); }
 }
 
 /** Persists the newest verdicts, bounded. */
-function saveVerdicts(map) {
-  try { localStorage.setItem(VERDICT_KEY, JSON.stringify(Object.fromEntries([...map].slice(-MAX_VERDICTS)))); } catch { /* storage unavailable: idempotency still protects accepted batches */ }
+function saveVerdicts(map, key = VERDICT_KEY) {
+  try { localStorage.setItem(key, JSON.stringify(Object.fromEntries([...map].slice(-MAX_VERDICTS)))); } catch { /* storage unavailable: idempotency still protects accepted batches */ }
 }
 
 /** A new idempotency key for one submission. */
@@ -72,10 +76,14 @@ export function mountIgor(root, ctx) {
   let busy = false;
   let submission = null;
   const verdicts = loadVerdicts();
+  /** Frige verdicts: message id to `{ results, simulated }` or `{ error }`, stored like the workspace ones. */
+  const frigeVerdicts = loadVerdicts(FRIGE_VERDICT_KEY);
   /** Display-only verdicts for messages that could not be submitted (never stored, so a reload retries). */
   const unsent = new Map();
+  const frigeUnsent = new Map();
   /** Message ids already submitted (or answered from storage) in this widget's life. */
   const handled = new Set(verdicts.keys());
+  const frigeHandled = new Set(frigeVerdicts.keys());
   /** Assistant message ids seen pending in this widget's life: only these are submitted without asking. */
   const arrived = new Set();
   const log = el('ol', { class: 'ws-log', 'aria-live': 'polite', 'aria-label': 'Conversation' });
@@ -83,7 +91,8 @@ export function mountIgor(root, ctx) {
   const input = el('textarea', { class: 'ws-input', rows: '3', maxlength: '6000', 'aria-label': 'Message to Igor', placeholder: 'Ask Igor, or ask it to arrange your workspace…' });
   const send = el('button', { class: 'stex-button stex-button--primary', type: 'submit' }, 'Send');
   const form = el('form', { class: 'ws-form', novalidate: '' }, input, send);
-  const stage = el('div', { class: 'ws-igor' }, log, status, form);
+  const contextNote = el('p', { class: 'ws-meta', 'data-role': 'context-note', hidden: '' });
+  const stage = el('div', { class: 'ws-igor' }, log, status, contextNote, form);
   root.replaceChildren(stage);
 
   /** Replaces the whole widget with a terminal state. */
@@ -92,18 +101,44 @@ export function mountIgor(root, ctx) {
   /** Sets the busy state of the composer. */
   const setBusy = (value) => { busy = value; send.disabled = value || messages.some((message) => message.status === 'pending'); input.disabled = false; };
 
-  /** Draws the verdict line for an assistant message. */
-  function verdictLine(message) {
-    if (!message.workspace?.operations?.length) return null;
-    const verdict = verdicts.get(message.id) || unsent.get(message.id);
-    const badge = message.workspace.simulated ? el('span', { class: 'ws-badge' }, 'Simulated') : null;
-    if (!verdict && !arrived.has(message.id) && !handled.has(message.id)) {
+  /** True when the message carries operations of a kind (`workspace` or `frige`). */
+  const hasOperations = (message, kind) => Array.isArray(message[kind]?.operations) && message[kind].operations.length > 0;
+
+  /** Draws the Frige result lines (one per operation) for an assistant message. */
+  function frigeLine(message, badge) {
+    const verdict = frigeVerdicts.get(message.id) || frigeUnsent.get(message.id);
+    if (!verdict) return el('p', { class: 'ws-verdict', 'data-ok': 'false', 'data-kind': 'frige' }, 'Submitting book changes…', badge);
+    if (verdict.error) return el('p', { class: 'ws-verdict', 'data-ok': 'false', 'data-kind': 'frige' }, `Book changes not applied: ${verdict.error}`, badge);
+    const lines = (verdict.results || []).map((result) => {
+      const line = describeFrigeResult(result);
+      return el('li', { class: 'ws-frige-result', 'data-state': line.state }, line.text);
+    });
+    return el('div', { class: 'ws-verdict ws-frige', 'data-kind': 'frige', 'data-ok': lines.length && lines.every((item) => ['accepted', 'pending', 'built', 'reverted'].includes(item.dataset.state)) ? 'true' : 'false' },
+      el('ul', { class: 'ws-frige-results', 'aria-label': 'Igor’s changes to the book' }, ...lines), badge);
+  }
+
+  /** Draws the verdict lines for an assistant message: workspace first, then Frige. */
+  function verdictLines(message) {
+    const hasWorkspace = hasOperations(message, 'workspace');
+    const hasFrige = hasOperations(message, 'frige');
+    if (!hasWorkspace && !hasFrige) return [];
+    const simulated = (message.workspace?.simulated || message.frige?.simulated) ? el('span', { class: 'ws-badge', 'data-badge': 'simulated' }, 'Simulated') : null;
+    const settled = (kind) => (kind === 'workspace' ? verdicts.has(message.id) || unsent.has(message.id) || handled.has(message.id) : frigeVerdicts.has(message.id) || frigeUnsent.has(message.id) || frigeHandled.has(message.id));
+    const pending = (hasWorkspace && !settled('workspace')) || (hasFrige && !settled('frige'));
+    if (!arrived.has(message.id) && pending) {
       const apply = el('button', { class: 'ws-button', type: 'button', 'data-focus-key': `apply:${message.id}` }, 'Apply');
-      apply.addEventListener('click', () => { submitOne(message); });
-      return el('p', { class: 'ws-verdict', 'data-ok': 'false', 'data-pending-apply': 'true' }, 'Igor proposed a workspace change that was not applied here. ', apply, badge);
+      apply.addEventListener('click', () => { submitMessage(message); });
+      const what = hasWorkspace && hasFrige ? 'workspace and book changes' : hasFrige ? 'changes to the book' : 'a workspace change';
+      return [el('p', { class: 'ws-verdict', 'data-ok': 'false', 'data-pending-apply': 'true' }, `Igor proposed ${what} that were not applied here. `, apply, simulated)];
     }
-    const text = !verdict ? 'Submitting workspace change…' : verdict.ok ? 'Igor arranged the workspace' : `Workspace change not applied: ${verdict.code}`;
-    return el('p', { class: 'ws-verdict', 'data-ok': verdict?.ok ? 'true' : 'false' }, text, badge);
+    const lines = [];
+    if (hasWorkspace) {
+      const verdict = verdicts.get(message.id) || unsent.get(message.id);
+      const text = !verdict ? 'Submitting workspace change…' : verdict.ok ? 'Igor arranged the workspace' : `Workspace change not applied: ${verdict.code}`;
+      lines.push(el('p', { class: 'ws-verdict', 'data-ok': verdict?.ok ? 'true' : 'false', 'data-kind': 'workspace' }, text, hasFrige ? null : simulated));
+    }
+    if (hasFrige) lines.push(frigeLine(message, simulated));
+    return lines;
   }
 
   /** Renders the message log. */
@@ -115,11 +150,18 @@ export function mountIgor(root, ctx) {
         if (message.status === 'pending') content = el('p', { class: 'ws-meta' }, 'Igor is thinking…');
         else if (message.status === 'failed') content = el('p', { class: 'ws-meta', role: 'alert' }, `Igor could not answer (${message.error?.code || 'UNKNOWN'}).`);
         else content = el('p', { class: 'ws-text' }, String(message.content ?? ''));
-        return el('li', { class: `ws-message ws-message--${mine ? 'user' : 'igor'}` }, el('span', { class: 'ws-who' }, mine ? 'You' : 'Igor'), content, mine ? null : verdictLine(message));
+        return el('li', { class: `ws-message ws-message--${mine ? 'user' : 'igor'}` }, el('span', { class: 'ws-who' }, mine ? 'You' : 'Igor'), content, ...(mine ? [] : verdictLines(message)));
       }));
       log.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
     });
     setBusy(busy);
+  }
+
+  /** Says plainly when the open piece was left out of Igor's context. */
+  function showContextNote(omitted) {
+    contextNote.hidden = !omitted;
+    contextNote.textContent = omitted === 'too-long' ? 'This section is longer than 12,000 characters, so Igor was not shown its text and cannot revise it.'
+      : omitted === 'too-large' ? 'This section is too large to send with the rest of the workspace state, so Igor was not shown its text.' : '';
   }
 
   /** Stops the poll timer. */
@@ -164,10 +206,48 @@ export function mountIgor(root, ctx) {
     renderLog();
   }
 
+  /**
+   * Submits one message's Frige operations once. Frige enforces the grant and judges each
+   * operation; this records its per-operation results and asks the other widgets to reload.
+   */
+  async function submitFrige(message) {
+    if (frigeHandled.has(message.id)) return;
+    frigeHandled.add(message.id);
+    renderLog();
+    const book = frigeBookId(current.workspace?.project);
+    if (!book) { frigeUnsent.set(message.id, { error: 'NO_FRIGE_PROJECT' }); renderLog(); return; }
+    try {
+      const answer = await postFrigeOperations(book, frigeBatch(message, conversationId));
+      if (destroyed) return;
+      const results = Array.isArray(answer?.results) ? answer.results : [];
+      frigeVerdicts.set(message.id, { results, simulated: message.frige.simulated === true });
+      saveVerdicts(frigeVerdicts, FRIGE_VERDICT_KEY);
+      renderLog();
+      if (frigeResultsChanged(results)) current.shared?.refresh(['manuscript', 'revision', 'proof']);
+    } catch (error) {
+      if (destroyed) return;
+      // Frige being unreachable is not a verdict: keep it unrecorded so a reload can offer Apply again.
+      if (error.unavailable) frigeUnsent.set(message.id, { error: 'FRIGE_UNAVAILABLE' });
+      else { frigeVerdicts.set(message.id, { error: error.code || 'ERROR' }); saveVerdicts(frigeVerdicts, FRIGE_VERDICT_KEY); }
+      renderLog();
+    }
+  }
+
+  /** Submits a message's operations: workspace first, then Frige (each only if not already handled). */
+  async function submitMessage(message) {
+    if (hasOperations(message, 'workspace')) await submitOne(message);
+    if (destroyed) return;
+    if (hasOperations(message, 'frige')) await submitFrige(message);
+  }
+
   /** Submits, one at a time, the operations of replies that arrived while this widget was open. */
   async function submitOperations() {
-    for (const message of selectSubmissions(messages, handled).filter((candidate) => arrived.has(candidate.id))) {
-      await submitOne(message);
+    const workspaceSet = new Set(selectSubmissions(messages, handled));
+    const frigeSet = new Set(selectFrigeSubmissions(messages, frigeHandled));
+    for (const message of messages.filter((candidate) => arrived.has(candidate.id) && (workspaceSet.has(candidate) || frigeSet.has(candidate)))) {
+      if (workspaceSet.has(message)) await submitOne(message);
+      if (destroyed) return;
+      if (frigeSet.has(message)) await submitFrige(message);
       if (destroyed) return;
     }
   }
@@ -191,10 +271,18 @@ export function mountIgor(root, ctx) {
     // One key per distinct text, so a retry after a failure reuses it and cannot duplicate the message.
     if (submission?.content !== content) submission = { content, key: newKey() };
     setBusy(true); status.textContent = '';
+    // The envelope is assembled from owner responses on this page at send time; Igor treats it as untrusted context.
+    let workspaceContext;
+    try {
+      const assembled = await current.context();
+      workspaceContext = assembled.envelope;
+      showContextNote(assembled.passageOmitted);
+    } catch { workspaceContext = undefined; }
+    if (destroyed) return;
     const created = !conversationId;
     const result = created
-      ? await igor('', { method: 'POST', body: { idempotencyKey: submission.key, message: content, surface: 'workspace' } })
-      : await igor(`/${encodeURIComponent(conversationId)}/messages`, { method: 'POST', body: { idempotencyKey: submission.key, content, surface: 'workspace' } });
+      ? await igor('', { method: 'POST', body: { idempotencyKey: submission.key, message: content, surface: 'workspace', ...(workspaceContext ? { workspaceContext } : {}) } })
+      : await igor(`/${encodeURIComponent(conversationId)}/messages`, { method: 'POST', body: { idempotencyKey: submission.key, content, surface: 'workspace', ...(workspaceContext ? { workspaceContext } : {}) } });
     if (destroyed) return;
     if ((result.status === 200 || result.status === 201 || result.status === 202) && result.body?.conversation) {
       input.value = ''; submission = null; polls = 0;

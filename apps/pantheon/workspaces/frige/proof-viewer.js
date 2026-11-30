@@ -10,11 +10,13 @@ const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 const clampZoom = (value) => Math.min(4, Math.max(0.25, value));
 
 /** Creates a multi-page PDF viewer for the mounted proof artifact. */
-export async function createProofViewer(root, { describePage, onSelectPage }) {
+export async function createProofViewer(root, { describePage, onSelectPage, vendorBase = null }) {
   let pdfjs;
+  // vendorBase lets a page outside the /frige/ mount (the workspace page) name the PDF.js directory.
+  const vendor = vendorBase ?? appUrl('/vendor/pdfjs');
   try {
-    pdfjs = await import(appUrl('/vendor/pdfjs/pdf.min.mjs'));
-    pdfjs.GlobalWorkerOptions.workerSrc = appUrl('/vendor/pdfjs/pdf.worker.min.mjs');
+    pdfjs = await import(`${vendor}/pdf.min.mjs`);
+    pdfjs.GlobalWorkerOptions.workerSrc = `${vendor}/pdf.worker.min.mjs`;
   } catch { return null; }
 
   /** Creates a proof navigation button with its handler. */

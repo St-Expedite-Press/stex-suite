@@ -58,6 +58,64 @@
 .ws-sections { max-block-size: 12rem; overflow: auto; }
 .ws-source { margin: 0; padding: var(--stex-space-3); background: var(--stex-surface-raised); color: var(--stex-text); border: var(--stex-hairline) solid var(--stex-border-decor); font: 1rem / 1.6 var(--stex-font-serif); white-space: pre-wrap; overflow-wrap: break-word; tab-size: 4; }
 
+
+/* Milestone 3: grant control, revision diff, proof state, Igor's per-operation results. Tokens only. */
+.ws-manuscript-frame { display: grid; gap: var(--stex-space-3); min-width: 0; }
+.ws-grant { display: grid; gap: var(--stex-space-2); padding: var(--stex-space-3); background: var(--stex-surface-raised); border: var(--stex-hairline) solid var(--stex-border-decor); border-inline-start: 4px solid var(--stex-border-decor); }
+.ws-grant[data-state="active"] { border-inline-start-color: var(--stex-success); }
+.ws-grant[data-state="error"], .ws-grant[data-state="locked"] { border-inline-start-color: var(--stex-warning); }
+.ws-grant .ws-button { justify-self: start; max-inline-size: 100%; white-space: normal; text-align: start; }
+
+.ws-revision, .ws-proof, .ws-proof__status { display: grid; gap: var(--stex-space-3); min-width: 0; }
+.ws-revision__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--stex-space-2); }
+.ws-revision__status[data-status="accepted"] { border-color: var(--stex-success); color: var(--stex-success); }
+.ws-revision__status[data-status="stale"], .ws-revision__status[data-status="rejected"] { border-color: var(--stex-warning); color: var(--stex-warning); }
+.ws-revision__decision { color: var(--stex-text-secondary); font: 0.875rem / 1.4 var(--stex-font-sans); overflow-wrap: anywhere; }
+.ws-revision__actions { display: flex; flex-wrap: wrap; gap: var(--stex-space-2); }
+
+.ws-diff { display: grid; gap: var(--stex-space-2); min-width: 0; }
+.ws-diff__label, .ws-diff__skip { margin: 0; color: var(--stex-text-secondary); font: 0.75rem / 1.4 var(--stex-font-sans); text-transform: uppercase; letter-spacing: 0.06em; }
+.ws-diff__skip { text-transform: none; letter-spacing: 0; font-style: italic; }
+.ws-diff__rows { list-style: none; margin: 0; padding: 0; background: var(--stex-surface-raised); border: var(--stex-hairline) solid var(--stex-border-decor); }
+.ws-diff__row { display: grid; grid-template-columns: 3ch 2ch minmax(0, 1fr); gap: var(--stex-space-2); padding: 0 var(--stex-space-2); border-inline-start: 4px solid transparent; }
+.ws-diff__row[data-type="add"] { border-inline-start-color: var(--stex-success); }
+.ws-diff__row[data-type="del"] { border-inline-start-color: var(--stex-error); }
+.ws-diff__no, .ws-diff__mark { color: var(--stex-text-muted); font: 0.8125rem / 1.6 var(--stex-font-mono); text-align: end; user-select: none; }
+.ws-diff__row[data-type="add"] .ws-diff__mark { color: var(--stex-success); }
+.ws-diff__row[data-type="del"] .ws-diff__mark { color: var(--stex-error); }
+.ws-diff__text { font: 1rem / 1.6 var(--stex-font-serif); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.ws-diff__row[data-type="del"] .ws-diff__text { text-decoration: line-through; text-decoration-thickness: var(--stex-hairline); }
+
+.ws-proof__state { margin: 0; padding: var(--stex-space-3); background: var(--stex-surface-raised); border: var(--stex-hairline) solid var(--stex-border-decor); border-inline-start: 4px solid var(--stex-border-decor); overflow-wrap: anywhere; }
+.ws-proof__state[data-state="current"] { border-inline-start-color: var(--stex-success); }
+.ws-proof__state[data-state="stale"], .ws-proof__state[data-state="failed"] { border-inline-start-color: var(--stex-warning); }
+.ws-proof__actions { display: flex; flex-wrap: wrap; gap: var(--stex-space-2); }
+.ws-proof__log { margin: 0; max-block-size: 10rem; overflow: auto; padding: var(--stex-space-2); background: var(--stex-surface-raised); border: var(--stex-hairline) solid var(--stex-border-decor); font: 0.8125rem / 1.5 var(--stex-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-proof__log:focus-visible, .ws-proof .viewer-pages:focus-visible, .ws-proof .proof-page:focus-visible { outline: 2px solid var(--stex-focus); outline-offset: 2px; }
+/* The Frige proof viewer's own markup, scoped here so the workspace page needs no Frige stylesheet. */
+.ws-proof__viewer { display: flex; flex-direction: column; block-size: 28rem; max-block-size: 60vh; min-width: 0; background: var(--stex-surface); border: var(--stex-hairline) solid var(--stex-border-decor); }
+.ws-proof .viewer-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--stex-space-1); padding: var(--stex-space-1) var(--stex-space-2); background: var(--stex-surface-raised); border-block-end: var(--stex-hairline) solid var(--stex-border-decor); color: var(--stex-text-secondary); font: 0.75rem / 1.3 var(--stex-font-sans); }
+.ws-proof .viewer-toolbar select { min-height: var(--stex-control-height); background: var(--stex-surface-raised); color: var(--stex-text); border: var(--stex-hairline) solid var(--stex-border-control); }
+.ws-proof .quiet-button { min-width: var(--stex-control-height); min-height: var(--stex-control-height); background: transparent; color: var(--stex-text); border: var(--stex-hairline) solid var(--stex-border-control); }
+.ws-proof .viewer-zoom { display: inline-flex; align-items: center; gap: var(--stex-space-1); }
+.ws-proof .viewer-pages { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--stex-space-3); }
+.ws-proof .proof-row { display: flex; justify-content: center; gap: 4px; margin-block-end: var(--stex-space-3); }
+.ws-proof .proof-gap { flex: 0 0 auto; visibility: hidden; }
+.ws-proof .proof-row.spread .proof-gap { inline-size: var(--proof-page-width, 0); }
+.ws-proof .proof-page { margin: 0; display: grid; gap: var(--stex-space-1); justify-items: center; }
+/* Paper: the compiled page is shown as printed, never themed. */
+.ws-proof .proof-sheet { display: grid; place-items: center; background: white; box-shadow: 0 0 0 1px var(--stex-border-decor); }
+.ws-proof .proof-sheet canvas { display: block; inline-size: 100%; block-size: 100%; }
+.ws-proof .proof-page figcaption { max-inline-size: 100%; overflow: hidden; color: var(--stex-text-secondary); font: 0.6875rem / 1.3 var(--stex-font-sans); text-overflow: ellipsis; white-space: nowrap; }
+.ws-proof .proof-page.selected .proof-sheet { outline: 2px solid var(--stex-accent); outline-offset: 2px; }
+
+.ws-frige { display: grid; gap: var(--stex-space-1); }
+.ws-frige-results { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--stex-space-1); }
+.ws-frige-result { padding-inline-start: var(--stex-space-2); border-inline-start: 4px solid var(--stex-border-decor); overflow-wrap: anywhere; }
+.ws-frige-result[data-state="accepted"], .ws-frige-result[data-state="built"], .ws-frige-result[data-state="reverted"] { border-inline-start-color: var(--stex-success); }
+.ws-frige-result[data-state="pending"], .ws-frige-result[data-state="skipped"] { border-inline-start-color: var(--stex-warning); }
+.ws-frige-result[data-state="refused"] { border-inline-start-color: var(--stex-error); }
+
 @media (min-width: 900px) {
   .ws-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: var(--stex-space-6); row-gap: var(--stex-space-1); column-gap: var(--stex-space-4); }
   .ws-widget { grid-column: var(--ws-column); grid-row: var(--ws-row); min-height: 0; max-height: none; }

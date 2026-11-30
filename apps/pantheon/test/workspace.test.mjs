@@ -47,7 +47,7 @@ test('the workspace page is served with its script and style, and /home/ is unch
   const redirect = await fetch(`${base}/workspace`, { redirect: 'manual' });
   assert.equal(redirect.status, 308);
   assert.equal(redirect.headers.get('location'), '/workspace/');
-  for (const asset of ['main.js', 'model.js', 'api.js', 'workspace.css']) {
+  for (const asset of ['main.js', 'model.js', 'api.js', 'store.js', 'frige-api.js', 'frige-session.js', 'widget-revision.js', 'widget-proof.js', 'workspace.css']) {
     const response = await fetch(`${base}/workspace/${asset}`);
     assert.equal(response.status, 200, asset);
     assert.match(response.headers.get('content-type'), asset.endsWith('.css') ? /text\/css/ : /text\/javascript/);
