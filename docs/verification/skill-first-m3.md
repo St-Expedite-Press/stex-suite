@@ -81,6 +81,40 @@ Both new Frige tests (the grant serves only its actor; a grant revert never
 undoes a hand-accepted change) failed against the code before the fix and
 pass after it.
 
+## Live-model acceptance
+
+**State: NOT YET RUN.** The harness is built and its refusals and keyless
+container boot are checked; no provider call has been made. It needs the
+owner's authorization for a paid call.
+
+`scripts/verify/verify-editorial-live.mjs` repeats the workflow with natural
+prompts that name no blocks, operations or ids: set up the Fletcher book for
+revision, a distractor question (expecting no operation), tighten one line
+and show a proof, then undo. It runs the pinned Hermes v0.23.4 (built from
+`git archive`) in a non-root, capability-free, read-only container with the
+real `apply-hermes-profile.sh` settings and empty toolsets, read back before
+any turn, behind the real inference service. Assertions are on Frige's state:
+the changed lines, indentation, journal grant role, current proof and the
+restored bytes and hash. The model's emitted operations are recorded per
+turn. Failures are reported, never retried.
+
+Run it:
+
+1. Create an OpenRouter key with a credit limit of at most $5. Save one line
+   `OPENROUTER_API_KEY=...` in a file outside the repository, for example
+   `%USERPROFILE%\.stex\live-acceptance.env`.
+2. `corepack pnpm verify:editorial-live --key-file <path> --out <directory>`
+   (`--trials` up to 3; `--max-spend` defaults to $1).
+3. Read `report.json` and the `turn-NN-*.txt` files in the output directory.
+
+Safeguards: it refuses a key file inside the repository, a key with no limit
+or a limit above $5; it counts model turns at a proxy and stops at 10; it
+stops when measured spend passes `--max-spend`; the only direct provider
+call is the read-only OpenRouter key-info request. The key never appears in
+output. Limits: one run is a sample, not a reliability estimate; the
+container is local, not the VM; Docker's bridge cannot restrict egress by
+hostname. Record the dated result here when it has run.
+
 ## Limits
 
 - **No live model.** "Hermes" in the run is a scripted loopback stub that

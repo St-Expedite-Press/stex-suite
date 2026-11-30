@@ -133,6 +133,7 @@ runtime toolsets are empty.
 | `corepack pnpm verify:platform` and `verify:platform-api` | Mounted Seaxneat preview and read-only FastAPI project aggregation |
 | `corepack pnpm verify:igor`, `verify:igor-login` and `verify:knowledge` | Stub inference, disposable sign-in and consent workflows |
 | `corepack pnpm verify:editorial` | The M3 editorial skill workflow (open, grant, revise, proof, undo, revoke) on real processes with a scripted stub gateway and real LuaLaTeX (D-034) |
+| `corepack pnpm verify:editorial-live --key-file <path>` | Owner-run, paid and bounded: the M3 workflow with natural prompts against the pinned Hermes v0.23.4 container and a live Grok model (D-034). Needs a key file outside the repository and an OpenRouter key limited to at most $5. `--boot-check` starts only the keyless container |
 | `corepack pnpm verify:workspace` | Igor's workspace command, persistence, refusals, undo and outage on real disposable processes with the fake transport (D-033) |
 | `corepack pnpm check:hermes-runtime` | Read-only reconciliation of the installed runtime catalog |
 | `corepack pnpm test:stex-igor-sync` | Compare suite-owned source to the pinned synchronized copies |
