@@ -171,7 +171,10 @@ function renderCounts({ results }) {
 
 const views = { continue: renderContinue, /** Selects the newest entries for the command center. */ recent: (container, data) => renderList(container, data, Number(container.dataset.limit) || 5), all: renderTable };
 
-loadAll().then((data) => {
+// Exports serve the opt-in workspace page (public/workspace); importing this module there must not render
+// into it, so the page-level rendering below runs only on pages that carry the project containers.
+export { loadAll, names, kinds, statusText };
+if (document.querySelector('[data-projects], [data-project-count]')) loadAll().then((data) => {
   for (const container of document.querySelectorAll('[data-projects]')) {
     container.querySelector('[data-projects-status]')?.remove();
     views[container.dataset.projects]?.(container, data);

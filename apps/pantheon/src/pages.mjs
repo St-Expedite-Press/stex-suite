@@ -192,6 +192,18 @@ export function homePage(applications) {
     </section>` });
 }
 
+/**
+ * Renders the opt-in composable workspace shell. The grid itself is built in the browser by
+ * /workspace/main.js from the validated stex.workspace.v1 record; this page only supplies the
+ * landmarks and an honest loading status.
+ * @returns {string} The page HTML.
+ */
+export function workspacePage() {
+  return shell({ active: '', title: 'Workspace', scripts: ['/workspace/main.js'], styles: ['/workspace/workspace.css'], canvas: false, body: `
+    <h1 class="page-title">Workspace</h1>
+    <div id="workspace-root" class="ws"><p class="stex-meta" role="status">Loading workspace…</p><noscript><p class="stex-meta">The workspace needs JavaScript.</p></noscript></div>` });
+}
+
 /** Renders the project listing shell. */
 export function projectsPage() {
   return shell({ active: 'projects', title: 'Projects', scripts: ['/projects.js'], body: `
