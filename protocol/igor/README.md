@@ -173,6 +173,14 @@ Inference is driven by the server, never by the browser:
    inference service and again in Igor. Absence means none, and a retry
    clears it. Igor applies nothing: the workspace owner authorizes and
    applies the batch ([workspace protocol](../workspace/README.md)).
+   With `surface`, a message (or a first message) may also carry
+   `workspaceContext`, the `stex.workspace.context.v1` envelope, of at most
+   24 KiB. Igor checks its shape and bounds, keeps it on the assistant
+   message so a retry sends the same state, and sends it as
+   `context.workspace`. A completed reply may also carry
+   `frige: {operations, simulated}`: operations re-validated against
+   `stex.frige.operations.v1` and the envelope's passage. Pantheon relays
+   them to Frige, which enforces the grant. A retry clears the field.
 5. A message still `pending` when Igor starts (process restart) becomes `failed`
    with code `INTERRUPTED`; it is never replayed automatically.
 6. Turns run one at a time across all conversations, in arrival order; a

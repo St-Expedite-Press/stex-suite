@@ -121,6 +121,28 @@ the JSON content type already rules out a plain cross-site form post.
   the owner records it as given. Every batch is authorized as the verified
   actor acting on their own workspace (class A).
 
+## Context envelope (milestone 3)
+
+[`stex.workspace.context.v1`](context.v1.schema.json) is the compact state
+an Igor workspace turn receives. Pantheon's workspace page assembles it
+from owner responses. It holds these fields:
+
+- the workspace record's identity, revision, project, focus and widgets;
+- up to 20 projects;
+- the capabilities the actor's grants allow;
+- under an active Frige grant with `read-source`, the focused piece's text
+  (up to 12,000 characters) and hash;
+- the focused node's latest change.
+
+Igor receives it as untrusted turn context, never as instructions. Igor
+retrieves nothing else on its own: the envelope is the whole state for that
+turn.
+
+The `frige.revision` widget compares the latest change on a node with its
+base and offers Undo. The `frige.proof` widget shows the last build and
+flags it `stale` when the node's hash has moved since. The `revision`
+studio arranges the conversation, manuscript, revision and proof widgets.
+
 ## Igor's operations
 
 Igor's reply proposes operations without any Hermes tool:

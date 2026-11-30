@@ -387,6 +387,49 @@ above. A `conversationId` is `main` or `c-` and sixteen hex digits.
 - **Access.** The project password applies to every route above exactly as
   to the other scope routes.
 
+### Standing grants and Igor's operations (D-034)
+
+An author may let Igor read a book's source and apply recoverable
+revisions without a click per edit. Frige owns the grant
+([`stex.frige.grant.v1`](grant.v1.schema.json)) and enforces it. Igor's
+proposals arrive as [`stex.frige.operations.v1`](operations.v1.schema.json)
+batches, relayed by Pantheon's workspace page. All routes sit under the
+publishing v1 prefix with `?book=<id>`.
+
+| Method and path | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /project/grants` | — | `200 {grants}`: every grant for the book, newest first, revoked ones included | `PROJECT_LOCKED` |
+| `POST /project/grants` | `{operations, idempotencyKey}` | `201` (or `200` on replay) the new grant. An active grant for the book is revoked by the new one, so at most one is active | `400 INVALID_GRANT`, `401 ACTOR_REQUIRED` |
+| `POST /project/grants/:id/revoke` | — | `200` the revoked grant (idempotent) | `404 GRANT_NOT_FOUND` |
+| `POST /igor/operations` | `stex.frige.operations.v1` | `200 {operationId, replayed, results: [...]}` | `400 INVALID_OPERATIONS`, `409 OPERATION_CONFLICT` (same id, different body) |
+
+**Who may grant.** Creating or revoking a grant needs a verified actor in
+hosted mode, or the local single user. A grant is never created from a
+turn: no operation in `stex.frige.operations.v1` touches grants.
+
+**Results.** Operations run in order, and the first refusal stops the batch.
+Each result is
+`{op, status, code?, contract?, node?, afterHash?, grant?, build?}`. The
+status is one of `accepted`, `pending`, `built`, `reverted`, `refused` or
+`skipped`.
+
+| Operation | Rule |
+| --- | --- |
+| `revise` | Frige creates a change contract through the same path as a scope turn: the node must exist and the edits must resolve (`applyEdits`), with stale refusal at the base hash. With an active grant holding `revise-source`, and when `origin.simulated` is `false`, Frige accepts the contract at once through the ordinary atomic path. Otherwise the contract stays `pending` for the author, as today |
+| `proof` | Builds the whole book with the real compiler (`POST /project/build`). The result carries `{ok, pdfSha256?}`. It is a preview, so no grant is needed |
+| `revert` | Reverts an accepted contract through the existing revert path (`409 STALE_SOURCE` when the source has moved). It needs an active grant holding `revise-source` and a non-simulated origin |
+
+**Audit and undo.**
+- An accept or revert under a grant records `decidedBy: {actor, via:
+  "grant", grantId}` on the change.
+- It also writes an editorial-journal revision with provenance `{role:
+  "grant", actor, grantId, contractId}`, so history shows who acted and
+  under which grant.
+- Undo stays one step: revert the contract, or restore a revision.
+- Simulated output never changes source implicitly.
+- The operation id is remembered for the book (the last 256), so a resent
+  batch returns the original results.
+
 ## Change contracts v1
 
 `stex.frige.change-contract.v1` is the record a proposal to change canonical
