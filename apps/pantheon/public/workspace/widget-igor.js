@@ -13,8 +13,10 @@
  * requests only, each bounded by a timeout.
  * Failure behaviour: 401 shows the signed-out state with a sign-in link; an unreachable Igor
  * shows unavailable; polling runs only while a reply is pending, once per second, up to a bound,
- * and stops on destroy. A message is submitted once per session (the `handled` set) and, where
- * localStorage works, once ever (stored verdicts); the owner's idempotency covers the rest.
+ * and stops on destroy. Only a reply this widget saw arrive (pending, then complete) is submitted
+ * automatically, once (the `handled` set; stored verdicts where localStorage works). A historical
+ * reply with no verdict here, for example on another device, is never replayed on its own: it
+ * offers an explicit Apply, because the owner remembers only recent operation ids.
  */
 import { el, link, preserveFocus, showState } from './dom.js';
 import { igorBatch, selectSubmissions } from './model.js';
@@ -74,6 +76,8 @@ export function mountIgor(root, ctx) {
   const unsent = new Map();
   /** Message ids already submitted (or answered from storage) in this widget's life. */
   const handled = new Set(verdicts.keys());
+  /** Assistant message ids seen pending in this widget's life: only these are submitted without asking. */
+  const arrived = new Set();
   const log = el('ol', { class: 'ws-log', 'aria-live': 'polite', 'aria-label': 'Conversation' });
   const status = el('p', { class: 'ws-meta', role: 'status' });
   const input = el('textarea', { class: 'ws-input', rows: '3', maxlength: '6000', 'aria-label': 'Message to Igor', placeholder: 'Ask Igor, or ask it to arrange your workspace…' });
@@ -92,9 +96,14 @@ export function mountIgor(root, ctx) {
   function verdictLine(message) {
     if (!message.workspace?.operations?.length) return null;
     const verdict = verdicts.get(message.id) || unsent.get(message.id);
+    const badge = message.workspace.simulated ? el('span', { class: 'ws-badge' }, 'Simulated') : null;
+    if (!verdict && !arrived.has(message.id) && !handled.has(message.id)) {
+      const apply = el('button', { class: 'ws-button', type: 'button', 'data-focus-key': `apply:${message.id}` }, 'Apply');
+      apply.addEventListener('click', () => { submitOne(message); });
+      return el('p', { class: 'ws-verdict', 'data-ok': 'false', 'data-pending-apply': 'true' }, 'Igor proposed a workspace change that was not applied here. ', apply, badge);
+    }
     const text = !verdict ? 'Submitting workspace change…' : verdict.ok ? 'Igor arranged the workspace' : `Workspace change not applied: ${verdict.code}`;
-    return el('p', { class: 'ws-verdict', 'data-ok': verdict?.ok ? 'true' : 'false' }, text,
-      message.workspace.simulated ? el('span', { class: 'ws-badge' }, 'Simulated') : null);
+    return el('p', { class: 'ws-verdict', 'data-ok': verdict?.ok ? 'true' : 'false' }, text, badge);
   }
 
   /** Renders the message log. */
@@ -134,23 +143,32 @@ export function mountIgor(root, ctx) {
   /** Takes a conversation snapshot: renders it, submits new operations, keeps polling if needed. */
   function adopt(conversation) {
     messages = Array.isArray(conversation.messages) ? conversation.messages : [];
+    for (const message of messages) if (message?.role === 'assistant' && message.status === 'pending' && typeof message.id === 'string') arrived.add(message.id);
     if (!messages.some((message) => message.status === 'pending')) polls = 0;
     renderLog();
     submitOperations();
     schedulePoll();
   }
 
-  /** Submits, one at a time, the operations of completed messages not yet handled. */
+  /** Submits one message's operations once and records the owner's verdict. */
+  async function submitOne(message) {
+    if (handled.has(message.id)) return;
+    handled.add(message.id);
+    renderLog();
+    const result = await current.submitIgor(igorBatch(message, conversationId));
+    if (destroyed) return;
+    // A platform outage is not a verdict: leave the message unrecorded so a reload can retry.
+    if (result.unavailable) { unsent.set(message.id, { ok: false, code: 'PLATFORM_UNAVAILABLE' }); renderLog(); return; }
+    verdicts.set(message.id, { ok: result.ok, code: result.code || '' });
+    saveVerdicts(verdicts);
+    renderLog();
+  }
+
+  /** Submits, one at a time, the operations of replies that arrived while this widget was open. */
   async function submitOperations() {
-    for (const message of selectSubmissions(messages, handled)) {
-      handled.add(message.id);
-      const result = await current.submitIgor(igorBatch(message, conversationId));
+    for (const message of selectSubmissions(messages, handled).filter((candidate) => arrived.has(candidate.id))) {
+      await submitOne(message);
       if (destroyed) return;
-      // A platform outage is not a verdict: leave the message unrecorded so a reload can retry.
-      if (result.unavailable) { unsent.set(message.id, { ok: false, code: 'PLATFORM_UNAVAILABLE' }); renderLog(); continue; }
-      verdicts.set(message.id, { ok: result.ok, code: result.code || '' });
-      saveVerdicts(verdicts);
-      renderLog();
     }
   }
 
@@ -181,7 +199,13 @@ export function mountIgor(root, ctx) {
     if ((result.status === 200 || result.status === 201 || result.status === 202) && result.body?.conversation) {
       input.value = ''; submission = null; polls = 0;
       conversationId = result.body.conversation.id;
-      if (created) await current.submit([{ op: 'configure', instance: current.instance.instance, config: { ...current.instance.config, conversation: conversationId } }]);
+      if (created) {
+        // Keep the new conversation in the workspace; a stale revision is refetched by submit, so retry once.
+        const save = () => current.submit([{ op: 'configure', instance: current.instance.instance, config: { ...current.instance.config, conversation: conversationId } }]);
+        let saved = await save();
+        if (!destroyed && !saved.ok && saved.code === 'WORKSPACE_STALE') saved = await save();
+        if (!destroyed && !saved.ok) status.textContent = `This conversation is not saved in the workspace (${saved.code || 'ERROR'}). After a reload, find it in Igor.`;
+      }
       if (destroyed) return;
       setBusy(false); adopt(result.body.conversation); input.focus();
       return;

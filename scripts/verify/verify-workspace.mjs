@@ -165,6 +165,16 @@ async function main() {
     check(reloaded.revision === afterSection, 'A reload changed the workspace revision (Igor\'s batch was applied again).');
     check((await widgets()).length === 3, 'The arranged layout did not survive a reload.');
 
+    // 4b. Another device (fresh browser storage) never replays Igor's past batch on its own: it offers Apply.
+    const other = await page(browser.devtools);
+    await other.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await other.go(`${base}/workspace/`);
+    const offered = await (async () => { const end = Date.now() + 10_000; while (Date.now() < end) { if (await other.evaluate(`Boolean(document.querySelector('.ws-verdict[data-pending-apply="true"] button'))`).catch(() => false)) return true; await new Promise((resolve) => setTimeout(resolve, 150)); } return false; })();
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    report.flows.otherDevice = { offeredApply: offered, revision: (await saved()).revision };
+    check(offered && report.flows.otherDevice.revision === afterSection, `A fresh browser replayed or hid Igor's past batch: ${JSON.stringify(report.flows.otherDevice)}`);
+    await other.close();
+
     // 5. Invalid commands from Igor change nothing: lock is user-only, unknown ops are refused.
     await ask(`Simulate workspace: ${JSON.stringify({ operations: [{ op: 'lock', instance: 'igor-conversation' }] })}`);
     await waitFor(`document.querySelectorAll('.ws-widget[data-widget="igor.conversation"] .ws-text').length >= 4`, 15_000);

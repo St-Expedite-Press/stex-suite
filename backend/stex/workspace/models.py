@@ -10,11 +10,25 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_serializer
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 SLUG = r"^[a-z0-9][a-z0-9-]{0,63}$"
 WIDGET_ID = r"^[a-z][a-z0-9-]{0,31}\.[a-z][a-z0-9-]{0,31}$"
 PROJECT_REFERENCE = r"^stex://[a-z][a-z0-9-]*/project/[A-Za-z0-9._-]{1,128}$"
+NODE_ID = r"^[A-Za-z0-9._:-]{1,128}$"
+
+
+def _not_dot_segment(value: str) -> str:
+    """Refuse "." and "..": a node id must never become a path segment that climbs.
+
+    The schema states this with a lookahead, which pydantic's regex engine lacks.
+    """
+    if value in {".", ".."}:
+        raise ValueError("A node id cannot be . or ..")
+    return value
+
+
+NodeId = Annotated[str, Field(pattern=NODE_ID), AfterValidator(_not_dot_segment)]
 IDENTIFIER = r"^[A-Za-z0-9_-]{1,64}$"
 OPERATION_ID = r"^[A-Za-z0-9_-]{8,96}$"
 CONFIG_KEYS = frozenset({"project", "node", "conversation"})
@@ -30,6 +44,19 @@ class Strict(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True, populate_by_name=True)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _no_explicit_null(cls, data: Any) -> Any:
+        """Refuse an explicit null for an optional field: the JSON Schemas allow it absent, never null."""
+        if isinstance(data, dict):
+            for name, info in cls.model_fields.items():
+                if info.is_required() or info.default is not None:
+                    continue
+                for key in {name, info.alias or name}:
+                    if key in data and data[key] is None:
+                        raise ValueError(f"{key} must be omitted rather than null.")
+        return data
+
 
 class Geometry(Strict):
     """A rectangle in grid cells. Bounds beyond the schema's are the owner's checks."""
@@ -44,7 +71,7 @@ class Config(Strict):
     """Resource selections of one widget instance."""
 
     project: ProjectReference | None = None
-    node: Annotated[str, Field(pattern=r"^[A-Za-z0-9._:-]{1,128}$")] | None = None
+    node: NodeId | None = None
     conversation: Annotated[str, Field(pattern=IDENTIFIER)] | None = None
 
     @model_serializer(mode="wrap")

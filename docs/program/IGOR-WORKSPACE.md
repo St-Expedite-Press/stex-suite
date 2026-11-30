@@ -72,10 +72,10 @@ Statuses: `BLOCKED`, `READY`, `ACTIVE`, `REVIEW`, `ACCEPTED`, `FAILED`.
 | M0.3 | Frontend widget inventory | M0.1 | explorer | ACCEPTED |
 | M0.4 | Igor turn and command-transport audit | M0.1 | explorer | ACCEPTED |
 | M1.1 | `protocol/workspace/` v1 contract and widget registry (`e08dfcf`) | M0.2–M0.4 | coordinator | ACCEPTED |
-| M2.1 | Platform workspace service, routes and tests (`7d84070`) | M1.1 | backend | REVIEW |
-| M2.2 | Pantheon workspace page and grid renderer (`a580e34`) | M1.1 | frontend | REVIEW |
-| M2.3 | Igor command path (reply → validated operation → grid) (Igor `add879d`, `5a8862b`) | M1.1, M0.4 | Hermes integration | REVIEW |
-| M2.4 | Verification: valid, invalid, unauthorized, repeated, interrupted and reload (`verify:workspace` PASS) | M2.1–M2.3 | coordinator | REVIEW |
+| M2.1 | Platform workspace service, routes and tests (`7d84070`) | M1.1 | backend | ACCEPTED |
+| M2.2 | Pantheon workspace page and grid renderer (`a580e34`) | M1.1 | frontend | ACCEPTED |
+| M2.3 | Igor command path (reply → validated operation → grid) (Igor `add879d`, `5a8862b`, `74d366a`) | M1.1, M0.4 | Hermes integration | ACCEPTED |
+| M2.4 | Verification: valid, invalid, unauthorized, repeated, interrupted and reload (`verify:workspace` PASS) | M2.1–M2.3 | coordinator | ACCEPTED |
 | M3 | Frige studio widgets and the standing-grant mechanism | M2 | — | BLOCKED |
 | M4 | Seaxneat widgets; several saved workspaces per project | M3 | — | BLOCKED |
 | M5 | Knowledge retrieval; profile consolidation; Master | M2, owner answers | — | BLOCKED |
@@ -91,7 +91,9 @@ milestone 5 waits for them.
 
 - **Local only:** nothing in this program has been pushed, merged or
   deployed.
-- **Next ready task:** the slice's independent review. Then M3: Frige editing
-  widgets and the standing-grant mechanism, plus giving Igor the project list
-  and current layout as authoritative turn state.
+- **Accepted:** milestones 0–2, after one independent review round with its
+  findings fixed. See the evidence report.
+- **Next ready task (M3):** give Igor the project list and current layout as
+  authoritative turn state, then the Frige editing widgets and the
+  standing-grant mechanism.
 - **Evidence:** [first-slice report](../verification/igor-workspace-m2.md).

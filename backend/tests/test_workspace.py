@@ -571,3 +571,140 @@ def test_models_agree_with_the_published_schemas(tmp_path: Path) -> None:
     jsonschema.Draft202012Validator(registry["widgets.v1.schema.json"], registry=resources).validate(
         svc.widgets()
     )
+
+
+# --- review fixes (D-033 slice review) -----------------------------------------
+
+
+def _schema_validator() -> jsonschema.Draft202012Validator:
+    """The published operations schema with its cross-file references resolved."""
+    from referencing import Registry, Resource
+
+    documents = [
+        json.loads(p.read_text(encoding="utf-8")) for p in (PROTOCOL / "workspace").glob("*.schema.json")
+    ]
+    resources = Registry().with_resources([(d["$id"], Resource.from_contents(d)) for d in documents])
+    operations = next(d for d in documents if d["$id"] == "stex.workspace.operations.v1")
+    return jsonschema.Draft202012Validator(operations, registry=resources)
+
+
+@pytest.mark.parametrize(
+    ("label", "document"),
+    [
+        (
+            "null config key",
+            {"operations": [{"op": "open", "widget": "frige.manuscript", "config": {"project": None}}]},
+        ),
+        ("null open config", {"operations": [{"op": "open", "widget": "frige.manuscript", "config": None}]}),
+        (
+            "null open instance",
+            {"operations": [{"op": "open", "widget": "frige.manuscript", "instance": None}]},
+        ),
+        ("null origin message", {"origin": {"kind": "igor", "message": None}}),
+        ("null base revision", {"baseRevision": None}),
+        (
+            "dot node",
+            {"operations": [{"op": "open", "widget": "frige.manuscript", "config": {"node": ".."}}]},
+        ),
+        ("valid", {}),
+    ],
+)
+def test_python_and_the_schema_agree_on_nulls_and_node_ids(
+    tmp_path: Path, label: str, document: dict[str, Any]
+) -> None:
+    """Explicit nulls on optional fields and dot-only node ids are refused by both, as the schema requires."""
+    body: dict[str, Any] = {
+        "schemaVersion": "stex.workspace.operations.v1",
+        "operationId": "op-agree-0001",
+        "origin": {"kind": "user"},
+        "operations": [{"op": "focus", "instance": "igor-conversation"}],
+        **document,
+    }
+    schema_ok = _schema_validator().is_valid(body)
+    try:
+        service(tmp_path).apply("alice", "main", json.dumps(body).encode())
+        python_ok = True
+    except WorkspaceError as error:
+        assert error.code == "WORKSPACE_INVALID", (label, error.code)
+        python_ok = False
+    assert schema_ok == python_ok == (label == "valid"), label
+
+
+def test_the_widgets_id_is_reserved_for_the_registry_route(tmp_path: Path) -> None:
+    """A workspace named `widgets` could never be read back, so it is refused."""
+    svc = service(tmp_path)
+    assert code_of(
+        lambda: svc.apply(
+            "alice", "widgets", batch("op-reserved-1", {"op": "focus", "instance": "igor-conversation"})
+        )
+    ) == (400, "WORKSPACE_INVALID")
+    assert code_of(lambda: svc.get("alice", "widgets")) == (400, "WORKSPACE_INVALID")
+
+
+def test_igor_cannot_reconfigure_its_own_conversation_widget(tmp_path: Path) -> None:
+    """Replacing that config would drop the saved conversation id; the user's widget may still set it."""
+    svc = service(tmp_path)
+    configure = {"op": "configure", "instance": "igor-conversation", "config": {}}
+    assert code_of(lambda: run(svc, "op-igorconf-1", configure, origin="igor")) == (422, "WORKSPACE_REJECTED")
+    saved = run(svc, "op-userconf-1", {**configure, "config": {"conversation": "c1"}}).workspace
+    assert instance(saved, "igor-conversation").config.conversation == "c1"
+
+
+def test_a_studio_names_the_workspace_after_itself(tmp_path: Path) -> None:
+    """Arranging Editorial retitles the record, so it never claims to be the Conversation studio."""
+    svc = service(tmp_path)
+    assert svc.get("alice", "main").title == "Conversation"
+    assert run(svc, "op-title-0001", {"op": "studio", "studio": "editorial"}).workspace.title == "Editorial"
+
+
+def test_the_workspace_limit_keeps_the_worst_case_store_inside_its_bound(tmp_path: Path) -> None:
+    """MAX_WORKSPACES full workspaces of maximal widgets, revisions and ids still fit MAX_FILE_BYTES."""
+    from stex.workspace import service as service_module
+    from stex.workspace import store as store_module
+    from stex.workspace.models import StoreDocument
+
+    widget = {
+        "instance": "i" * 64,
+        "widget": "frige.manuscript",
+        "version": 1,
+        "at": {"x": 11, "y": 47, "w": 12, "h": 24},
+        "locked": False,
+        "config": {
+            "project": "stex://frige/project/" + "p" * 128,
+            "node": "n" * 128,
+            "conversation": "c" * 64,
+        },
+    }
+    workspace = {
+        "schemaVersion": "stex.workspace.v1",
+        "id": "w" * 64,
+        "title": "t" * 80,
+        "project": "stex://frige/project/" + "p" * 128,
+        "revision": 999_999,
+        "updatedAt": "2026-11-29T00:00:00.000Z",
+        "widgets": [widget] * service_module.MAX_WIDGETS,
+        "focus": "i" * 64,
+    }
+    origin = {"kind": "igor", "conversation": "c" * 64, "message": "m" * 64, "simulated": True}
+    entry = {
+        "workspace": workspace,
+        "revisions": [
+            {
+                "revision": 1,
+                "updatedAt": workspace["updatedAt"],
+                "operationId": "o" * 96,
+                "origin": origin,
+                "workspace": workspace,
+            }
+        ]
+        * service_module.MAX_REVISIONS,
+        "operations": [{"operationId": "o" * 96, "digest": "0" * 64, "revision": 1}]
+        * service_module.MAX_OPERATIONS,
+    }
+    document = StoreDocument.model_validate(
+        {
+            "schemaVersion": "stex.workspace.store.v1",
+            "workspaces": {f"w{i}": entry for i in range(service_module.MAX_WORKSPACES)},
+        }
+    )
+    assert len(document.model_dump_json(by_alias=True).encode()) < store_module.MAX_FILE_BYTES

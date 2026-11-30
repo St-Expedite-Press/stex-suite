@@ -52,7 +52,11 @@ MAX_BODY_BYTES = 32 * 1024
 MAX_REVISIONS = 20
 MAX_OPERATIONS = 64
 MAX_WIDGETS = 12
-MAX_WORKSPACES = 16
+# Worst case per workspace: 21 snapshots of 12 widgets at maximum config (about 7.8 KB each) plus
+# 64 operation records, about 180 KB; eight workspaces stay well inside the store's 2 MiB bound.
+MAX_WORKSPACES = 8
+# Workspace ids that name a route of their own.
+RESERVED_IDS = frozenset({"widgets"})
 COLUMNS = 12
 ROWS = 48
 _SLUG = r"^[a-z0-9][a-z0-9-]{0,63}$"
@@ -226,6 +230,9 @@ class _Working:
     def configure(self, op: ConfigureOp) -> None:
         """Replace an unlocked instance's config."""
         item = self._unlocked(op.instance)
+        if self.origin.kind == "igor" and item.widget == "igor.conversation":
+            # Replacing this config would drop the saved conversation id; only the user's widget sets it.
+            raise _rejected("Igor cannot reconfigure its own conversation widget.")
         self._check_config(item.widget, op.config)
         item.config = op.config
 
@@ -247,6 +254,7 @@ class _Working:
         if preset is None:
             raise _rejected(f"{op.studio} is not a registered studio.")
         wanted = [placement.widget for placement in preset.widgets]
+        self.workspace.title = preset.title
         original = list(self.workspace.widgets)
         locked = [i for i in original if i.locked]
         kept: dict[str, WidgetInstance] = {}  # preset widget -> the unlocked instance that takes its place
@@ -339,7 +347,7 @@ class WorkspaceService:
         )
 
     def _check_id(self, workspace_id: str) -> None:
-        if re.fullmatch(_SLUG, workspace_id) is None:
+        if re.fullmatch(_SLUG, workspace_id) is None or workspace_id in RESERVED_IDS:
             raise _invalid("Choose a valid workspace id.")
 
     def _entry(self, actor_id: str, workspace_id: str) -> WorkspaceEntry | None:
