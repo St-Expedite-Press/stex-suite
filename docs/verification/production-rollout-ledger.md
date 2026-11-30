@@ -198,3 +198,21 @@ Owner-authorized release of D-032 (four Hermes profiles; Frige and Knowledge gat
 - **Gateways:** `frige` and `knowledge` provisioned, tool-negative turns passed, acknowledged and active; `seaxneat` parked. `inference.env` was backed up before each step.
 - **Acceptance:** signed-in checks with a temporary account, since removed (the users file is byte-identical to the baseline). Paid verification cost $0.069 of a $2 ceiling.
 - **Evidence:** [D-032 production record](agent-profiles-d032-production.md).
+
+## Igor releases on 2026-11-30 (D-033 slice and cron security pin)
+
+- **Generation 32 (`5f009ac`, stex-igor PR 22).** The D-033 workspace
+  slice. The deploy workflow installed it and health-checked it, then
+  verified it as the active release. It is inert until hosted Pantheon sends
+  `surface: "workspace"`. [Evidence](igor-workspace-m2.md#release-2026-11-30).
+- **Generation 33 (`706a56b`, stex-igor PR 23).** A separate security
+  release that pins `platform_toolsets.cron []` in
+  `deploy/hermes/apply-hermes-profile.sh` (D-034). Installed, health-checked
+  and verified as active.
+  - **Not yet in effect.** The pin reaches Hermes only after the owner
+    re-applies the script on the VM. As root, from the release's
+    `deploy/hermes`, run `apply-hermes-profile.sh` for `igor`, `frige` and
+    `knowledge`, then restart the three gateways.
+  - **Acceptance.** Each read-back shows `platform_toolsets.cron = []`.
+  - **Status (2026-11-30):** awaiting the owner. Automated SSH from the
+    development session was not permitted.

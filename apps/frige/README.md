@@ -355,6 +355,13 @@ time.
   The change records `decidedBy`, and the editorial journal records a
   revision with provenance role `grant`. Undo stays one step.
 - The [protocol](../../protocol/frige/README.md) has the routes and codes.
+- **Rollback is one-way once a grant has written.** An editorial journal
+  that holds a revision with provenance role `grant` fails validation in a
+  Frige from before D-034. That older Frige answers
+  `503 EDITORIAL_UNAVAILABLE` for the book's history. Before rolling Frige
+  back past this release, restore the affected books' `.texgraph/` from
+  the pre-release backup (losing later changes), or keep this Frige. Grant
+  records and `operations.json` are simply ignored by an older Frige.
 
 Each contract is one file in `.texgraph/contracts/` and is kept after it is
 decided. `.texgraph/proposals/<scope>.json` only points at the scope's current
