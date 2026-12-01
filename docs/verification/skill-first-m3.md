@@ -98,11 +98,77 @@ the changed lines, indentation, journal grant role, current proof and the
 restored bytes and hash. The model's emitted operations are recorded per
 turn. Failures are reported, never retried.
 
-Run it:
+Two routes exist. **Remote gateway is the owner-chosen route.** The local-container
+route below it is kept for runs that must not touch the VM.
+
+### Remote gateway (`--remote-gateway`)
+
+The candidate M3 code runs locally (disposable Igor, Frige, platform API,
+Pantheon and a local copy of the inference service). The existing VM is used
+only for model inference: an authenticated IAP SSH tunnel to the loopback
+`hermes-igor` gateway (`stex-inference-01`, Hermes `e76fbd80` per the
+runbook). The production inference service is not involved. The production
+OpenRouter key stays on the VM; the harness never reads, prints or copies it.
+
+```
+corepack pnpm verify:editorial-live --remote-gateway --dry-run
+corepack pnpm verify:editorial-live --remote-gateway --out <directory>
+corepack pnpm verify:editorial-live --remote-gateway --run --accept-bound <dollars> --max-spend 1 --out <directory>
+```
+
+1. `--dry-run` prints every planned command with secrets redacted and runs nothing.
+2. Without `--run` it stops after the pre-flight (no model call) and prints
+   `PRE-FLIGHT PASS|FAIL` and the enforced upper bound.
+3. `--run` needs `--accept-bound` at least that bound, then runs the scenario
+   (`--max-spend` above 0 and at most 2, default 1; 10 model turns at most).
+
+What each pre-flight check proves:
+
+| Check | Proves |
+| --- | --- |
+| One SSH reads `STEX_HERMES_URL` and `STEX_HERMES_API_KEY` from `/etc/stex/inference.env` (only those two lines come back) | The URL is exactly `http://127.0.0.1:8642`; the key is held in memory and passed to the local inference service through its environment only |
+| `GET /health` through the tunnel | The tunnel and gateway are up |
+| Authenticated `GET /v1/models` | The key is accepted and the answer has the expected shape |
+| `GET /v1/toolsets` | No toolset is enabled on the API server |
+| Read-only `hermes -p igor config get` as the `hermes` user | `platform_toolsets.cli` and `.api_server` are `[]`; `memory.memory_enabled`, `memory.user_profile_enabled` and `auxiliary.background_review.enabled` are false; the model is Grok on OpenRouter. `platform_toolsets.cron` is recorded as observed only (it may be unset until the profile is re-applied); the harness never creates jobs |
+| Spend read on the VM (`/opt/node/bin/node` or curl reading the igor profile key there) | The key's limit and usage as numbers; the key is never transferred. A key with no limit is reported, not refused |
+| Keyless public OpenRouter catalog | The per-token price of the configured model, used for the bound |
+
+**Enforced upper bound.** The local counting proxy sits between the local
+inference service and the tunnel and refuses anything outside the bound: more
+than 10 turns, a body above `96,000 + 40,000` bytes, `max_tokens` above 5,000,
+any tool list, a model other than the priced one(s), a gateway path outside
+`POST /v1/chat/completions|responses` and `GET /health, /v1/health, /v1/models,
+/v1/toolsets`, and a session id that already exists on the gateway. The bound
+is the sum over requests k=1..10 of `(k bodies + (k-1) maximum replies)` input
+tokens times the prompt price, plus the maximum output times the completion
+price, times 1.25, plus a flat $0.05 for Hermes's own auxiliary calls. Tokens
+are bounded by bytes, and session history is assumed to grow. The auxiliary
+allowance is the one part that is estimated, not enforced. The post-turn spend
+read is an additional check, not a ceiling. The bound is deliberately
+pessimistic and may exceed `--max-spend`.
+
+**What a run touches on production.** New Hermes session rows in the igor
+profile, deleted afterwards (each `DELETE /api/sessions/<id>`, one retry after
+a 409, then `GET` must answer 404; the count is in `report.json`); gateway
+logs containing the synthetic prompts and replies; spend on the production key.
+It does not touch production conversations, projects, knowledge, profiles or
+scheduled jobs, and calls no other VM endpoint. No Knowledge or Frige gateway
+is configured, so only `igor` is used. `report.json` is labelled
+`transport: remote-vm-gateway`, with the Hermes revision (the runbook
+constant, not read from the VM) and the finding that the production inference
+service was not involved.
+
+Unresolved risks: the gateway key is held transiently in workstation memory
+(never on disk, in argv or logs); a production user's turn may queue behind a
+test turn; the Hermes revision is the runbook's, not read live; IAP SSH needs
+the owner's gcloud login and sudo on the VM.
+
+### Local container route
 
 1. Create an OpenRouter key with a credit limit of at most $5. Save one line
    `OPENROUTER_API_KEY=...` in a file outside the repository, for example
-   `%USERPROFILE%\.stex\live-acceptance.env`.
+   `%USERPROFILE%.stexlive-acceptance.env`.
 2. `corepack pnpm verify:editorial-live --key-file <path> --out <directory>`
    (`--trials` up to 3; `--max-spend` defaults to $1).
 3. Read `report.json` and the `turn-NN-*.txt` files in the output directory.
