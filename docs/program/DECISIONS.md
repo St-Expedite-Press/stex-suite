@@ -748,6 +748,79 @@ the coordinating agent's defaults and stand until the owner says otherwise.
 - **Affects:** both root charters, `stex-igor/hermes/`, the inference
   service, Pantheon's workspace, and Frige (standing grants, milestone 3).
 
+## D-035 — Igor and Frige get Hermes tools, memory and native skills
+
+- **Decided by:** owner, 2026-12-01. "Pull out all the stops and enable
+  tools etc." The owner chose native skills with authoring, memory and
+  session search, "as much as we want it to have in deployment", applied
+  straight to the VM.
+- **Decision.**
+  - **Profiles.** The `igor` and `frige` profiles get these toolsets:
+    `skills`, `memory`, `session_search`, `todo`, `clarify`, and the
+    sandboxed `terminal`, `file` and `code_execution`.
+  - **The sandbox.** Those last three run in the pinned Docker backend:
+    no network, no mounts, no environment forwarding, nothing persisted.
+  - **Skill authoring.** `skill_manage` stages every write for the owner's
+    approval (`skills.write_approval`, `guard_agent_created`); inline shell
+    stays off.
+  - **Not enabled.** `web` (no provider key or egress rule), `cronjob`
+    (the automation policy applies), `delegation`, `browser` and the
+    `knowledge` profile, which stays conversational and internal.
+- **Accepted risk (owner).** Hermes memory and session search are per
+  profile, not per user, so one signed-in person's conversations and
+  remembered facts may surface for another. This reverses D-022's memory-off
+  rule.
+- **Gate kept.** Tools go live on a gateway only after the boundary tests run
+  on the VM's actual runtime and pass. A tool call must not read
+  `/etc/stex`, the Hermes profile `.env` files, Igor or Frige data, or reach
+  the network. Each passing gateway gets its own
+  `STEX_HERMES_<AGENT>_TOOLS=verified` acknowledgement. Rollback re-pins the
+  toolsets empty.
+- **Affects:** `deploy/hermes/apply-hermes-profile.sh`, the inference
+  service (tool policy, boundaries text), `hermes/` profiles and tests,
+  both charters and the operations runbook.
+
+## D-036 — Frige can add pieces from a converted upload
+
+- **Decided by:** owner, 2026-12-01. Igor "just barely seems to know we are
+  working on a book and can't make any changes". A new book holds only its
+  title page, and nothing could add pieces.
+- **Decision.**
+  - **The split plan.** Igor, the Frige agent or the author proposes a
+    split of a converted upload: piece titles and the exact text where each
+    piece starts.
+  - **The copy.** Frige copies each span verbatim into new manuscript files
+    and appends them to the Programme. The model never retypes the text.
+  - **Review.** The result is an ordinary change contract, with a diff and
+    one-step undo. An author's workstation import, or an active
+    `revise-source` grant on a non-simulated reply, applies it at once.
+  - **Outline for Igor.** The context envelope carries a bounded outline of
+    each converted upload, so Igor can see where pieces begin.
+- **Affects:** Frige (engine, routes, workstation), `protocol/frige`,
+  `protocol/workspace/context.v1`, the inference service and Igor
+  validators, and skills.
+
+## D-037 — The St. Expedite Press house style is Frige's default
+
+- **Decided by:** owner, 2026-12-01. "I want these to be the house defaults."
+  The canonical text is [docs/house-style/st-expedite-press.md](../house-style/st-expedite-press.md),
+  version 1.1.
+- **Decision.**
+  - **Inheritance.** Every book inherits the house constitution, and its
+    design profile holds only edition overrides (trim, base size, third
+    family, and so on).
+  - **Typefaces.** Source Serif 4 and IM Fell English SC are vendored
+    under the SIL Open Font License, with provenance recorded.
+  - **Composition.** Proportional geometry, the typographic scale and the
+    composition rules follow the specification.
+  - **Orthography.** The conventions guide proposals; they are never
+    applied silently to authorial text (§XV, "silent authorial override:
+    prohibited").
+  - **Skills.** A house-style skill teaches Igor and the Frige agent the
+    standard.
+- **Affects:** Frige (design defaults, assembler, fonts, colophon), the
+  asset book, skills, `docs/house-style/`.
+
 ## Open decisions for the owner
 
 See [the handoff](HANDOFF.md#current-work).
