@@ -4,6 +4,7 @@
 // and the author's answers. Everything is built from text nodes, so nothing a model
 // writes is ever parsed as HTML.
 import { collapse, diffHunks, diffRows, lineEndingsDiffer } from './line-diff.js';
+import { importPieces, pieceList } from './import-pieces.js';
 
 /** Creates the requested DOM element with inert text. */
 export const element = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
@@ -76,13 +77,16 @@ function contractTerms(changeSet) {
   const { offered = [], references = [], withheld = [] } = changeSet.context || {};
   list.append(element('li', '', `Igor was shown ${plural(offered.length, 'manuscript piece')}${references.length ? ` and ${plural(references.length, 'approved reference')}` : ''}${withheld.length ? `; ${plural(withheld.length, 'piece')} in this scope ${withheld.length === 1 ? 'was' : 'were'} too long to show` : ''}.`));
   const layout = changeSet.changes.some((change) => change.kind === 'set-layout');
+  const importing = changeSet.changes.some((change) => change.kind === 'import-pieces');
   list.append(element('li', '', layout
     ? 'The settings are written only when you accept them, and only if the publication profile has not changed since this suggestion.'
-    : 'A piece is written only when you accept it, and only if it has not changed since this suggestion.'));
+    : importing ? 'Frige copies each piece’s text from the converted upload, exactly as it is, into new files, and adds them to the table of contents. Nothing is written until you accept, and nothing is written if the table of contents has changed since.'
+      : 'A piece is written only when you accept it, and only if it has not changed since this suggestion.'));
   for (const effect of changeSet.effects || []) list.append(element('li', '', effect.message));
   if (changeSet.rollback) list.append(element('li', '', layout
     ? 'An accepted change can be rolled back, restoring the previous settings exactly, for as long as the publication profile is not changed again.'
-    : 'An accepted change can be rolled back, restoring the previous text exactly, for as long as the piece is not edited again.'));
+    : importing ? 'An accepted import can be rolled back: the new files are removed and the table of contents restored, for as long as neither has been edited.'
+      : 'An accepted change can be rolled back, restoring the previous text exactly, for as long as the piece is not edited again.'));
   // A section's settings are filed under its folder, which may appear in more than one place in the book.
   if (changeSet.changes.some((change) => change.kind === 'set-layout' && change.level === 'section')) list.append(element('li', '', 'Section settings apply to every part of the book filed in this section’s folder.'));
   if (changeSet.conflicts?.length) {
@@ -134,7 +138,8 @@ function changeCards(changeSet, onDecide) {
   const box = element('section', 'changes');
   const header = element('div', 'changes-header');
   const layoutOnly = pending.every((change) => change.kind === 'set-layout');
-  header.append(element('span', '', layoutOnly ? 'Suggested layout change' : `Suggested change${pending.length === 1 ? '' : 's'} · ${pending.length} piece${pending.length === 1 ? '' : 's'}`));
+  const importOnly = pending.every((change) => change.kind === 'import-pieces');
+  header.append(element('span', '', layoutOnly ? 'Suggested layout change' : importOnly ? 'Suggested import' : `Suggested change${pending.length === 1 ? '' : 's'} · ${pending.length} piece${pending.length === 1 ? '' : 's'}`));
   if (pending.length > 1) {
     const all = element('span', 'change-actions');
     all.append(button('accept', 'Accept all', () => onDecide(null, 'accept')), button('reject', 'Reject all', () => onDecide(null, 'reject')));
@@ -145,6 +150,15 @@ function changeCards(changeSet, onDecide) {
     const card = element('details', 'change-card'); card.open = true;
     const summary = element('summary');
     const layout = change.kind === 'set-layout';
+    if (change.kind === 'import-pieces') {
+      // New pieces from a converted upload: titles and sizes, never the text Frige will copy.
+      const pieces = importPieces({ changes: [change] });
+      summary.append(element('strong', '', change.title), element('small', '', `${plural(pieces.length, 'new piece')} · ${plural(change.lines?.after ?? 0, 'line')}`));
+      const actions = element('div', 'change-actions');
+      actions.append(button('accept', 'Accept', () => onDecide(change.nodeId, 'accept')), button('reject', 'Reject', () => onDecide(change.nodeId, 'reject')));
+      card.append(summary, ...(change.summary ? [element('p', 'change-summary', change.summary)] : []), pieceList(document, pieces), actions);
+      return card;
+    }
     summary.append(element('strong', '', change.title), element('small', '', layout ? `${change.level === 'node' ? 'This piece' : 'This section'}’s own settings` : `manuscript/${change.relativePath}${change.lines ? ` · +${change.lines.added} −${change.lines.removed}` : ''}`));
     const actions = element('div', 'change-actions');
     actions.append(button('accept', 'Accept', () => onDecide(change.nodeId, 'accept')), button('reject', 'Reject', () => onDecide(change.nodeId, 'reject')));

@@ -21,6 +21,8 @@ export const CHANGE_CONTRACT = 'stex.frige.change-contract.v1';
 /** Record schema. Schema 2 is the earlier change set, which carries no provenance. */
 export const CONTRACT_SCHEMA_VERSION = 3;
 
+import { IMPORT_CHANGE } from './manuscript-import.mjs';
+
 const CONTRACT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_REQUEST = 12_000;
 const MAX_COMMENTARY = 12_000;
@@ -115,6 +117,7 @@ const MAX_SUMMARY_REQUEST = 280;
  * @property {string} [conversationId]  The conversation of the scope that produced the proposal (`main` for the first). Recorded as `conversationId`.
  * @property {Array<{ conversationId: string, summaryRevision: number }>} [sessionSummaries]
  *   Saved session summaries Frige offered with the turn (category `session-summary`); what Frige sent, not confirmed by the gateway.
+ * @property {{ key: string, digest: string }} [idempotency]  Set by an author's import (D-036): sending the same key and plan again returns the stored contract. Recorded as `idempotency`.
  * @property {{ conversation?: string, message?: string, simulated: boolean }} [igor]
  *   Set when Igor proposed the change through `stex.frige.operations.v1` (D-034). Recorded in `origin`
  *   as `agent: 'igor'`, `conversation`, `message` and `simulated`.
@@ -248,6 +251,13 @@ export function isContractRecord(record, id) {
       return ['section', 'node'].includes(change.level) && ['target', 'status', 'baseHash', 'afterHash'].every((field) => text(change[field]))
         && override(change.before) && override(change.after);
     }
+    // An import creates files from a converted upload and appends them to the Programme (D-036).
+    if (change.kind === IMPORT_CHANGE) {
+      return ['status', 'baseHash', 'afterHash', 'attachmentId'].every((field) => text(change[field]))
+        && Array.isArray(change.files) && change.files.length > 0
+        && change.files.every((file) => file && ['relativePath', 'hash', 'source', 'title'].every((field) => text(file[field])))
+        && change.programme && typeof change.programme === 'object' && text(change.programme.before) && text(change.programme.source);
+    }
     return ['nodeId', 'status', 'baseHash', 'afterHash', 'before', 'source'].every((field) => text(change[field]));
   });
 }
@@ -289,10 +299,11 @@ export const LAYOUT_CHANGE = 'set-layout';
  * The thing a change acts on, for conflict detection: a piece's text, or one
  * target's layout override.
  *
- * @param {{ kind?: string, nodeId?: string | null, level?: string, target?: string }} change
+ * @param {{ kind?: string, nodeId?: string | null, level?: string, target?: string, attachmentId?: string }} change
  * @returns {string}
  */
 export function changeTarget(change) {
+  if (change.kind === IMPORT_CHANGE) return `import:${change.attachmentId}`;
   return change.kind === LAYOUT_CHANGE ? `layout:${change.level}:${change.target}` : String(change.nodeId);
 }
 
@@ -616,8 +627,12 @@ export function buildContract({ id, createdAt, scope, commentary, changes, dropp
     dropped,
     effects: [changes.some((change) => change.kind === LAYOUT_CHANGE)
       ? { code: 'proof-stale', message: 'Accepting changes the publication profile. Every proof is stale until it is typeset again, and pagination may move.' }
+      : changes.some((change) => change.kind === IMPORT_CHANGE)
+        ? { code: 'proof-stale', message: 'Accepting adds new pieces to the manuscript and the Programme. Every earlier proof is stale until the book is typeset again, and pagination will move.' }
       : { code: 'proof-stale', message: 'Accepting changes canonical source. Any proof that includes these pieces is stale until it is typeset again, and pagination may move.' }],
     conflicts,
+    // Additive (D-036): lets an author's import be sent again safely.
+    ...(provenance.idempotency ? { idempotency: { key: String(provenance.idempotency.key), digest: String(provenance.idempotency.digest) } } : {}),
     approval: { required: 'author', granularity: 'per-change' },
     rollback: { strategy: 'restore-before', requires: 'current-hash-equals-after-hash' },
     proof: null,
@@ -709,7 +724,8 @@ export function proofFor(record, build, { readingOrder = null } = {}) {
   /** Determines which proof coverage this change requires. */
   const required = (change) => (Array.isArray(change.pieces) ? change.pieces : []).filter((id) => !readingOrder || readingOrder.includes(id));
   /** Checks whether the compiler evidence covers the requested unit. */
-  const proved = (change) => (change.kind === LAYOUT_CHANGE
+  // An import's pieces are new files, so no earlier build can have typeset them: it is never proved retroactively.
+  const proved = (change) => (change.kind === IMPORT_CHANGE ? false : change.kind === LAYOUT_CHANGE
     ? build.pageMap?.designHash === change.afterHash && required(change).length > 0 && required(change).every((id) => Object.hasOwn(typeset, id))
     : typeset[change.nodeId] === change.afterHash);
   if (!accepted.every(proved)) return null;
@@ -770,7 +786,10 @@ export function summarizeContract(record) {
       // Settings are not manuscript text, so a layout change is listed in full.
       ...(change.kind === LAYOUT_CHANGE
         ? { level: change.level, target: change.target, before: change.before, after: change.after }
-        : { relativePath: change.relativePath, lines: change.lines || null }),
+        : change.kind === IMPORT_CHANGE
+          // Piece text is left out of listings, like every other manuscript text.
+          ? { attachment: { id: change.attachmentId, name: change.attachmentName }, lines: change.lines || null, files: change.files.map(({ title, section, relativePath, lines }) => ({ title, section, relativePath, lines })), error: change.error }
+          : { relativePath: change.relativePath, lines: change.lines || null }),
     })),
   };
 }

@@ -16,8 +16,8 @@ import { fileURLToPath } from 'node:url';
 import { createFrigeSession } from '../public/workspace/frige-session.js';
 import { frigeUrl } from '../public/workspace/frige-api.js';
 import {
-  activeGrant, buildContext, buildHashes, changeForNode, decisionText, deriveCapabilities, describeFrigeResult, frigeBatch, frigeOperationId,
-  frigeResultsChanged, grantAllows, lastChangeOf, latestChangeFromOwner, latestContractFor, MAX_ENVELOPE_BYTES, passageFor, proofState, selectFrigeSubmissions,
+  activeGrant, attachmentsFromOwner, buildContext, buildHashes, changeForNode, decisionText, deriveCapabilities, describeFrigeResult, frigeBatch, frigeOperationId,
+  envelopeAttachments, frigeResultsChanged, grantAllows, lastChangeOf, latestChangeFromOwner, latestContractFor, MAX_ENVELOPE_BYTES, passageFor, proofState, selectFrigeSubmissions,
 } from '../public/workspace/model.js';
 import { createStore } from '../public/workspace/store.js';
 
@@ -271,4 +271,58 @@ test('Frige URLs are bounded to a valid book id and the publishing prefix', () =
   assert.equal(frigeUrl('/project/contracts', 'field-notes', { node: NODE }), `/frige/api/stex/publishing/v1/project/contracts?book=field-notes&node=${NODE}`);
   assert.throws(() => frigeUrl('/project/grants', '../x'), { code: 'INVALID_REQUEST' });
   assert.throws(() => frigeUrl('/../escape', 'field-notes'), { code: 'INVALID_REQUEST' });
+});
+
+// ---------------------------------------------------------------------------------------------
+// D-036: converted-upload outlines in the envelope, and import results in Igor's widget.
+// ---------------------------------------------------------------------------------------------
+
+const UPLOAD = { id: '0123456789abcdef', name: 'draft.docx', chars: 4200, outline: [{ text: '# Night Watch', offset: 12 }, { text: 'CHAPTER TWO', offset: 900 }] };
+
+test('the envelope carries outlines of the approved uploads of the active Frige book and validates', () => {
+  const { envelope } = buildContext({ workspace, projects, grantState, node, attachments: [UPLOAD, { ...UPLOAD, id: 'bad' }, { ...UPLOAD, id: 'fedcba9876543210', outline: [{ text: '', offset: 1 }, { text: 'x'.repeat(161), offset: 2 }, { text: 'ok', offset: -1 }, { text: 'kept', offset: 3 }] }] });
+  assert.deepEqual(envelope.attachments.map((entry) => entry.id), [UPLOAD.id, 'fedcba9876543210'], 'an entry that does not fit the schema is left out');
+  assert.deepEqual(envelope.attachments[1].outline, [{ text: 'kept', offset: 3 }], 'only valid outline lines are kept');
+  assert.deepEqual(validate(envelope, schemas['stex.workspace.context.v1'], schemas['stex.workspace.context.v1']), []);
+  // Not a Frige book, or nothing converted: no field.
+  assert.ok(!('attachments' in buildContext({ workspace: { ...workspace, project: null, focus: null }, projects: [], attachments: [UPLOAD] }).envelope));
+  assert.ok(!('attachments' in buildContext({ workspace, projects, grantState, node, attachments: [] }).envelope));
+  // Bounded: ten uploads of 200 lines.
+  const many = Array.from({ length: 14 }, (_, index) => ({ ...UPLOAD, id: String(index).padStart(16, 'a'), outline: Array.from({ length: 300 }, (_, line) => ({ text: `line ${line}`, offset: line })) }));
+  const bounded = envelopeAttachments(many);
+  assert.equal(bounded.length, 10); assert.ok(bounded.every((entry) => entry.outline.length === 200));
+});
+
+test('a large outline is trimmed so the envelope stays within 24 KiB', () => {
+  const big = Array.from({ length: 10 }, (_, index) => ({ id: String(index).padStart(16, 'b'), name: 'n', chars: 9, outline: Array.from({ length: 200 }, (_, line) => ({ text: `${'w'.repeat(150)}${line}`, offset: line })) }));
+  const { envelope } = buildContext({ workspace, projects, grantState, node, attachments: big });
+  assert.ok(new TextEncoder().encode(JSON.stringify(envelope)).length <= MAX_ENVELOPE_BYTES);
+  assert.ok(envelope.attachments?.length > 0, 'the outlines are shortened before they are dropped');
+  assert.deepEqual(validate(envelope, schemas['stex.workspace.context.v1'], schemas['stex.workspace.context.v1']), []);
+});
+
+test('outlines are read from Frige: only approved, converted uploads, and a failed read leaves one out', async () => {
+  const calls = [];
+  const frigeFn = async (route) => {
+    calls.push(route);
+    if (route === '/project/attachments') return [
+      { id: UPLOAD.id, contextState: 'approved', approvalHash: 'h', extraction: `extractions/${UPLOAD.id}.txt` },
+      { id: 'fedcba9876543210', contextState: 'pending-review', extraction: 'x' },
+      { id: 'aaaaaaaaaaaaaaaa', contextState: 'approved', approvalHash: 'h', extraction: 'x' },
+    ];
+    if (route.endsWith(`${UPLOAD.id}/outline`)) return UPLOAD;
+    throw new Error('unavailable');
+  };
+  assert.deepEqual(await attachmentsFromOwner('field-notes', frigeFn), [UPLOAD]);
+  assert.ok(!calls.some((route) => route.includes('fedcba9876543210')), 'an unapproved upload is never read for Igor');
+  assert.deepEqual(await attachmentsFromOwner('field-notes', async () => { throw new Error('down'); }), []);
+  assert.deepEqual(await attachmentsFromOwner(null, frigeFn), []);
+});
+
+test('the Igor widget describes import results', () => {
+  assert.deepEqual(describeFrigeResult({ op: 'import', status: 'accepted', pieces: 3 }), { state: 'accepted', text: 'Import: added 3 pieces to the book' });
+  assert.deepEqual(describeFrigeResult({ op: 'import', status: 'accepted', pieces: 1 }), { state: 'accepted', text: 'Import: added 1 piece to the book' });
+  assert.deepEqual(describeFrigeResult({ op: 'import', status: 'pending', pieces: 2 }), { state: 'pending', text: 'Import: waiting for your review in Frige (2 pieces)' });
+  assert.deepEqual(describeFrigeResult({ op: 'import', status: 'refused', code: 'START_AMBIGUOUS' }), { state: 'refused', text: 'Import: refused START_AMBIGUOUS' });
+  assert.equal(frigeResultsChanged([{ op: 'import', status: 'accepted' }]), true);
 });

@@ -938,5 +938,101 @@
         }
       ]
     }
+  ],
+  "typefaces": [
+    {
+      "id": "T01",
+      "family": "Source Serif 4",
+      "owner": "frige",
+      "role": "House text face (prose, verse, apparatus, editorial headings, epigraphs)",
+      "version": "4.005",
+      "license": "SIL-OFL-1.1",
+      "licenseFile": {
+        "path": "apps/frige/house/fonts/SourceSerif4-LICENSE.md",
+        "sha256": "75784a295293a8992f5a8d99210566e0064a012e6dab6731305e3787f15896c7",
+        "bytes": 4492
+      },
+      "provenance": {
+        "author": "Adobe (Frank Grießhammer, designer), distributed by adobe-fonts/source-serif",
+        "rights": "Copyright 2014-2023 Adobe, with Reserved Font Name 'Source'. Licensed under the SIL Open Font License 1.1; redistributed unmodified with the license file beside it.",
+        "source": "https://github.com/adobe-fonts/source-serif/releases/tag/4.005R",
+        "archive": "https://github.com/adobe-fonts/source-serif/releases/download/4.005R/source-serif-4.005_Desktop.zip",
+        "archiveSha256": "549fdb8f9a682bd06944298621404969f6de77c2e422ff3b8244a1dcd6a0c425",
+        "notes": "The text-size optical master (not Caption, SmText, Subhead or Display) was taken unmodified from OTF/ in the Desktop archive; its LICENSE.md is stored as SourceSerif4-LICENSE.md. Retrieved 2026-12-01."
+      },
+      "usage": "Loaded by path through fontspec by every Frige proof (apps/frige/src/house-style.mjs); never from the system. Ships with Frige.",
+      "files": [
+        {
+          "path": "apps/frige/house/fonts/SourceSerif4-Regular.otf",
+          "upstreamName": "source-serif-4.005_Desktop/OTF/SourceSerif4-Regular.otf",
+          "sourceUrl": "https://github.com/adobe-fonts/source-serif/releases/download/4.005R/source-serif-4.005_Desktop.zip",
+          "sha256": "edf160d0d584deee8a3bb2c3371b2a7624ca63580fbe02c57c1f4c91e84d8787",
+          "bytes": 241392,
+          "style": "Regular"
+        },
+        {
+          "path": "apps/frige/house/fonts/SourceSerif4-It.otf",
+          "upstreamName": "source-serif-4.005_Desktop/OTF/SourceSerif4-It.otf",
+          "sourceUrl": "https://github.com/adobe-fonts/source-serif/releases/download/4.005R/source-serif-4.005_Desktop.zip",
+          "sha256": "f8062257f4693e438a8e317c9fe2b4393f0d4eed84d897edcbfd733c30a1c1a1",
+          "bytes": 169132,
+          "style": "Italic"
+        },
+        {
+          "path": "apps/frige/house/fonts/SourceSerif4-Semibold.otf",
+          "upstreamName": "source-serif-4.005_Desktop/OTF/SourceSerif4-Semibold.otf",
+          "sourceUrl": "https://github.com/adobe-fonts/source-serif/releases/download/4.005R/source-serif-4.005_Desktop.zip",
+          "sha256": "25e034392847d9965c92f98971b3646436b7ab919ece9118b0c0e5ec94c02efc",
+          "bytes": 252852,
+          "style": "Semibold"
+        },
+        {
+          "path": "apps/frige/house/fonts/SourceSerif4-Bold.otf",
+          "upstreamName": "source-serif-4.005_Desktop/OTF/SourceSerif4-Bold.otf",
+          "sourceUrl": "https://github.com/adobe-fonts/source-serif/releases/download/4.005R/source-serif-4.005_Desktop.zip",
+          "sha256": "f5fb9a7b1611353fdfebcf8b1e46c7d9108470f25999b841816d8b643b1856ff",
+          "bytes": 251844,
+          "style": "Bold"
+        },
+        {
+          "path": "apps/frige/house/fonts/SourceSerif4-BoldIt.otf",
+          "upstreamName": "source-serif-4.005_Desktop/OTF/SourceSerif4-BoldIt.otf",
+          "sourceUrl": "https://github.com/adobe-fonts/source-serif/releases/download/4.005R/source-serif-4.005_Desktop.zip",
+          "sha256": "ebb5394e1e11e09480619c9bb10f020aded9530833edcbdb735a4702ae6fa09e",
+          "bytes": 175576,
+          "style": "Bold Italic"
+        }
+      ]
+    },
+    {
+      "id": "T02",
+      "family": "IM Fell English SC",
+      "owner": "frige",
+      "role": "House display face (titles, literary headings, imprint, running heads)",
+      "version": "3.00",
+      "license": "SIL-OFL-1.1",
+      "licenseFile": {
+        "path": "apps/frige/house/fonts/IMFellEnglishSC-OFL.txt",
+        "sha256": "2a3ca501fc4d5efcad9798531e3e06962b1e20c60e464f6cbd6c17630112c773",
+        "bytes": 4452
+      },
+      "provenance": {
+        "author": "Igino Marini (digitization of the Fell Types)",
+        "rights": "Copyright (c) 2010 Igino Marini. Licensed under the SIL Open Font License 1.1; redistributed unmodified with the license file beside it.",
+        "source": "https://github.com/google/fonts/tree/a0a380dcefcb4927f09c4439c687f03d2f10183e/ofl/imfellenglishsc",
+        "notes": "Taken unmodified from the official google/fonts repository at the pinned commit (upstream file IMFeENsc28P.ttf, google/fonts blob c97d4a0748328052055f42ab27c0659981ce8be7); the license text is OFL.txt from the same directory. A genuine small-capital face: lower-case letters map to drawn small capitals, so no small capitals are synthesized. Retrieved 2026-12-01."
+      },
+      "usage": "Loaded by path through fontspec by every Frige proof; never from the system. Ships with Frige.",
+      "files": [
+        {
+          "path": "apps/frige/house/fonts/IMFellEnglishSC-Regular.ttf",
+          "upstreamName": "IMFeENsc28P.ttf",
+          "sourceUrl": "https://raw.githubusercontent.com/google/fonts/a0a380dcefcb4927f09c4439c687f03d2f10183e/ofl/imfellenglishsc/IMFeENsc28P.ttf",
+          "sha256": "102324fb5434bb5da7963533426b0ad44c85bbc9e7755067535c9d11464a176b",
+          "bytes": 183932,
+          "style": "Regular"
+        }
+      ]
+    }
   ]
 }

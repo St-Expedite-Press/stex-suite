@@ -2,11 +2,11 @@
  * A small JSON Schema 2020-12 checker for Frige's own contract tests (no dependency).
  *
  * Supports the keywords Frige's published schemas use: $ref (local #/$defs only),
- * allOf, oneOf, const, enum, type (string or list), pattern, maxLength, minimum,
+ * allOf, oneOf, const, enum, type (string or list), pattern, maxLength, minLength, minimum,
  * maxItems, minItems, uniqueItems, items, required, properties, additionalProperties: false.
  * An unsupported keyword fails loudly so a schema cannot silently go unchecked.
  */
-const KEYWORDS = new Set(['$schema', '$id', 'title', 'description', '$defs', '$ref', 'allOf', 'oneOf', 'const', 'enum', 'type', 'pattern', 'maxLength', 'minimum', 'maxItems', 'minItems', 'uniqueItems', 'format', 'items', 'required', 'properties', 'additionalProperties']);
+const KEYWORDS = new Set(['$schema', '$id', 'title', 'description', '$defs', '$ref', 'allOf', 'oneOf', 'const', 'enum', 'type', 'pattern', 'maxLength', 'minLength', 'minimum', 'maxItems', 'minItems', 'uniqueItems', 'format', 'items', 'required', 'properties', 'additionalProperties']);
 
 /**
  * Lists every violation of `schema` by `value`.
@@ -40,6 +40,7 @@ export function violations(schema, value, root = schema, at = '$') {
   if (typeof value === 'string') {
     if (schema.pattern && !new RegExp(schema.pattern, 'u').test(value)) found.push(`${at}: does not match ${schema.pattern}`);
     if (schema.maxLength !== undefined && [...value].length > schema.maxLength) found.push(`${at}: longer than ${schema.maxLength}`);
+    if (schema.minLength !== undefined && [...value].length < schema.minLength) found.push(`${at}: shorter than ${schema.minLength}`);
     if (schema.format === 'date-time' && !Number.isFinite(Date.parse(value))) found.push(`${at}: not a date-time`);
   }
   if (typeof value === 'number' && schema.minimum !== undefined && value < schema.minimum) found.push(`${at}: below ${schema.minimum}`);

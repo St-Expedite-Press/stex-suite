@@ -12,3 +12,6 @@ packages/design-system/brand/*.svg text eol=lf
 # whatever core.autocrlf says, or bash and Caddy reject them on a Windows checkout.
 deploy/staging-compose/** text eol=lf
 *.sh text eol=lf
+
+# House typefaces (D-037) are binary and must stay byte-identical on every platform; their checksums are in assets/manifest.json.
+apps/frige/house/fonts/** -text

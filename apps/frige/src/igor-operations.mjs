@@ -2,7 +2,7 @@
  * Igor's Frige operations (`stex.frige.operations.v1`, D-034).
  *
  * Purpose: run the batch of operations Igor proposed in a reply (`revise`,
- * `proof`, `revert`) against one book, relayed by Pantheon's workspace page.
+ * `proof`, `revert`, `import`) against one book, relayed by Pantheon's workspace page.
  *
  * Ownership: Frige. This module only sequences the store's own paths: a revise
  * creates an ordinary change contract through `createChangeSet` (the path a
@@ -24,6 +24,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { buildBook } from './book-assembler.mjs';
 import { writeAtomic } from './project-store.mjs';
+import { isAttachmentId, validatePieces } from './manuscript-import.mjs';
 
 /** Most operation ids remembered per book. */
 export const LEDGER_LIMIT = 256;
@@ -84,7 +85,11 @@ export function parseOperations(payload) {
     } else if (operation.op === 'revert') {
       only(operation, ['op', 'contract'], where);
       if (typeof operation.contract !== 'string' || !CONTRACT_ID.test(operation.contract)) throw invalid(`${where}: contract is not a valid contract id.`);
-    } else throw invalid(`${where}: op must be revise, proof or revert.`);
+    } else if (operation.op === 'import') {
+      only(operation, ['op', 'attachment', 'pieces'], where);
+      if (!isAttachmentId(operation.attachment)) throw invalid(`${where}: attachment must be an upload id (16 hex digits).`);
+      try { validatePieces(operation.pieces); } catch (error) { throw invalid(`${where}: ${error.message}`); }
+    } else throw invalid(`${where}: op must be revise, proof, revert or import.`);
   });
   return /** @type {any} */ (payload);
 }
@@ -159,6 +164,32 @@ async function revise(store, operation, { origin, actor, request }) {
   }
 }
 
+/**
+ * `import` (D-036): copies the spans a split plan names from a converted upload into new pieces and the Programme.
+ * Applied at once under an active revise-source grant for the same actor and a real (not simulated) reply;
+ * otherwise a pending proposal for the author. The model names only titles and start text; Frige copies the bytes.
+ */
+async function importPieces(store, operation, { origin, actor, request }) {
+  const provenance = { request: request.slice(0, 200), userTurnId: null, igor: origin };
+  const input = { attachment: operation.attachment, pieces: operation.pieces, commentary: 'Proposed by Igor.' };
+  const via = origin.simulated ? null : await store.grants.authority('revise-source', actor.id);
+  /** The pending result, for no grant or one revoked in the moment before acceptance. */
+  const proposeOnly = async (code) => {
+    const { record } = await store.importPieces(input, { provenance });
+    return { op: 'import', status: 'pending', ...(code ? { code } : {}), contract: record.id, pieces: record.changes[0].files.length };
+  };
+  if (!via) return proposeOnly();
+  let stored;
+  try { stored = await store.importPieces(input, { provenance, accept: { via } }); }
+  catch (error) {
+    if (error?.code === 'GRANT_REVOKED') return proposeOnly('GRANT_REVOKED');
+    throw error;
+  }
+  const change = stored.record.changes[0];
+  if (change.status === 'accepted') return { op: 'import', status: 'accepted', contract: stored.record.id, pieces: change.files.length, grant: via.grantId };
+  return refused('import', change.status === 'stale' ? 'STALE_SOURCE' : 'IMPORT_FAILED', change.error || 'The import was not applied.', { contract: stored.record.id });
+}
+
 /** `proof`: builds the whole book with the real compiler and records the build like `POST /project/build`. */
 async function proof(store) {
   const record = await store.recordBuild(await buildBook(store, { scopeId: 'book', mode: 'prefix' }));
@@ -197,6 +228,7 @@ async function execute(store, batch, actor) {
     let result;
     try {
       if (operation.op === 'revise') result = await revise(store, operation, { origin: batch.origin, actor, request: `Igor revised a piece (${batch.operationId}).` });
+      else if (operation.op === 'import') result = await importPieces(store, operation, { origin: batch.origin, actor, request: `Igor proposed importing pieces (${batch.operationId}).` });
       else if (operation.op === 'proof') result = await proof(store);
       else result = await revert(store, operation, { origin: batch.origin, actor });
     } catch (error) { result = refusal(operation.op, error); }

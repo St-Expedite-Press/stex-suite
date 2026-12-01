@@ -24,8 +24,8 @@ test('design profiles validate strictly on save and fall back to defaults on rea
   const document = designDocument({ trimSize: '5.5 × 8.5 in', margins: { inner: '0.875in', outer: '0.625in', top: '0.75in', bottom: '0.8in' }, fontSize: '10.5pt', leading: '14pt', runningHeads: true, folios: true }, { title: 'A & B' });
   assert.match(document, /paperwidth=5\.5in,paperheight=8\.5in,top=0\.75in,bottom=0\.8in,inner=0\.875in,outer=0\.625in/);
   assert.match(document, /\\@setfontsize\\normalsize\{10\.5pt\}\{14pt\}/);
-  assert.match(document, /\\scshape A \\& B/, 'the running head title is escaped');
-  assert.match(designDocument({ runningHeads: true, headTitle: 'Lift Wind/Love Heat' }, { title: 'folder name' }), /\\scshape Lift Wind\/Love Heat\}/, 'the profile title wins over the folder');
+  assert.match(document, /\\tgdisplay\\footnotesize A \\& B/, 'the running head title is escaped');
+  assert.match(designDocument({ runningHeads: true, headTitle: 'Lift Wind/Love Heat' }, { title: 'folder name' }), /\\tgdisplay\\footnotesize Lift Wind\/Love Heat\}/, 'the profile title wins over the folder');
   assert.match(document, /\\@oddfoot\{\\hfil\{\\footnotesize\\thepage\}\\hfil\}/);
 });
 
@@ -123,7 +123,7 @@ test('saving a profile refuses non-object input and keeps fields that are left o
   await store.saveDesign({ folios: true, margins: { inner: '0.875in' } });
   for (const input of [5, 'x', [], null]) await assert.rejects(() => store.saveDesign(input), { code: 'INVALID_DESIGN' });
   const saved = await store.saveDesign({ fontSize: '12pt', leading: '15pt' });
-  assert.deepEqual([saved.folios, saved.margins.inner, saved.margins.outer, saved.fontSize], [true, '0.875in', '0.5in', '12pt']);
+  assert.deepEqual([saved.folios, saved.margins.inner, saved.margins.outer, saved.fontSize], [true, '0.875in', '0.748in', '12pt'], 'a margin the book did not save follows the house proportions');
 });
 
 test('the recto running head uses the section opener heading', async (context) => {
@@ -203,7 +203,7 @@ test('the assembled document applies an override to its own pieces only and reco
   const unitOf = (title) => units.find((unit) => unit.nodeId === ids[title]);
   assert.deepEqual(unitOf('Alpha').layout, { fontSize: '14pt', leading: '17pt', sizeFrom: 'section', opensRecto: false });
   assert.deepEqual(unitOf('Beta').layout, { fontSize: '9pt', leading: '11pt', sizeFrom: 'element', opensRecto: true });
-  assert.deepEqual(unitOf('Gamma').layout, { fontSize: '11pt', leading: '13.6pt', sizeFrom: 'book', opensRecto: false });
+  assert.deepEqual(unitOf('Gamma').layout, { fontSize: '11pt', leading: '14.3pt', sizeFrom: 'book', opensRecto: false });
   /** Builds an isolated source segment for the compiler fixture. */
   const chunk = (title) => { const start = document.indexOf(`% texgraph-node:${ids[title]}`); return document.slice(start, document.indexOf('\\clearpage', start)); };
   assert.match(chunk('Alpha'), /\\fontsize\{14pt\}\{17pt\}\\selectfont/); assert.match(chunk('Alpha'), /\\markright\{Override \\& Head\}/, 'the head text is escaped');

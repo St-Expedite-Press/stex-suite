@@ -613,6 +613,221 @@
                 "minItems": 1
               }
             }
+          },
+          {
+            "description": "Additive (D-036): creates new pieces from a converted upload and appends them to the Programme. A contract holds exactly one such change. Frige copies each span of the conversion verbatim; accepting writes the files (never over an existing file) and the Programme, all or nothing; rolling back removes the files while they still hold the bytes written and restores the Programme while it still holds the text written.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "nodeId",
+              "title",
+              "attachmentId",
+              "attachmentName",
+              "sourceHash",
+              "files",
+              "programme",
+              "baseHash",
+              "afterHash",
+              "summary",
+              "lines",
+              "createdDirectories",
+              "status"
+            ],
+            "properties": {
+              "kind": {
+                "const": "import-pieces"
+              },
+              "nodeId": {
+                "description": "Always null: the change creates pieces rather than replacing one.",
+                "type": "null"
+              },
+              "title": {
+                "type": "string"
+              },
+              "attachmentId": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{16}$"
+              },
+              "attachmentName": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "sourceHash": {
+                "description": "SHA-256 of the exact conversion the pieces were cut from.",
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "files": {
+                "description": "The new pieces in reading order. `source` is the exact slice of the conversion.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 60,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "title",
+                    "section",
+                    "relativePath",
+                    "hash",
+                    "lines",
+                    "source"
+                  ],
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "section": {
+                      "type": "string",
+                      "maxLength": 60
+                    },
+                    "relativePath": {
+                      "description": "Path below `manuscript/`: `<section>/<NN> <Title>.md`.",
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    "hash": {
+                      "description": "SHA-256 of `source`.",
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "lines": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "source": {
+                      "type": "string",
+                      "maxLength": 400000
+                    }
+                  }
+                }
+              },
+              "programme": {
+                "description": "The Programme before and after the pieces are appended, in the style it already uses.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "relativePath",
+                  "before",
+                  "source"
+                ],
+                "properties": {
+                  "relativePath": {
+                    "const": "Programme.md"
+                  },
+                  "before": {
+                    "type": "string",
+                    "maxLength": 400000
+                  },
+                  "source": {
+                    "type": "string",
+                    "maxLength": 400000
+                  }
+                }
+              },
+              "baseHash": {
+                "description": "SHA-256 of the Programme before; acceptance refuses any other current text.",
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "afterHash": {
+                "description": "SHA-256 of the Programme after; rollback requires the Programme to still hold it.",
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "summary": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "lines": {
+                "description": "Total lines of the new pieces; nothing is removed.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "before",
+                  "after",
+                  "added",
+                  "removed"
+                ],
+                "properties": {
+                  "before": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "after": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "added": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "removed": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "createdDirectories": {
+                "description": "Section folders the acceptance created, removed on rollback if empty.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "status": {
+                "enum": [
+                  "pending",
+                  "accepted",
+                  "rejected",
+                  "stale",
+                  "failed",
+                  "superseded",
+                  "reverted"
+                ]
+              },
+              "decidedAt": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "decidedBy": {
+                "description": "Additive (D-034): set when a standing grant accepted or reverted the change. The editorial journal holds the matching revision.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "actor",
+                  "via",
+                  "grantId"
+                ],
+                "properties": {
+                  "actor": {
+                    "type": "string",
+                    "pattern": "^[!-~]{1,128}$"
+                  },
+                  "via": {
+                    "const": "grant"
+                  },
+                  "grantId": {
+                    "type": "string",
+                    "pattern": "^grant_[A-Za-z0-9_-]{8,40}$"
+                  }
+                }
+              },
+              "revertedAt": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "supersededBy": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "error": {
+                "type": "string"
+              }
+            }
           }
         ]
       }
@@ -787,6 +1002,25 @@
           "items": {
             "type": "string"
           }
+        }
+      }
+    },
+    "idempotency": {
+      "description": "Additive (D-036): set on an author's import. Sending the same key and plan again returns this contract; the same key with another plan is IDEMPOTENCY_CONFLICT.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "digest"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,96}$"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
         }
       }
     }

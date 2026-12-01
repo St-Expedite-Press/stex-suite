@@ -113,6 +113,27 @@ files use the owner `igor`.
 Agents get no mythological portraits: the roster is an operational system,
 not a cast of characters.
 
+### Typefaces (T)
+
+The St. Expedite Press house typefaces (D-037) are vendored unmodified under
+`apps/frige/house/fonts/`, where Frige ships them (the Pantheon release
+packages `apps/frige/house`). They are fonts, not media, so they are recorded
+in the manifest's `typefaces` array rather than `assets`: `id` (`T01`), family,
+version, license, license file, provenance (author, rights, https source,
+notes) and, for every font file, `sourceUrl`, `sha256` and `bytes`.
+`test:assets` fails on a missing or altered font or license file, a missing
+source URL or an absent license; the media naming and budget rules do not
+apply. The files are marked binary in `.gitattributes`.
+
+| ID | Family | Version | License | Source |
+| --- | --- | --- | --- | --- |
+| T01 | Source Serif 4 (Regular, Italic, Semibold, Bold, Bold Italic; text-size master) | 4.005 | SIL OFL 1.1 | [adobe-fonts/source-serif 4.005R](https://github.com/adobe-fonts/source-serif/releases/tag/4.005R), `source-serif-4.005_Desktop.zip`, `OTF/` |
+| T02 | IM Fell English SC (Regular) | 3.00 | SIL OFL 1.1 | [google/fonts `ofl/imfellenglishsc`](https://github.com/google/fonts/tree/a0a380dcefcb4927f09c4439c687f03d2f10183e/ofl/imfellenglishsc) at commit `a0a380d` |
+
+Both licenses allow redistribution with the font software unsold by itself;
+the license texts are stored beside the fonts. Adding or replacing a typeface
+means a new record and a decision, never an edit that keeps the old checksum.
+
 ### Not in this library
 
 - **Functional icons** come from one consistent vector set (Lucide, ISC), not

@@ -429,3 +429,28 @@ rather than measurements recovered from photographs. The architectural
 decision is to make the house style an inheritable constitution with
 edition-level overrides, including one optional third type family, rather
 than a fixed book template.
+
+## Implementation status
+
+Status of the house style in Frige as of 2026-12-01 (D-037). The machine
+file is `apps/frige/house/st-expedite-press.v1.json`, validated by
+`protocol/frige/house-style.v1.schema.json`; the specification above governs
+where they differ.
+
+| Section | State |
+| --- | --- |
+| II Typographic constitution | Implemented. Source Serif 4 (text) and IM Fell English SC (display) are vendored under the SIL OFL and loaded by path; an edition third family replaces the body face through `bodyFont`. Artificial small capitals, italics and weights are never requested. Roles other than prose, verse, headings, running heads, notes, title page and colophon (epigraph, dedication, apparatus as separate elements) have no manuscript construct to apply to yet. |
+| III Geometry | Implemented. Margins are computed from the trim by the house ratios and mirrored; 5.5 × 8.5 in is the default and other trims stay available. Extreme aspect ratios are not detected or recomposed. |
+| IV Scale and rhythm | Implemented for the roles Frige can express: poem title 1.3 S, movement heading 1.1 S, notes 0.8 S, title 2.6 S, leading 1.3 S, indent 1 em. Measure (55 to 75 characters) is not checked. |
+| V Title page | Implemented as a single centred axis at the four zones' starting positions from the ticket's metadata. The device is not drawn (see XI). |
+| VI Front matter | Title page (recto) and copyright (verso) implemented. Not implemented: half-title, dedication, general and section epigraphs, contents, roman-numeral front-matter folios (front pages are unnumbered and the folio continues from the physical page). |
+| VII and VIII Literary hierarchy and verse | Implemented: headings by semantic level in the display face, verse ragged and unhyphenated, lineation and indentation preserved, hanging continuations, each piece on a new page, no running head on openings. Major sequences open on a recto only through the existing recto-opener setting. |
+| IX Prose | Implemented as document defaults: justified, controlled hyphenation, widow and orphan control, 1 em indent, first paragraph after a heading unindented. Proofing for rivers and uneven spacing is a human step. |
+| X Orthography | Not applied to authorial text, by design (D-037). The conventions are recorded in the house file to guide proposals. |
+| XI Device and ornament | Not implemented. No avian device with two stars exists in the repository's asset library, and artwork is not invented or redrawn (protected artwork rule). The house file records `device.status: not-vendored`; the title page's lower register holds the imprint alone until the owner supplies the device as an asset. |
+| XII Color and material | Recorded in the house file as representative values only. Interiors are monochrome black. |
+| XIII Copyright page | Implemented from metadata: copyright, rights, edition, printing country, imprint with legal place, ISBN (check digit verified; an invalid ISBN is withheld). The press address and website are `null` in the house file until the owner supplies them. |
+| XIV Colophon | Implemented on whole-book proofs from the actual typeface, trim, engine and the profile's printing location; the standing declaration prints only when `colophonDeclaration` is true. "Without reflow or template substitution" is not claimed because Frige cannot verify it. |
+| XV and XVII Inheritance and exceptions | Implemented. Effective design is the house plus a book's saved overrides; the house digest is part of the profile hash. Exceptions are the overrides a book saves; recording an editorial justification for one is not built. |
+| XIX Acceptance checklist | Geometry, type families, lineation, fonts embedded (when `pdffonts` is available) and colophon accuracy have checks in the proof and tests. Human editorial approval is not recorded by software. |
+| Design panel | Apply and restore actions, front-matter, printing and declaration controls exist. The ticket's title page metadata has no editor yet; it is read from `texgraph/settings.json`. |

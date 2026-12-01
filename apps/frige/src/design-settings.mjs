@@ -2,27 +2,57 @@
 import { createHash } from 'node:crypto';
 import { TRIM_SIZES } from './lualatex.mjs';
 import { escapeTeX } from './book-assembler.mjs';
+import { HOUSE, HOUSE_DIGEST, HOUSE_TEXT_FAMILY, fontPreamble, houseLeading, houseMargins } from './house-style.mjs';
 
-// A book's publication profile. The defaults reproduce the proofs made before
-// profiles existed, so a book's pagination changes only when its author changes
-// a setting.
+// ---------------------------------------------------------------------------
+// House inheritance (D-037, docs/house-style/st-expedite-press.md section XV)
+//
+// A book's effective design is the St. Expedite Press house constitution plus
+// the edition overrides the book explicitly saved. `DESIGN_DEFAULTS` is the
+// house baseline at the reference trim; margins and leading are derived from
+// the trim and base size actually in force (see `validateBook`), so changing
+// the trim re-proportions the margins unless the book set them itself. A value
+// a book has saved always wins; a value it has not saved follows the house.
+// ---------------------------------------------------------------------------
+
+/** The trim size of a house default: the reference edition's format. */
+const REFERENCE_TRIM = `${Number.parseFloat(HOUSE.geometry.referenceTrim.width)} × ${Number.parseFloat(HOUSE.geometry.referenceTrim.height)} in`;
+
+/**
+ * Margins the house proportions give for a named trim size (the reference trim when unknown).
+ *
+ * @param {string} trimSize  A key of `TRIM_SIZES`.
+ * @returns {{ top: string, bottom: string, inner: string, outer: string }}
+ */
+export function marginsForTrim(trimSize) {
+  const [width, height] = TRIM_SIZES.get(trimSize) || TRIM_SIZES.get(REFERENCE_TRIM);
+  return houseMargins(Number.parseFloat(width), Number.parseFloat(height));
+}
+
+// A book's publication profile. Fields not set by the book inherit the house.
 export const DESIGN_DEFAULTS = Object.freeze({
-  trimSize: '6 × 9 in',
-  margins: Object.freeze({ top: '0.5in', bottom: '0.5in', inner: '0.5in', outer: '0.5in' }),
-  bodyFont: 'Latin Modern Roman',
-  fontSize: '11pt',
-  leading: '13.6pt',
+  trimSize: REFERENCE_TRIM,
+  margins: Object.freeze(marginsForTrim(REFERENCE_TRIM)),
+  bodyFont: HOUSE_TEXT_FAMILY,
+  fontSize: HOUSE.typography.baseSize.default,
+  leading: houseLeading(Number.parseFloat(HOUSE.typography.baseSize.default)),
   runningHeads: false,
   folios: false,
   rectoOpeners: true,
   // Verso running head; empty uses the book's title from its settings ticket or folder.
   headTitle: '',
+  // Compose the title page, copyright verso and colophon from the settings ticket's metadata.
+  frontMatter: true,
+  // Print "No algorithms were granted editorial authority." in the colophon: only when true of this edition.
+  colophonDeclaration: false,
+  // Where the edition is printed and bound, for the colophon and copyright page ("the United States"); empty omits it.
+  printing: '',
 });
 
 const LENGTH = /^(\d+(?:\.\d+)?)\s*(in|mm|cm|pt)$/i;
 const IN_POINTS = { in: 72.27, mm: 72.27 / 25.4, cm: 72.27 / 2.54, pt: 1 };
 /** Converts an accepted length into points. */
-const points = (value) => { const match = LENGTH.exec(String(value).trim()); return match ? Number(match[1]) * IN_POINTS[match[2].toLowerCase()] : NaN; };
+export const points = (value) => { const match = LENGTH.exec(String(value).trim()); return match ? Number(match[1]) * IN_POINTS[match[2].toLowerCase()] : NaN; };
 /** Validates a measurement against its allowed unit and range. */
 const length = (value) => { const match = LENGTH.exec(String(value ?? '').trim()); return match ? `${Number(match[1])}${match[2].toLowerCase()}` : null; };
 
@@ -44,6 +74,12 @@ const rules = {
   folios: (value) => (typeof value === 'boolean' ? ok(value) : fail('Folios must be on or off.')),
   /** Validates the section opening option. */
   rectoOpeners: (value) => (typeof value === 'boolean' ? ok(value) : fail('Recto openers must be on or off.')),
+  /** Validates whether the house front matter is composed. */
+  frontMatter: (value) => (typeof value === 'boolean' ? ok(value) : fail('Front matter must be on or off.')),
+  /** Validates the colophon's editorial declaration option. */
+  colophonDeclaration: (value) => (typeof value === 'boolean' ? ok(value) : fail('The colophon declaration must be on or off.')),
+  /** Validates the printing location, a single line printed in the colophon. */
+  printing: (value) => (typeof value === 'string' && value.trim().length <= 120 && !/[\u0000-\u001f\u007f]/.test(value) ? ok(value.trim()) : fail('The printing location must be one line of at most 120 characters.')),
   /** Validates a running-head title or its inherited selection. */
   headTitle: (value) => (typeof value === 'string' && value.trim().length <= 120 ? ok(value.trim()) : fail('The running-head title must be text of at most 120 characters.')),
 };
@@ -153,8 +189,14 @@ function validateBook(input) {
   const errors = []; const design = { margins: {} };
   /** Validates and collects a field from the submitted book settings. */
   const take = (result, assign) => (result.error ? errors.push(result.error) : assign(result.value));
-  for (const [key, rule] of Object.entries(rules)) take(rule(input[key] ?? DESIGN_DEFAULTS[key]), (value) => { design[key] = value; });
-  for (const side of ['top', 'bottom', 'inner', 'outer']) take(margin(side, input.margins?.[side] ?? DESIGN_DEFAULTS.margins[side]), (value) => { design.margins[side] = value; });
+  for (const [key, rule] of Object.entries(rules)) {
+    // Leading inherits 1.3 x the base size actually in force; the size is validated before it (rule order).
+    const fallback = key === 'leading' && design.fontSize ? houseLeading(points(design.fontSize)) : DESIGN_DEFAULTS[key];
+    take(rule(input[key] ?? fallback), (value) => { design[key] = value; });
+  }
+  // Margins inherit the house proportions of the trim actually in force.
+  const proportional = marginsForTrim(design.trimSize);
+  for (const side of ['top', 'bottom', 'inner', 'outer']) take(margin(side, input.margins?.[side] ?? proportional[side]), (value) => { design.margins[side] = value; });
   if (!errors.length && points(design.leading) < points(design.fontSize)) errors.push('Leading cannot be smaller than the body size.');
   return { design: errors.length ? null : design, errors };
 }
@@ -226,18 +268,56 @@ export function resolveLayout(design, { sectionKey = null, nodeId = null } = {})
   };
 }
 /** Hashes the canonical publishing design configuration. */
-export const designHash = (design) => createHash('sha256').update(JSON.stringify(normalizeDesign(design)), 'utf8').digest('hex').slice(0, 16);
+export const designHash = (design) => createHash('sha256').update(JSON.stringify({ house: HOUSE_DIGEST, design: normalizeDesign(design) }), 'utf8').digest('hex').slice(0, 16);
+
+/**
+ * The edition overrides to store for a validated effective design: only the
+ * values that differ from what the house gives for this trim and size, plus
+ * any value the book had already stored (so a saved value is never silently
+ * returned to the house, and a later house change cannot move it).
+ *
+ * @param {object} design  A validated effective design (`validateDesign(...).design`).
+ * @param {object | null} stored  The book's raw stored profile, or `null` when none was saved.
+ * @returns {object}  A profile that, normalized, equals `design`.
+ */
+export function designOverrides(design, stored) {
+  const had = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+  const house = { ...DESIGN_DEFAULTS, margins: marginsForTrim(design.trimSize), leading: houseLeading(points(design.fontSize)) };
+  const overrides = {};
+  for (const key of Object.keys(rules)) if (Object.hasOwn(had, key) || design[key] !== house[key]) overrides[key] = design[key];
+  const margins = {};
+  for (const side of ['top', 'bottom', 'inner', 'outer']) if ((had.margins && Object.hasOwn(had.margins, side)) || design.margins[side] !== house.margins[side]) margins[side] = design.margins[side];
+  if (Object.keys(margins).length) overrides.margins = margins;
+  if (design.sections) overrides.sections = design.sections;
+  if (design.nodes) overrides.nodes = design.nodes;
+  return overrides;
+}
 
 // The book document skeleton for a profile; the body replaces %TEXGRAPH-BODY%.
-// Fonts missing from the system fall back to Latin Modern and say so in the log.
-/** Builds the serializable publishing design and its inheritance records. */
+// House faces load by path from the vendored fonts; an edition third family that
+// is missing from the system falls back to Latin Modern and says so in the log.
+// Sizes of headings, notes and folios are relative to the base size S (house
+// scale); paragraph indent is 1em; prose is justified with controlled
+// hyphenation and widow and orphan control; verse lines are ragged and
+// unhyphenated (see COMPOSITION_MACROS in book-assembler.mjs).
+/**
+ * Builds the LuaLaTeX document for a book's effective design.
+ *
+ * @param {object} design  A profile; normalized here (house defaults fill what the book did not set).
+ * @param {{ title?: string }} [options]  `title` is the verso running head when the profile sets none.
+ * @returns {string}  A document containing `%TEXGRAPH-BODY%` where the assembled text goes.
+ */
 export function designDocument(design, { title = '' } = {}) {
   const profile = normalizeDesign(design);
   const [width, height] = TRIM_SIZES.get(profile.trimSize);
   const { top, bottom, inner, outer } = profile.margins;
-  const classSize = points(profile.fontSize) < 10.5 ? '10pt' : points(profile.fontSize) < 11.5 ? '11pt' : '12pt';
+  const size = points(profile.fontSize); const lead = points(profile.leading);
+  const classSize = size < 10.5 ? '10pt' : size < 11.5 ? '11pt' : '12pt';
+  const { scale } = HOUSE.typography;
+  /** A size and leading at a house scale of the base, in points to one decimal. */
+  const scaled = (role) => `{${Number((scale[role].default * size).toFixed(1))}pt}{${Number((scale[role].default * lead).toFixed(1))}pt}`;
   /** Resolves the stored head-title choice for this configuration. */
-  const head = (content) => (profile.runningHeads ? `\\hfil{\\footnotesize\\scshape ${content}}\\hfil` : '\\hfil');
+  const head = (content) => (profile.runningHeads ? `\\hfil{\\tgdisplay\\footnotesize ${content}}\\hfil` : '\\hfil');
   const foot = profile.folios ? '\\hfil{\\footnotesize\\thepage}\\hfil' : '\\hfil';
   title = profile.headTitle || title;
   return String.raw`\documentclass[${classSize},twoside]{article}
@@ -245,14 +325,25 @@ export function designDocument(design, { title = '' } = {}) {
 \raggedbottom
 \usepackage{fontspec}
 \usepackage{microtype}
-\IfFontExistsTF{${profile.bodyFont}}{\setmainfont{${profile.bodyFont}}}{\setmainfont{Latin Modern Roman}\typeout{TEXGRAPH-FONT-FALLBACK: ${profile.bodyFont}}}
+${fontPreamble(profile.bodyFont)}
 \makeatletter
 \renewcommand\normalsize{\@setfontsize\normalsize{${profile.fontSize}}{${profile.leading}}}
+\renewcommand\footnotesize{\@setfontsize\footnotesize${scaled('footnotes')}}
+% A size at a multiple of the type size in force, so section and piece sizes carry their headings with them.
+\newcommand\tgscale[1]{\fontsize{\strip@pt\dimexpr#1\dimexpr\f@size pt\relax\relax}{\strip@pt\dimexpr#1\dimexpr\f@baselineskip\relax\relax}\selectfont}
+\renewcommand\section{\@startsection{section}{1}{\z@}{2\baselineskip plus .3\baselineskip minus .1\baselineskip}{\baselineskip}{\raggedright\tgdisplay\tgscale{${scale.poemTitle.default}}}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{1.5\baselineskip plus .2\baselineskip minus .1\baselineskip}{.5\baselineskip}{\raggedright\tgdisplay\tgscale{${scale.movementHeading.default}}}}
 \def\ps@texgraph{\let\@mkboth\@gobbletwo\def\@evenhead{${head(escapeTeX(title))}}\def\@oddhead{${head('\\rightmark')}}\def\@evenfoot{${foot}}\def\@oddfoot{${foot}}}
+% Openings of poems and pieces carry no running head, only the folio.
+\def\ps@tgopen{\ps@texgraph\def\@evenhead{\hfil}\def\@oddhead{\hfil}}
 \makeatother
 \pagestyle{texgraph}
+\clubpenalty=10000 \widowpenalty=10000 \displaywidowpenalty=10000 \brokenpenalty=10000
+\doublehyphendemerits=30000 \finalhyphendemerits=30000 \lefthyphenmin=3 \righthyphenmin=3
+\tolerance=800 \emergencystretch=2em
 \begin{document}
 \normalsize
+\setlength\parindent{${HOUSE.typography.paragraphIndent}}
 %TEXGRAPH-BODY%
 \end{document}
 `;

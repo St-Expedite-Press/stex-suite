@@ -1,0 +1,178 @@
+{
+  "schemaVersion": "stex.frige.house-style.v1",
+  "id": "st-expedite-press",
+  "name": "St. Expedite Press",
+  "version": "1.1",
+  "specification": "docs/house-style/st-expedite-press.md",
+  "classification": {
+    "invariant": ["institutionalDevice", "protectedAuthorialContent", "productionDeclarations", "noSyntheticTypography"],
+    "default": ["typographyAssignments", "marginProportions", "paragraphTreatment", "compositionConventions"],
+    "variable": ["trimSize", "editionTypeface", "paper", "binding", "baseSize", "cover"],
+    "exception": "A deliberate departure needs an editorial justification recorded with the edition."
+  },
+  "typography": {
+    "families": {
+      "text": {
+        "name": "Source Serif 4",
+        "version": "4.005",
+        "directory": "fonts",
+        "files": {
+          "regular": "SourceSerif4-Regular.otf",
+          "italic": "SourceSerif4-It.otf",
+          "semibold": "SourceSerif4-Semibold.otf",
+          "bold": "SourceSerif4-Bold.otf",
+          "boldItalic": "SourceSerif4-BoldIt.otf"
+        },
+        "license": "SIL-OFL-1.1"
+      },
+      "display": {
+        "name": "IM Fell English SC",
+        "version": "3.00",
+        "directory": "fonts",
+        "files": { "regular": "IMFellEnglishSC-Regular.ttf" },
+        "license": "SIL-OFL-1.1"
+      },
+      "edition": {
+        "optional": true,
+        "maxPrincipalFamilies": 3,
+        "note": "One family chosen per edition, replacing a default face within a role consistently throughout the edition."
+      }
+    },
+    "roles": {
+      "bodyProse": { "family": "text", "style": "regular" },
+      "verse": { "family": "text", "style": "regular" },
+      "displayTitle": { "family": "display", "style": "regular" },
+      "literaryHeading": { "family": "display", "style": "regular" },
+      "editorialHeading": { "family": "text", "style": "semibold-or-bold" },
+      "epigraph": { "family": "text", "style": "italic" },
+      "dedication": { "family": "text", "style": "italic" },
+      "imprint": { "family": "display", "style": "regular" },
+      "bibliographicApparatus": { "family": "text", "style": "regular" },
+      "specialized": { "family": "edition", "style": "regular" }
+    },
+    "prohibited": ["artificialSmallCapitals", "syntheticItalics", "artificialCondensation", "arbitraryFontSubstitution"],
+    "baseSize": { "default": "11pt", "min": "8pt", "max": "18pt", "variable": true },
+    "scale": {
+      "principalTitle": { "min": 2.2, "max": 3.0, "default": 2.6 },
+      "majorDivision": { "min": 1.5, "max": 2.0, "default": 1.7 },
+      "editorialHeading": { "min": 1.4, "max": 1.8, "default": 1.5 },
+      "poemTitle": { "min": 1.15, "max": 1.45, "default": 1.3 },
+      "movementHeading": { "min": 1.0, "max": 1.25, "default": 1.1 },
+      "bodyProse": { "min": 1.0, "max": 1.0, "default": 1.0 },
+      "verse": { "min": 1.0, "max": 1.1, "default": 1.0 },
+      "epigraph": { "min": 0.9, "max": 1.0, "default": 0.95 },
+      "dedication": { "min": 0.9, "max": 1.0, "default": 0.95 },
+      "copyright": { "min": 0.75, "max": 0.85, "default": 0.8 },
+      "footnotes": { "min": 0.75, "max": 0.85, "default": 0.8 },
+      "folios": { "min": 0.75, "max": 0.85, "default": 0.8 }
+    },
+    "leading": { "ratio": 1.3, "min": 1.25, "max": 1.35 },
+    "paragraphIndent": "1em",
+    "measure": { "minCharacters": 55, "maxCharacters": 75, "appliesTo": "prose" }
+  },
+  "geometry": {
+    "independentOfTrim": true,
+    "referenceTrim": { "width": "5.5in", "height": "8.5in", "edition": "Les Fièvres et les Humeurs" },
+    "ratios": { "inner": 0.164, "outer": 0.136, "top": 0.1, "bottom": 0.129 },
+    "mirrored": true,
+    "bottomExceedsTop": true,
+    "extremeAspectRatioPolicy": "recompose"
+  },
+  "titlePage": {
+    "axis": "single-vertical",
+    "side": "recto",
+    "alignment": "centered",
+    "zones": {
+      "institutionalPresentation": { "from": 0.1, "to": 0.2 },
+      "titleAndSubtitle": { "from": 0.25, "to": 0.5 },
+      "authorialAttribution": { "from": 0.5, "to": 0.65 },
+      "deviceAndImprint": { "from": 0.75, "to": 0.95 }
+    },
+    "presentationSubordinateToTitle": true,
+    "subtitleDistinct": true,
+    "authorWithoutHonorifics": true,
+    "deviceWidthOfTextBlock": { "min": 0.12, "max": 0.18 }
+  },
+  "frontMatter": {
+    "halfTitle": { "optional": true, "content": "title-alone" },
+    "titlePage": { "side": "recto", "alignment": "centered" },
+    "copyright": { "side": "verso", "alignment": "left" },
+    "dedication": { "side": "recto", "alignment": "centered", "style": "italic", "heading": false },
+    "generalEpigraph": { "page": "independent" },
+    "preface": { "typography": "editorial" },
+    "apologia": { "typography": "literary-display" },
+    "sectionEpigraph": { "placement": "facing-section-opening" },
+    "contents": { "when": "structurally-necessary" },
+    "blankVersosPermitted": true,
+    "epigraphAttribution": "separate-right-aligned"
+  },
+  "verse": {
+    "justified": false,
+    "preserve": ["lineation", "indentation", "stanzaDivision", "refrains", "repetitions", "variations"],
+    "poemsStartOnNewPage": true,
+    "majorSequencesStartOnRecto": true,
+    "longLines": "hanging-continuation",
+    "suppressRunningHeadsOnOpenings": true,
+    "shortPoemNotEnlarged": true,
+    "accommodationOrder": ["preserve-lineation", "adjust-geometry", "adjust-measure", "reconsider-trim", "hanging-continuations"]
+  },
+  "prose": {
+    "justified": true,
+    "hyphenation": "controlled",
+    "widowOrphanControl": true,
+    "firstParagraphAfterHeadingUnindented": true,
+    "extraParagraphSpacing": "rhetorical-divisions-only",
+    "proofingCorrects": ["widows", "orphans", "rivers", "consecutiveHyphenation", "uneven-word-spacing"]
+  },
+  "institution": {
+    "name": "St. Expedite Press",
+    "place": { "ceremonial": "Nouvelle-Orléans", "legalAndBibliographic": "New Orleans, Louisiana" },
+    "address": null,
+    "website": null,
+    "device": {
+      "description": "Avian device accompanied by two stars",
+      "asset": null,
+      "status": "not-vendored",
+      "monochrome": true,
+      "proportions": "fixed"
+    },
+    "colors": { "printersBlack": "#24221F", "naturalIvory": "#F1ECDF", "paperWhite": "#FFFFFF", "calibrated": false },
+    "interiors": "monochrome"
+  },
+  "orthography": {
+    "appliedToAuthorialText": false,
+    "guidesProposalsOnly": true,
+    "conventions": {
+      "quotationMarks": "curly-double-single-nested",
+      "emDash": "closed",
+      "ellipsis": "single-character",
+      "historicalDates": "26 April 1823",
+      "romanNumerals": "movements-and-major-divisions",
+      "foreignPhrases": "italic-where-appropriate",
+      "diacritics": "preserved",
+      "ampersand": "permitted-in-literary-usage",
+      "bookTitles": "italic",
+      "poemTitlesInProse": "quotation-marks"
+    },
+    "spelling": { "default": "american", "preserveAuthoriallySignificant": true },
+    "errorVersusIrregularity": "An irregularity may be style; an error is not."
+  },
+  "production": {
+    "engine": "LuaLaTeX",
+    "source": "unified-version-controlled",
+    "inheritance": ["institutional-constitution", "edition-configuration", "structural-roles", "authorial-properties", "composition-engine", "edition-output"],
+    "isbn": { "verifyCheckDigit": true },
+    "acceptanceChecklist": 12
+  },
+  "colophon": {
+    "generatedFrom": "edition-metadata",
+    "includes": ["typefaces", "engine", "trim", "printing", "preparedFor", "declaration"],
+    "preparedFor": "St. Expedite Press",
+    "declaration": {
+      "text": "No algorithms were granted editorial authority.",
+      "standing": true,
+      "printedOnlyWhenConfigured": true
+    }
+  },
+  "prohibitions": ["oversizedAuthorNames", "promotionalTypography", "gratuitousOrnament", "excessiveFontVariation", "simulatedParchment", "indiscriminateCentering", "fauxLetterpressDistressing", "genericDecorativeBorders"]
+}

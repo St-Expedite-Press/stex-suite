@@ -4,6 +4,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { designDocument, designHash, resolveLayout } from './design-settings.mjs';
+import { colophonTeX, editionMetadata, frontMatterTeX, hasFrontMatter } from './house-matter.mjs';
 import { compilerFindings } from './preflight.mjs';
 import { sourceHash, writeAtomic } from './project-store.mjs';
 import { CONTROL_CHARACTERS, parseManuscript } from './document/parser.mjs';
@@ -65,7 +66,8 @@ function manuscriptBody(blocks, kind) {
   });
   // Openers carry no running head or folio.
   if (kind === 'section-note' || kind === 'cycle-note' || kind === 'front-matter') return `\\thispagestyle{empty}\n${chunks.join('\n')}`;
-  return chunks.join('\n');
+  // A poem or piece opening carries its folio but no running head (house verse rule).
+  return `\\thispagestyle{tgopen}\n${chunks.join('\n')}`;
 }
 
 // Page evidence comes from the compiler: each node writes start/end markers that
@@ -75,7 +77,9 @@ const COMPOSITION_MACROS = String.raw`\makeatletter
 \newcommand\tgmark[2]{\write\tg@map{#1 #2 \the\ReadonlyShipoutCounter\space\thepage}}
 \newcommand\tgrecto{\clearpage\ifodd\value{page}\else\null\write\tg@map{blank \the\ReadonlyShipoutCounter}\thispagestyle{empty}\newpage\fi}
 \newcommand\tgstanza{\par\addvspace{\baselineskip}}
-\newcommand\tgline[2]{{\noindent\hangindent=\dimexpr#1+2em\relax\hangafter=1\hspace*{#1}#2\par}}
+% Verse is never justified or hyphenated: lines are ragged, and a line too long for the measure takes a hanging continuation instead of arbitrary relineation.
+\newcommand\tgline[2]{{\raggedright\hyphenpenalty=10000\exhyphenpenalty=10000\noindent\hangindent=\dimexpr#1+2em\relax\hangafter=1\hspace*{#1}#2\par}}
+\newcommand\tgblank{\write\tg@map{blank \the\ReadonlyShipoutCounter}}
 \AtEndDocument{\clearpage\immediate\write\tg@map{total \the\ReadonlyShipoutCounter}}
 \makeatother`;
 
@@ -134,6 +138,11 @@ export async function assembleBook(store, { scopeId = 'book', mode = 'prefix', r
     numbering = { ...isolatedStart(reference, preceding, firstPrinted?.id, designId), footnotes };
     sections.push(`\\setcounter{page}{${numbering.startPage}}\\setcounter{footnote}{${numbering.footnotes}}`);
   }
+  // House front matter (title page, copyright verso) opens a book-order proof; an isolated proof continues a book and has none.
+  const metadata = editionMetadata(await store.settingsTicket());
+  const houseMatter = !isolated && hasFrontMatter(settings, metadata);
+  const frontMatterWarnings = metadata.isbnRejected ? ['The ISBN in the settings ticket fails its check digit, so it was not printed.'] : [];
+  if (houseMatter) sections.push(frontMatterTeX(settings, metadata));
   /** Resolves the owning section for a manuscript unit. */
   const sectionOf = (nodeId) => graph.book?.sections?.find((section) => section.nodeIds.includes(nodeId));
   let markedSection = null;
@@ -169,10 +178,12 @@ export async function assembleBook(store, { scopeId = 'book', mode = 'prefix', r
     const typeset = layout.sizeFrom === 'book' ? body : `{\\fontsize{${layout.fontSize}}{${layout.leading}}\\selectfont\n${body}\n\\par}`;
     sections.push(`% texgraph-node:${node.id}\n${opensRecto ? '\\tgrecto\n' : ''}\\tgmark{start}{${node.id}}${mark}\n${typeset}\n\\tgmark{end}{${node.id}}\n\\clearpage`);
   }
+  // The colophon closes a whole-book proof only: a partial proof is not the edition it would describe.
+  if (houseMatter && scope.kind === 'book') sections.push(colophonTeX(settings));
   const headTitle = await resolveHeadTitle(store, graph, settings);
   const document = designDocument(settings, { title: headTitle }).replace('%TEXGRAPH-BODY%', () => `${COMPOSITION_MACROS}\n${sections.join('\n')}`);
   const sourceHashes = Object.fromEntries(nodes.map((node) => [node.id, typesetHashes.get(node.id)]));
-  return { document, units, graph, settings, headTitle, designHash: designId, scope, mode: isolated ? 'isolated' : 'prefix', numbering, includedNodeIds: nodes.map((node) => node.id), sourceHashes };
+  return { document, units, graph, settings, headTitle, designHash: designId, scope, mode: isolated ? 'isolated' : 'prefix', numbering, includedNodeIds: nodes.map((node) => node.id), sourceHashes, houseMatter: { composed: houseMatter, colophon: houseMatter && scope.kind === 'book', warnings: frontMatterWarnings } };
 }
 
 // Builds the page map only from compiler output. Anything inconsistent is

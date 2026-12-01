@@ -1,0 +1,360 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.frige.house-style.v1",
+  "title": "Frige house style",
+  "description": "The St. Expedite Press house constitution that every Frige book inherits (D-037, docs/house-style/st-expedite-press.md section XVI). Frige owns and ships the one instance at apps/frige/house/st-expedite-press.v1.json. A book's design profile holds only edition overrides; the house is never copied into a book. The configuration is independent of any trim size and never applies orthography to authorial text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "name", "version", "specification", "classification", "typography", "geometry", "titlePage", "frontMatter", "verse", "prose", "institution", "orthography", "production", "colophon", "prohibitions"],
+  "properties": {
+    "schemaVersion": { "const": "stex.frige.house-style.v1" },
+    "id": { "const": "st-expedite-press" },
+    "name": { "type": "string", "maxLength": 120 },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
+    "specification": { "type": "string", "maxLength": 200 },
+    "classification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["invariant", "default", "variable", "exception"],
+      "properties": {
+        "invariant": { "$ref": "#/$defs/names" },
+        "default": { "$ref": "#/$defs/names" },
+        "variable": { "$ref": "#/$defs/names" },
+        "exception": { "type": "string", "maxLength": 400 }
+      }
+    },
+    "typography": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["families", "roles", "prohibited", "baseSize", "scale", "leading", "paragraphIndent", "measure"],
+      "properties": {
+        "families": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text", "display", "edition"],
+          "properties": {
+            "text": { "$ref": "#/$defs/family" },
+            "display": { "$ref": "#/$defs/family" },
+            "edition": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["optional", "maxPrincipalFamilies", "note"],
+              "properties": {
+                "optional": { "type": "boolean" },
+                "maxPrincipalFamilies": { "const": 3 },
+                "note": { "type": "string", "maxLength": 400 }
+              }
+            }
+          }
+        },
+        "roles": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bodyProse", "verse", "displayTitle", "literaryHeading", "editorialHeading", "epigraph", "dedication", "imprint", "bibliographicApparatus", "specialized"],
+          "properties": {
+            "bodyProse": { "$ref": "#/$defs/role" },
+            "verse": { "$ref": "#/$defs/role" },
+            "displayTitle": { "$ref": "#/$defs/role" },
+            "literaryHeading": { "$ref": "#/$defs/role" },
+            "editorialHeading": { "$ref": "#/$defs/role" },
+            "epigraph": { "$ref": "#/$defs/role" },
+            "dedication": { "$ref": "#/$defs/role" },
+            "imprint": { "$ref": "#/$defs/role" },
+            "bibliographicApparatus": { "$ref": "#/$defs/role" },
+            "specialized": { "$ref": "#/$defs/role" }
+          }
+        },
+        "prohibited": { "$ref": "#/$defs/names" },
+        "baseSize": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["default", "min", "max", "variable"],
+          "properties": {
+            "default": { "$ref": "#/$defs/points" },
+            "min": { "$ref": "#/$defs/points" },
+            "max": { "$ref": "#/$defs/points" },
+            "variable": { "const": true }
+          }
+        },
+        "scale": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["principalTitle", "majorDivision", "editorialHeading", "poemTitle", "movementHeading", "bodyProse", "verse", "epigraph", "dedication", "copyright", "footnotes", "folios"],
+          "properties": {
+            "principalTitle": { "$ref": "#/$defs/range" },
+            "majorDivision": { "$ref": "#/$defs/range" },
+            "editorialHeading": { "$ref": "#/$defs/range" },
+            "poemTitle": { "$ref": "#/$defs/range" },
+            "movementHeading": { "$ref": "#/$defs/range" },
+            "bodyProse": { "$ref": "#/$defs/range" },
+            "verse": { "$ref": "#/$defs/range" },
+            "epigraph": { "$ref": "#/$defs/range" },
+            "dedication": { "$ref": "#/$defs/range" },
+            "copyright": { "$ref": "#/$defs/range" },
+            "footnotes": { "$ref": "#/$defs/range" },
+            "folios": { "$ref": "#/$defs/range" }
+          }
+        },
+        "leading": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ratio", "min", "max"],
+          "properties": {
+            "ratio": { "type": "number", "minimum": 1 },
+            "min": { "type": "number", "minimum": 1 },
+            "max": { "type": "number", "minimum": 1 }
+          }
+        },
+        "paragraphIndent": { "const": "1em" },
+        "measure": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["minCharacters", "maxCharacters", "appliesTo"],
+          "properties": {
+            "minCharacters": { "type": "integer", "minimum": 1 },
+            "maxCharacters": { "type": "integer", "minimum": 1 },
+            "appliesTo": { "const": "prose" }
+          }
+        }
+      }
+    },
+    "geometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["independentOfTrim", "referenceTrim", "ratios", "mirrored", "bottomExceedsTop", "extremeAspectRatioPolicy"],
+      "properties": {
+        "independentOfTrim": { "const": true },
+        "referenceTrim": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["width", "height", "edition"],
+          "properties": {
+            "width": { "type": "string", "pattern": "^\\d+(\\.\\d+)?in$" },
+            "height": { "type": "string", "pattern": "^\\d+(\\.\\d+)?in$" },
+            "edition": { "type": "string", "maxLength": 120 }
+          }
+        },
+        "ratios": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["inner", "outer", "top", "bottom"],
+          "properties": {
+            "inner": { "type": "number", "minimum": 0 },
+            "outer": { "type": "number", "minimum": 0 },
+            "top": { "type": "number", "minimum": 0 },
+            "bottom": { "type": "number", "minimum": 0 }
+          }
+        },
+        "mirrored": { "const": true },
+        "bottomExceedsTop": { "type": "boolean" },
+        "extremeAspectRatioPolicy": { "const": "recompose" }
+      }
+    },
+    "titlePage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["axis", "side", "alignment", "zones", "presentationSubordinateToTitle", "subtitleDistinct", "authorWithoutHonorifics", "deviceWidthOfTextBlock"],
+      "properties": {
+        "axis": { "const": "single-vertical" },
+        "side": { "const": "recto" },
+        "alignment": { "const": "centered" },
+        "zones": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["institutionalPresentation", "titleAndSubtitle", "authorialAttribution", "deviceAndImprint"],
+          "properties": {
+            "institutionalPresentation": { "$ref": "#/$defs/zone" },
+            "titleAndSubtitle": { "$ref": "#/$defs/zone" },
+            "authorialAttribution": { "$ref": "#/$defs/zone" },
+            "deviceAndImprint": { "$ref": "#/$defs/zone" }
+          }
+        },
+        "presentationSubordinateToTitle": { "type": "boolean" },
+        "subtitleDistinct": { "type": "boolean" },
+        "authorWithoutHonorifics": { "type": "boolean" },
+        "deviceWidthOfTextBlock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min", "max"],
+          "properties": { "min": { "type": "number", "minimum": 0 }, "max": { "type": "number", "minimum": 0 } }
+        }
+      }
+    },
+    "frontMatter": {
+      "type": "object",
+      "description": "Composition of each front-matter element (specification section VI).",
+      "required": ["halfTitle", "titlePage", "copyright", "dedication", "generalEpigraph", "preface", "apologia", "sectionEpigraph", "contents", "blankVersosPermitted", "epigraphAttribution"]
+    },
+    "verse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["justified", "preserve", "poemsStartOnNewPage", "majorSequencesStartOnRecto", "longLines", "suppressRunningHeadsOnOpenings", "shortPoemNotEnlarged", "accommodationOrder"],
+      "properties": {
+        "justified": { "const": false },
+        "preserve": { "$ref": "#/$defs/names" },
+        "poemsStartOnNewPage": { "type": "boolean" },
+        "majorSequencesStartOnRecto": { "type": "boolean" },
+        "longLines": { "const": "hanging-continuation" },
+        "suppressRunningHeadsOnOpenings": { "type": "boolean" },
+        "shortPoemNotEnlarged": { "type": "boolean" },
+        "accommodationOrder": { "$ref": "#/$defs/names" }
+      }
+    },
+    "prose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["justified", "hyphenation", "widowOrphanControl", "firstParagraphAfterHeadingUnindented", "extraParagraphSpacing", "proofingCorrects"],
+      "properties": {
+        "justified": { "type": "boolean" },
+        "hyphenation": { "const": "controlled" },
+        "widowOrphanControl": { "type": "boolean" },
+        "firstParagraphAfterHeadingUnindented": { "type": "boolean" },
+        "extraParagraphSpacing": { "type": "string", "maxLength": 80 },
+        "proofingCorrects": { "$ref": "#/$defs/names" }
+      }
+    },
+    "institution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "place", "address", "website", "device", "colors", "interiors"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "place": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ceremonial", "legalAndBibliographic"],
+          "properties": {
+            "ceremonial": { "type": "string", "maxLength": 120 },
+            "legalAndBibliographic": { "type": "string", "maxLength": 120 }
+          }
+        },
+        "address": { "type": ["string", "null"], "maxLength": 240 },
+        "website": { "type": ["string", "null"], "maxLength": 240 },
+        "device": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["description", "asset", "status", "monochrome", "proportions"],
+          "properties": {
+            "description": { "type": "string", "maxLength": 200 },
+            "asset": { "type": ["string", "null"], "maxLength": 200 },
+            "status": { "enum": ["vendored", "not-vendored"] },
+            "monochrome": { "type": "boolean" },
+            "proportions": { "const": "fixed" }
+          }
+        },
+        "colors": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["printersBlack", "naturalIvory", "paperWhite", "calibrated"],
+          "properties": {
+            "printersBlack": { "$ref": "#/$defs/color" },
+            "naturalIvory": { "$ref": "#/$defs/color" },
+            "paperWhite": { "$ref": "#/$defs/color" },
+            "calibrated": { "const": false }
+          }
+        },
+        "interiors": { "const": "monochrome" }
+      }
+    },
+    "orthography": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["appliedToAuthorialText", "guidesProposalsOnly", "conventions", "spelling", "errorVersusIrregularity"],
+      "properties": {
+        "appliedToAuthorialText": { "const": false },
+        "guidesProposalsOnly": { "const": true },
+        "conventions": {
+          "type": "object",
+          "required": ["quotationMarks", "emDash", "ellipsis", "historicalDates", "romanNumerals", "foreignPhrases", "diacritics", "ampersand", "bookTitles", "poemTitlesInProse"]
+        },
+        "spelling": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["default", "preserveAuthoriallySignificant"],
+          "properties": { "default": { "const": "american" }, "preserveAuthoriallySignificant": { "const": true } }
+        },
+        "errorVersusIrregularity": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "production": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine", "source", "inheritance", "isbn", "acceptanceChecklist"],
+      "properties": {
+        "engine": { "const": "LuaLaTeX" },
+        "source": { "type": "string", "maxLength": 80 },
+        "inheritance": { "$ref": "#/$defs/names" },
+        "isbn": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["verifyCheckDigit"],
+          "properties": { "verifyCheckDigit": { "const": true } }
+        },
+        "acceptanceChecklist": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "colophon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["generatedFrom", "includes", "preparedFor", "declaration"],
+      "properties": {
+        "generatedFrom": { "const": "edition-metadata" },
+        "includes": { "$ref": "#/$defs/names" },
+        "preparedFor": { "type": "string", "maxLength": 120 },
+        "declaration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text", "standing", "printedOnlyWhenConfigured"],
+          "properties": {
+            "text": { "type": "string", "maxLength": 200 },
+            "standing": { "type": "boolean" },
+            "printedOnlyWhenConfigured": { "const": true }
+          }
+        }
+      }
+    },
+    "prohibitions": { "$ref": "#/$defs/names" }
+  },
+  "$defs": {
+    "names": { "type": "array", "items": { "type": "string", "maxLength": 80 }, "maxItems": 40 },
+    "points": { "type": "string", "pattern": "^\\d+(\\.\\d+)?pt$" },
+    "color": { "type": "string", "pattern": "^#[0-9A-F]{6}$" },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max", "default"],
+      "properties": {
+        "min": { "type": "number", "minimum": 0 },
+        "max": { "type": "number", "minimum": 0 },
+        "default": { "type": "number", "minimum": 0 }
+      }
+    },
+    "zone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": { "from": { "type": "number", "minimum": 0 }, "to": { "type": "number", "minimum": 0 } }
+    },
+    "role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["family", "style"],
+      "properties": {
+        "family": { "enum": ["text", "display", "edition"] },
+        "style": { "type": "string", "maxLength": 40 }
+      }
+    },
+    "family": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "directory", "files", "license"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "version": { "type": "string", "maxLength": 40 },
+        "directory": { "const": "fonts" },
+        "files": { "type": "object", "required": ["regular"] },
+        "license": { "const": "SIL-OFL-1.1" }
+      }
+    }
+  }
+}

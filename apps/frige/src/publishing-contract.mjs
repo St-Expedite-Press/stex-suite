@@ -12,6 +12,8 @@ const fixed = {
   '/project/contracts': ['GET'],
   // Standing grants and Igor's operations (D-034).
   '/project/grants': ['GET', 'POST'], '/igor/operations': ['POST'],
+  // Importing pieces from a converted upload (D-036).
+  '/project/import': ['POST'],
 };
 const CONTRACT_ROUTE = /^\/contracts\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(\/revert)?$/;
 // Editorial sessions (D-027): a scope's named conversations. `main` is the scope's first conversation.
@@ -45,6 +47,7 @@ export function publishingRoute(pathname) {
   if (/^\/nodes\/[a-z0-9-]+$/.test(pathname)) return ['GET', 'PUT'];
   if (/^\/project\/attachments\/[a-f0-9]{16}\/approve$/.test(pathname)) return ['POST'];
   if (/^\/project\/attachments\/[a-f0-9]{16}\/excerpt$/.test(pathname)) return ['GET'];
+  if (/^\/project\/attachments\/[a-f0-9]{16}\/outline$/.test(pathname)) return ['GET'];
   if (/^\/project\/attachments\/[a-f0-9]{16}\/convert$/.test(pathname)) return ['POST'];
   if (/^\/artifacts\/art-[a-f0-9]{16}(?:\/content)?$/.test(pathname)) return ['GET'];
   const scope = /^\/scopes\/(book|[a-z][a-z0-9-]{5,80})\/(turns|turn|changes|changes\/decide)$/.exec(pathname);

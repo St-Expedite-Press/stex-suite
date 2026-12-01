@@ -618,7 +618,7 @@ test('a piece conversation proposes its own layout as a contract, accepted and r
   const [change] = contract.changes;
   assert.deepEqual({ kind: change.kind, level: change.level, target: change.target, nodeId: change.nodeId, before: change.before, after: change.after },
     { kind: 'set-layout', level: 'node', target: first, nodeId: first, before: null, after: { fontSize: '15pt', leading: '18pt' } });
-  assert.deepEqual(change.inherited, { fontSize: '11pt', leading: '13.6pt', sizeFrom: 'book', opensRecto: false, headText: null }, 'the author sees what the override replaces');
+  assert.deepEqual(change.inherited, { fontSize: '11pt', leading: '14.3pt', sizeFrom: 'book', opensRecto: false, headText: null }, 'the author sees what the override replaces');
   assert.equal(change.baseHash, designHash(original)); assert.match(contract.effects[0].message, /publication profile/);
   assert.deepEqual(violations(SCHEMA, contract), [], 'a layout contract conforms to the schema');
   assert.deepEqual(await store.design(), original, 'a proposal changes nothing');

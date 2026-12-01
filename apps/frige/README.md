@@ -190,11 +190,47 @@ book in table-of-contents order through the selected scope.
   before it. Recto openings follow the page number, so the scope lands on
   the same sides as in the book. Page maps then carry `bookPage` numbers.
   Only book-order proofs can be staged for the live build.
-- A publication profile (`.texgraph/design.json`, edited in the Design
-  panel) sets trim, margins, body font, size, leading, running heads and
-  their title, folios and recto openers, and drives the LuaLaTeX preamble.
-  The defaults reproduce proofs made before profiles existed. A proof
-  records its profile hash; changing the profile makes the proof stale.
+- **House style (D-037).** Every book inherits the St. Expedite Press house
+  constitution (`house/st-expedite-press.v1.json`, schema
+  [`stex.frige.house-style.v1`](../../protocol/frige/house-style.v1.schema.json),
+  specification [docs/house-style](../../docs/house-style/st-expedite-press.md)).
+  A book's publication profile (`.texgraph/design.json`, edited in the Design
+  panel) holds only its edition overrides, and a saved value always wins:
+  the effective design is the house plus those overrides. Absent values
+  inherit:
+
+  | Setting | House default |
+  | --- | --- |
+  | Trim | 5.5 × 8.5 in (other trims stay available; the edition chooses) |
+  | Margins | Mirrored and proportional to the trim: inside 0.164 W, outside 0.136 W, top 0.100 H, bottom 0.129 H (0.902, 0.748, 0.85 and 1.0965 in at 5.5 × 8.5) |
+  | Body face | Source Serif 4, loaded by path from `house/fonts/` (never the system) |
+  | Display face | IM Fell English SC (titles, literary headings, running heads, imprint) |
+  | Base size and leading | 11 pt; leading 1.3 × the size in force |
+  | Paragraphs | 1 em indent, first paragraph after a heading unindented, justified, controlled hyphenation, widow and orphan control |
+  | Verse | Never justified or hyphenated; lineation and indentation kept; a long line takes a hanging continuation; each piece starts a page; openings carry no running head |
+  | Front matter | Title page (recto), copyright (verso) and, on a whole-book proof, a colophon, composed only when the settings ticket names a title and an author |
+
+  A third family may replace the body face for an edition (`bodyFont`);
+  a missing one still falls back to Latin Modern with a `TEXGRAPH-FONT-FALLBACK`
+  trace. No small capitals, italics or weights are synthesized. The title
+  page, copyright page and colophon read the ticket's `identity` metadata
+  (`title`, `subtitle`, `author`, `translator`, `presentation`, `year`,
+  `copyright`, `rights`, `edition`, `isbn`) and print only what is supplied;
+  an ISBN that fails its check digit is withheld and reported. The colophon
+  reports the typeface actually used, the trim, the engine, the profile's
+  `printing` location, and "No algorithms were granted editorial authority."
+  only when `colophonDeclaration` is true. The house orthography never
+  edits authorial text. Saving the profile stores only values that differ
+  from the house (plus values the book had already saved); a value the
+  form merely echoes stays inherited. **Apply St. Expedite Press house
+  style** in the Design panel clears the book-level overrides on the
+  author's confirmation (section and piece settings stay), keeps the previous
+  profile in `.texgraph/design.before-house.json` and offers **Restore
+  previous profile** (`POST /project/design/house`, `/project/design/restore`).
+  Existing books are never rewritten by reading them: a profile saved before
+  the house style keeps every value it holds. A proof records its effective
+  profile hash, which includes the house file's digest, so a change to the
+  house makes proofs stale.
 - With a section or piece selected, the Design panel also shows that
   scope's own settings: body size and leading (set together), whether it
   opens on a recto, and, for a section, the recto running-head text. Blank
@@ -483,6 +519,22 @@ retries an attachment that has no text, including files uploaded before the
 converter was configured. Without a converter, text files are decoded as
 UTF-8, and PDF and Word files wait for one. The hosted unit and its
 provisioning are in stex-igor's `deploy/pantheon/converter`.
+
+## Add a converted document to the manuscript
+
+A new book holds only its title page. To bring a document's text in, attach
+and convert it, then choose **Add to manuscript…** on the attachment. Frige
+lists the lines where pieces probably begin (headings, `CHAPTER` lines, roman
+numerals, short title lines). Select the lines that start a piece, edit the
+titles, optionally name a section folder (default `Imported`) and choose
+**Add pieces**. Frige copies the text between the selected lines exactly as
+converted into new files, `manuscript/<section>/<NN> <Title>.md`, and appends
+them to the Programme. The change is applied at once and recorded as a change
+contract: **Undo import** removes the new files and restores the Programme
+while neither has been edited. Igor and the Frige agent can propose the same
+split; it waits for your decision in the conversation, or is applied at once
+only under your standing `revise-source` grant. They see an upload's outline
+only after you approve its excerpt. [Publishing API](../../protocol/frige/README.md#importing-pieces-from-a-converted-upload-d-036)
 
 ## Interface
 

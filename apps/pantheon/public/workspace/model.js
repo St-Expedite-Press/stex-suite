@@ -312,14 +312,57 @@ export function envelopeChange(change) {
   return { contract: change.contract, node: change.node, status: change.status };
 }
 
+const ATTACHMENT_ID = /^[a-f0-9]{16}$/;
+export const MAX_ATTACHMENTS = 10;
+export const MAX_OUTLINE_ENTRIES = 200;
+
+/**
+ * Converted uploads for the envelope's `attachments` (D-036), reduced to exactly the schema's
+ * shape: at most ten uploads, each with at most 200 outline entries of 1 to 160 characters. Anything
+ * that does not fit is left out, never repaired.
+ * @param {unknown} list  Frige's outlines (`{ id, name, chars, outline }`).
+ * @returns {Array<{ id: string, name: string, chars: number, outline: Array<{ text: string, offset: number }> }>}
+ */
+export function envelopeAttachments(list) {
+  if (!Array.isArray(list)) return [];
+  const result = [];
+  for (const entry of list) {
+    if (!entry || !ATTACHMENT_ID.test(String(entry.id)) || typeof entry.name !== 'string' || !entry.name || !Number.isInteger(entry.chars) || entry.chars < 0 || !Array.isArray(entry.outline)) continue;
+    const outline = entry.outline.filter((line) => line && typeof line.text === 'string' && line.text.length >= 1 && line.text.length <= 160 && Number.isInteger(line.offset) && line.offset >= 0)
+      .slice(0, MAX_OUTLINE_ENTRIES).map(({ text, offset }) => ({ text, offset }));
+    result.push({ id: entry.id, name: entry.name.slice(0, 200), chars: entry.chars, outline });
+    if (result.length === MAX_ATTACHMENTS) break;
+  }
+  return result;
+}
+
+/**
+ * The outlines of the book's uploads that the author approved as context, read from Frige (the owner):
+ * its list of uploads, then each approved, converted upload's outline. A failure leaves an upload out,
+ * so the envelope never claims an outline it could not read.
+ * @param {string | null} book  Frige book id.
+ * @param {(path: string, book: string, options?: object) => Promise<any>} frigeFn  Frige client (same-origin).
+ * @returns {Promise<Array<object>>} Entries for {@link envelopeAttachments}.
+ */
+export async function attachmentsFromOwner(book, frigeFn) {
+  if (!book) return [];
+  let listed;
+  try { listed = await frigeFn('/project/attachments', book, { timeout: 5_000 }); } catch { return []; }
+  if (!Array.isArray(listed)) return [];
+  const approved = listed.filter((entry) => entry && entry.contextState === 'approved' && typeof entry.approvalHash === 'string' && entry.extraction && ATTACHMENT_ID.test(String(entry.id))).slice(0, MAX_ATTACHMENTS);
+  const outlines = await Promise.all(approved.map((entry) => frigeFn('/project/attachments/' + entry.id + '/outline', book, { timeout: 5_000 }).catch(() => null)));
+  return outlines.filter(Boolean);
+}
+
 /**
  * Assembles `stex.workspace.context.v1` from owner responses already on the page. Nothing is
  * fetched or invented: an absent grant, node or change simply leaves its section out. When the
- * result would exceed Igor's 24 KiB limit the passage is dropped first, then projects.
+ * result would exceed Igor's 24 KiB limit the passage is dropped first, then the upload outlines
+ * (halved until they fit, then removed), then projects.
  * @param {{ workspace: Workspace, projects?: object[], grantState?: object | null, node?: object | null, lastChange?: object | null }} input
  * @returns {{ envelope: object, passageOmitted: 'too-long' | 'too-large' | null }}
  */
-export function buildContext({ workspace, projects = [], grantState = null, node = null, lastChange = null }) {
+export function buildContext({ workspace, projects = [], grantState = null, node = null, lastChange = null, attachments = [] }) {
   const title = String(workspace.title || '').trim().slice(0, 80) || 'Workspace';
   const envelope = {
     schemaVersion: 'stex.workspace.context.v1',
@@ -335,8 +378,14 @@ export function buildContext({ workspace, projects = [], grantState = null, node
   if (passage) envelope.passage = passage;
   const change = envelopeChange(lastChange);
   if (change && frigeBookId(workspace.project ?? null)) envelope.lastChange = change;
+  const outlines = frigeBookId(workspace.project ?? null) ? envelopeAttachments(attachments) : [];
+  if (outlines.length) envelope.attachments = outlines;
   const size = () => new TextEncoder().encode(JSON.stringify(envelope)).length;
   if (envelope.passage && size() > MAX_ENVELOPE_BYTES) { delete envelope.passage; passageOmitted = 'too-large'; }
+  while (envelope.attachments && size() > MAX_ENVELOPE_BYTES) {
+    for (const entry of envelope.attachments) entry.outline = entry.outline.slice(0, Math.floor(entry.outline.length / 2));
+    if (envelope.attachments.every((entry) => !entry.outline.length)) delete envelope.attachments;
+  }
   while (size() > MAX_ENVELOPE_BYTES && envelope.projects.length) envelope.projects.pop();
   return { envelope, passageOmitted };
 }
@@ -457,10 +506,12 @@ export function selectFrigeSubmissions(messages, handled) {
  * @returns {{ state: string, text: string }}
  */
 export function describeFrigeResult(result) {
-  const name = { revise: 'Revision', proof: 'Proof', revert: 'Undo' }[result?.op] || 'Operation';
+  const name = { revise: 'Revision', proof: 'Proof', revert: 'Undo', import: 'Import' }[result?.op] || 'Operation';
+  // An import says how many pieces it adds (D-036).
+  const pieces = result?.op === 'import' && Number.isInteger(result.pieces) ? ` ${result.pieces} piece${result.pieces === 1 ? '' : 's'}` : '';
   switch (result?.status) {
-    case 'accepted': return { state: 'accepted', text: `${name}: accepted` };
-    case 'pending': return { state: 'pending', text: `${name}: waiting for your review in Frige` };
+    case 'accepted': return { state: 'accepted', text: result?.op === 'import' ? `${name}: added${pieces || ' pieces'} to the book` : `${name}: accepted` };
+    case 'pending': return { state: 'pending', text: `${name}: waiting for your review in Frige${pieces ? ` (${pieces.trim()})` : ''}` };
     case 'built': return { state: 'built', text: `${name}: built` };
     case 'reverted': return { state: 'reverted', text: `${name}: reverted` };
     case 'refused': return { state: 'refused', text: `${name}: refused ${result.code || 'UNKNOWN'}` };
