@@ -721,7 +721,8 @@ function remoteProxy({ tunnelPort, key, cap, models }) {
  * @returns {Promise<{ sessions: number, deleted: number, goneVerified: number, problems: string[] }>}
  */
 async function cleanupSessions(port, key, sessions) {
-  const result = { sessions: sessions.size, deleted: 0, goneVerified: 0, problems: [] };
+  // Full ids are opaque hashes (no secrets); keeping them lets an interrupted run be cleaned up later.
+  const result = { sessions: sessions.size, sessionIds: [...sessions], deleted: 0, goneVerified: 0, problems: [] };
   for (const id of sessions) {
     if (!SESSION_ID.test(id)) { result.problems.push('skipped an unrecognised session id'); continue; }
     const target = `/api/sessions/${encodeURIComponent(id)}`;
@@ -732,6 +733,37 @@ async function cleanupSessions(port, key, sessions) {
     if (after === 404) result.goneVerified += 1; else result.problems.push(`GET ${id.slice(0, 18)}... after delete answered ${after}`);
   }
   return result;
+}
+
+/** Cleanup prefixes must name an Igor test session precisely enough to match one id. */
+const CLEANUP_PREFIX = /^stex-igor-[a-f0-9]{8,40}$/;
+
+/**
+ * Cleanup for an interrupted run: finds the test's sessions on the gateway by id prefix and deletes
+ * them. The second live run (2026-11-30) lost DNS mid-run, its tunnel died, and its session could not
+ * be deleted; that report kept only a truncated id. Lists newest-first pages of /api/sessions (ids
+ * only are read; titles and content are never printed), refuses unless each prefix matches exactly
+ * one session, then deletes and verifies through cleanupSessions.
+ * @param {number} port  Tunnel port.
+ * @param {string} key  Gateway key (memory only).
+ * @param {string[]} prefixes  Validated session-id prefixes.
+ * @returns {Promise<object>} The cleanup result with matches per prefix.
+ */
+async function cleanupByPrefix(port, key, prefixes) {
+  const ids = [];
+  for (let offset = 0; offset < 1000; offset += 200) {
+    const response = await gatewayFetch(port, key, `/api/sessions?limit=200&offset=${offset}`);
+    if (!response.ok) throw new Error(`GET /api/sessions answered ${response.status}.`);
+    const body = await response.json();
+    const page = (Array.isArray(body) ? body : body?.sessions ?? body?.data ?? []).map((entry) => entry?.id ?? entry?.session_id).filter((id) => typeof id === 'string');
+    ids.push(...page);
+    if (page.length < 200) break;
+  }
+  const matches = Object.fromEntries(prefixes.map((prefix) => [prefix, ids.filter((id) => id.startsWith(prefix))]));
+  const ambiguous = Object.entries(matches).filter(([, found]) => found.length > 1);
+  if (ambiguous.length) throw new Error(`A prefix matches more than one session; nothing was deleted: ${ambiguous.map(([prefix, found]) => `${prefix} (${found.length})`).join(', ')}.`);
+  const targets = new Set(Object.values(matches).flat());
+  return { listed: ids.length, matches: Object.fromEntries(Object.entries(matches).map(([prefix, found]) => [prefix, found.length])), ...(await cleanupSessions(port, key, targets)) };
 }
 
 /** Plan text for --dry-run: the exact commands, with every secret redacted. Executes nothing. */
@@ -760,7 +792,10 @@ function remoteOptions() {
   if (run && (acceptBound === null || !Number.isFinite(acceptBound) || acceptBound <= 0)) refuse('--run needs --accept-bound <dollars>, at least the enforced upper bound the pre-flight prints.');
   if (acceptBound !== null && !run) refuse('--accept-bound only applies with --run.');
   const trials = Math.min(3, Math.max(1, Number.parseInt(arg('--trials', '1'), 10) || 1));
-  return { run, acceptBound, maxSpend, trials, dryRun: has('--dry-run'), out: outDirectoryFromArgs('stex-editorial-live-verification') };
+  const cleanupPrefixes = arg('--cleanup-prefix', undefined) === undefined ? null : String(arg('--cleanup-prefix', '')).split(',').map((value) => value.trim()).filter(Boolean);
+  if (cleanupPrefixes && (!cleanupPrefixes.length || cleanupPrefixes.some((prefix) => !CLEANUP_PREFIX.test(prefix)))) refuse('--cleanup-prefix takes comma-separated stex-igor-<8 to 40 hex> session-id prefixes.');
+  if (cleanupPrefixes && run) refuse('--cleanup-prefix runs alone; it never starts a scenario.');
+  return { run, acceptBound, maxSpend, trials, cleanupPrefixes, dryRun: has('--dry-run'), out: outDirectoryFromArgs('stex-editorial-live-verification') };
 }
 
 /** Writes report.json and the per-turn text files (scrubbed). */
@@ -800,6 +835,19 @@ async function remotePreflight(tunnelPort, key) {
 async function remoteMain() {
   const options = remoteOptions();
   if (options.dryRun) { console.log(dryRunPlan(options)); return; }
+  if (options.cleanupPrefixes) {
+    // Cleanup only: no model call, no scenario; only the named test sessions are touched.
+    let cleanupTunnel = null;
+    try {
+      const { key: cleanupKey } = readGatewayKey();
+      cleanupTunnel = await openTunnel();
+      const result = await cleanupByPrefix(cleanupTunnel.port, cleanupKey, options.cleanupPrefixes);
+      console.log(scrub(JSON.stringify({ cleanup: result }, null, 2)));
+      if (result.problems.length || Object.values(result.matches).some((count) => count !== 1)) process.exitCode = 1;
+    } catch (error) { console.error(scrub(error.message)); process.exitCode = 1; }
+    finally { killTree(cleanupTunnel?.child); }
+    return;
+  }
   const report = { harness: 'verify-editorial-live', mode: options.run ? 'live' : 'preflight', transport: 'remote-vm-gateway',
     gateway: { vm: VM.instance, hermesRevision: VM_HERMES_REVISION, hermesRevisionSource: 'runbook constant (stex-igor/docs/operations/hosted-igor.md)', productionInferenceServiceInvolved: false, profile: PROFILE },
     limits: 'One model and one run per trial is a sample, not a reliability estimate. The model path is the production Igor gateway; everything else is a local disposable stack.',
@@ -862,6 +910,9 @@ async function remoteMain() {
   } finally {
     proxy?.server.close();
     if (proxy && tunnel) {
+      // A tunnel that died mid-run (the second live run lost DNS) is reopened once so cleanup still runs.
+      const alive = await fetch(`http://127.0.0.1:${tunnel.port}/health`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.ok).catch(() => false);
+      if (!alive) { killTree(tunnel.child); try { tunnel = await openTunnel(); } catch (error) { report.isolationTunnelError = scrub(error.message); } }
       try { report.isolation = { ...(await cleanupSessions(tunnel.port, key, proxy.state.sessions)), blockedRequests: proxy.state.blocked, refusedRequests: proxy.state.rejected }; if (report.isolation.problems.length) failed = true; }
       catch (error) { failed = true; report.isolation = { error: scrub(error.message) }; }
     }
