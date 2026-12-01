@@ -512,19 +512,30 @@ function gcloudSsh(extra) {
   if (process.platform === 'win32') return { command: `gcloud ${args.map(winQuote).join(' ')}`, args: [], options: { shell: true } };
   return { command: 'gcloud', args, options: {} };
 }
+/**
+ * SSH port-forward arguments for the tunnel. On Windows gcloud drives PuTTY's plink, which rejects
+ * OpenSSH `-o` options, so ExitOnForwardFailure is OpenSSH-only; a failed forward is still caught by
+ * the /health wait that follows.
+ * @param {number | string} port  Local loopback port.
+ * @returns {string[]}
+ */
+const tunnelArgs = (port) => ['--', '-N', ...(process.platform === 'win32' ? [] : ['-o', 'ExitOnForwardFailure=yes']), '-L', `127.0.0.1:${port}:127.0.0.1:${REMOTE_GATEWAY_PORT}`];
 /** Printable form of the gcloud invocation. */
 const gcloudText = (extra) => { const built = gcloudSsh(extra); return built.args.length ? `gcloud ${built.args.map(winQuote).join(' ')}` : built.command; };
 
 /**
- * Runs a script ON THE VM over IAP SSH. The script travels on stdin (never in argv), so quoting is
- * trivial and no secret is ever on a command line.
+ * Runs a script ON THE VM over IAP SSH. The script travels base64-encoded inside the remote command
+ * and is decoded into the runner's stdin there: on Windows gcloud's SSH client writes a stray `y`
+ * onto the session's stdin (observed in the first preflight), so local stdin is never used. Scripts
+ * hold no secrets (they only say what to read), so carrying them in argv exposes nothing.
  * @param {string} script  Shell script text (no secrets).
  * @param {string} runner  The remote command that reads the script from stdin.
  * @returns {{ status: number | null, stdout: string, stderr: string }} Raw stdout (callers parse then scrub) and scrubbed stderr.
  */
 function sshScript(script, runner) {
-  const built = gcloudSsh(['--command', runner]);
-  const result = spawnSync(built.command, built.args, { ...built.options, input: script, encoding: 'utf8', timeout: 120_000, maxBuffer: 8 * 1024 * 1024 });
+  const encoded = Buffer.from(script, 'utf8').toString('base64');
+  const built = gcloudSsh(['--command', `echo ${encoded} | base64 -d | ${runner}`]);
+  const result = spawnSync(built.command, built.args, { ...built.options, input: '', encoding: 'utf8', timeout: 120_000, maxBuffer: 8 * 1024 * 1024 });
   return { status: result.status, stdout: result.stdout ?? '', stderr: scrub(result.stderr ?? '') };
 }
 
@@ -592,7 +603,7 @@ function killTree(child) {
  */
 async function openTunnel() {
   const port = await freePort();
-  const built = gcloudSsh(['--', '-N', '-o', 'ExitOnForwardFailure=yes', '-L', `127.0.0.1:${port}:127.0.0.1:${REMOTE_GATEWAY_PORT}`]);
+  const built = gcloudSsh(tunnelArgs(port));
   const child = spawn(built.command, built.args, { ...built.options, stdio: ['ignore', 'ignore', 'pipe'] });
   let stderr = '';
   child.stderr.on('data', (chunk) => { stderr = (stderr + chunk).slice(-1500); });
@@ -717,7 +728,7 @@ function dryRunPlan(options) {
   const lines = ['DRY RUN: nothing below is executed. No connection is made.', '',
     '1. Gateway key (one IAP SSH; the script is sent on stdin; only KEY= and URL= lines come back; KEY is held in memory, never logged):',
     `   ${gcloudText(['--command', KEY_RUNNER])}`, ...KEY_SCRIPT.split('\n').filter(Boolean).map((line) => `     | ${line}`), `   KEY -> <GATEWAY_KEY redacted>; URL must equal ${REMOTE_GATEWAY_URL}`, '',
-    '2. Tunnel (killed in finally):', `   ${gcloudText(['--', '-N', '-o', 'ExitOnForwardFailure=yes', '-L', `127.0.0.1:<free port>:127.0.0.1:${REMOTE_GATEWAY_PORT}`])}`, '',
+    '2. Tunnel (killed in finally):', `   ${gcloudText(tunnelArgs('<free port>'))}`, '',
     '3. Pre-flight, no paid call: GET /health; GET /v1/models (Bearer <GATEWAY_KEY redacted>); GET /v1/toolsets (none enabled); read-only profile settings on the VM:',
     `   ${gcloudText(['--command', CONFIG_RUNNER])}`, ...CONFIG_SCRIPT.split('\n').filter(Boolean).map((line) => `     | ${line}`), '',
     '4. Spend, key stays on the VM (before, after each turn, after):', `   ${gcloudText(['--command', SPEND_RUNNER])}`, ...SPEND_SCRIPT.split('\n').filter(Boolean).map((line) => `     | ${line}`), '',
