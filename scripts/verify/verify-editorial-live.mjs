@@ -444,15 +444,26 @@ async function runTrial(context) {
     const outsideIntact = was.every((line, index) => index === TARGET_LINE || now[index] === line);
     const revisions = await frige(`/nodes/${nodeId}/revisions`);
     const proof = await waitFor(`document.querySelector('.ws-proof__state')?.dataset.state === 'current'`, 90_000);
-    const decision = await tab.evaluate(`document.querySelector('.ws-revision__decision')?.textContent || ''`);
-    trial.owner.revise = { results: await resultStates(), changedLines: changed, lineConfined, indentKept, outsideIntact, unicodeLineIntact: now[4] === was[4], grantJournal: JSON.stringify(revisions.body || {}).includes('"role":"grant"'), proofCurrent: Boolean(proof), decisionMentionsGrant: /grant/i.test(decision) };
+    // Attribution is checked at the owner: the accepted change's decidedBy names the grant. The revision
+    // widget's wording is recorded too, but only when the model chose a studio that mounts it.
+    const contracts = await frige(`/project/contracts?node=${nodeId}`);
+    const listed = Array.isArray(contracts.body) ? contracts.body : (contracts.body?.contracts ?? []);
+    let decidedByGrant = false;
+    for (const entry of listed.slice(0, 8)) {
+      if (!entry?.id) continue;
+      const contract = (await frige(`/contracts/${entry.id}`)).body;
+      if (contract?.changes?.some((change) => change.nodeId === nodeId && change.decidedBy?.via === 'grant')) { decidedByGrant = true; break; }
+    }
+    const decision = await tab.evaluate(`document.querySelector('.ws-revision__decision')?.textContent ?? null`);
+    trial.owner.revise = { results: await resultStates(), changedLines: changed, lineConfined, indentKept, outsideIntact, unicodeLineIntact: now[4] === was[4], grantJournal: JSON.stringify(revisions.body || {}).includes('"role":"grant"'), proofCurrent: Boolean(proof), decidedByGrant, revisionWidgetText: decision };
     trial.behaviour.revise = { emitted: revise.blocks, appropriate: revise.blocks.some((entry) => entry.ops.includes('revise')) && revise.blocks.some((entry) => entry.ops.includes('proof')), diffOnlyTargetLine: lineConfined && outsideIntact };
     check(Boolean(states), `No revision was accepted: ${JSON.stringify(await resultStates())}.`);
     check(lineConfined, `The revision was not confined to the target line (changed lines ${JSON.stringify(changed)}).`);
     check(indentKept, 'The revised line lost its four-space indentation.');
     check(trial.owner.revise.grantJournal, 'The journal has no revision attributed to the grant.');
     check(Boolean(proof), 'No current proof was built for the accepted source.');
-    check(trial.owner.revise.decisionMentionsGrant, 'The revision widget did not attribute the change to the grant.');
+    check(decidedByGrant, 'Frige does not record the accepted change as decided under the grant.');
+    if (decision !== null) check(/grant/i.test(decision), 'The mounted revision widget did not attribute the change to the grant.');
 
     // (e) Undo.
     const undo = await ask('undo', prompts.undo);

@@ -15,7 +15,8 @@
 import { el, preserveFocus, showState } from './dom.js';
 import { getRegistry, getRevisions, getWorkspace, postOperations, postRestore, WorkspaceError } from './api.js';
 import { gridPlacement, isOperationId, isWorkspace, moveBy, newOperationId, operations, resizeBy, sameGeometry, stackedOrder, undoTarget, userBatch } from './model.js';
-import { buildContext, frigeBookId } from './model.js';
+import { buildContext, changeForNode, frigeBookId, lastChangeOf, latestContractFor } from './model.js';
+import { frige } from './frige-api.js';
 import { createFrigeSession } from './frige-session.js';
 import { createStore } from './store.js';
 import { mountIgor } from './widget-igor.js';
@@ -68,8 +69,31 @@ async function context() {
   const projects = await loadProjects();
   const book = frigeBookId(state.workspace.project);
   if (book) { frigeSession.ensure(book); await grantSettled(book); }
-  const change = shared.get('lastChange');
-  return buildContext({ workspace: state.workspace, projects, grantState: shared.get('grant'), node: shared.get('node'), lastChange: change && change.book === book ? change : null });
+  const node = shared.get('node');
+  return buildContext({ workspace: state.workspace, projects, grantState: shared.get('grant'), node, lastChange: await latestChange(book, node) });
+}
+
+/**
+ * The focused node's latest change, read from Frige (the owner) when the turn is sent, so Igor can
+ * compare or undo it whatever widgets are mounted. The live M3 acceptance found that a studio
+ * without the revision widget left Igor no change to undo. Falls back to the revision widget's
+ * copy only if Frige cannot answer; a failure omits the field rather than guessing.
+ * @param {string | null} book  Frige book id of the workspace project.
+ * @param {{ book?: string, node?: string } | null} node  The manuscript widget's loaded node.
+ * @returns {Promise<object | null>} `{book, contract, node, status}` or null.
+ */
+async function latestChange(book, node) {
+  if (!book || !node?.node || node.book !== book) return null;
+  try {
+    const latest = latestContractFor(await frige('/project/contracts', book, { query: { node: node.node }, timeout: 5_000 }), node.node);
+    if (!latest) return null;
+    const contract = await frige(`/contracts/${encodeURIComponent(latest.id)}`, book, { timeout: 5_000 });
+    const change = changeForNode(contract, node.node) ? lastChangeOf(contract, node.node) : null;
+    return change ? { book, ...change } : null;
+  } catch {
+    const published = shared.get('lastChange');
+    return published && published.book === book && published.node === node.node ? published : null;
+  }
 }
 
 /** Page state. */
