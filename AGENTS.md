@@ -114,7 +114,7 @@ to its replacement only when that replacement's gate passes.
 | Current rule | Purpose | Replacement | Gate |
 | --- | --- | --- | --- |
 | Frige AI edits need per-proposal author acceptance | Authorial authority; visible change; no silent loss | Class B edits under the author's recorded standing grant, with base revision, diff, provenance and one-step restore; stale writes still fail | Grant and restore verified locally in milestone 3 (`verify:editorial`, 2026-11-30). Production use follows an authorized release; without a grant, per-edit acceptance stands |
-| Hermes toolsets stay empty; the live connection is conversational-only | The model must never reach a shell, files or network on the VM | Igor's reply carries typed operation requests as `stex.hermes.turn.v1` `proposal` events whose payload is a `protocol/<owner>/` schema; the owning service validates, authorizes and applies them; nothing executes inside Hermes | Hermes tools stay off until an OS/container boundary passes executable negative tests |
+| Hermes toolsets stay empty; the live connection is conversational-only | The model must never reach a shell, files or network on the VM | Canonical STEX changes travel as typed operation requests in `stex.hermes.turn.v1` `proposal` events, validated and applied by the owning service. D-035 adds sandboxed Hermes tools for `igor` and `frige`: skills, memory, session search, todo, clarify, and terminal, file and code execution in the no-network, no-mount Docker backend | A gateway's tools go live only after `verify-tool-isolation.sh` passes on the VM's actual runtime and that gateway's `*_TOOLS=verified` acknowledgement is added. `web`, `cronjob`, `delegation` and `browser` stay off, and `knowledge` stays conversational |
 | Four profiles (D-032) | One agent per application; Knowledge is internal | Igor, Knowledge and an owner-only Master; Frige and Seaxneat expertise becomes skills and tools | Functional parity plus security tests (milestone 5). D-032 stands until then |
 | `/home/` is the signed-in command center | Honest navigation | Igor's conversation and workspace become the signed-in landing | The workspace passes acceptance; the command center stays reachable |
 | Pantheon adds no shared operational store | No duplicated engine state | Saved workspaces are presentation records with one owner named by `protocol/workspace/` | Permanent |
@@ -156,7 +156,7 @@ parity.
 | --- | --- | --- |
 | **Agent** | A persistent reasoning identity with its own security and operating boundary | Igor is the primary agent. Knowledge stays where its internal boundary helps, and Master is the editor-only profile (D-033). Add one only for a demonstrated need for separate identity, authority, isolation or independently managed context, recorded as a decision. Never add one for a discipline, application or procedure. "NOUS" is Nous Research, not a profile |
 | **Skill** | A reusable procedure: instructions, templates, examples, checks and recovery steps | Native Hermes `SKILL.md` format under `stex-igor/hermes/skills/`. A skill grants nothing and never bypasses a tool's permission. Keep it narrow enough to test and compose |
-| **Tool** | A typed executable capability | The only unit of authority. Today Igor's tools are typed operations applied by their owning service (`protocol/<owner>/`). Hermes toolsets stay off until their isolation gate passes |
+| **Tool** | A typed executable capability | The only unit of authority. Canonical changes are typed operations applied by their owning service (`protocol/<owner>/`). Hermes sandbox tools (D-035) reach no STEX file, secret or network |
 | **Project** | Durable context: instructions, documents, conversations, resources and saved workspaces | References engine records, never copies them |
 | **Workspace** | A composed arrangement of registered widgets | A skill may declare the widgets it prefers. Igor composes the workspace while it runs the skill |
 | **Knowledge** | The Obsidian second brain and governed projections | Durable information with provenance, never a copy of engine state |
@@ -343,10 +343,14 @@ lock, telemetry store, or credential store, and no A0 workflow requires it.
   activated. Skills and bounded temporary workers create no persistent
   identities. Profiles hold discipline expertise and reference-only working
   knowledge, never competing engine state or shared Knowledge Base. Models are
-  selectable independently of profile identity. Native Hermes delegation and
-  temporary workers remain disabled; all CLI/API toolsets remain empty. An
-  installed skill is not an active capability: with empty toolsets the model
-  is offered none. Profile checks and CI/release proof are separate gates.
+  selectable independently of profile identity. Native Hermes delegation,
+  temporary workers, `cronjob`, `web` and `browser` remain disabled.
+  [D-035](docs/program/DECISIONS.md) gives the `igor` and `frige` API
+  toolsets skills, memory, session search, todo, clarify, and sandboxed
+  terminal, file and code execution, behind the isolation gate.
+  `knowledge` and every CLI toolset stay empty. Memory and session search
+  are shared by everyone using a profile (owner-accepted risk). Profile
+  checks and CI/release proof are separate gates.
 - Each online profile has its own Hermes gateway, used only after its own
   tool-negative turn passed and its `verified` acknowledgement was added. Igor
   may consult Knowledge at most once per turn; the inference service runs it,
@@ -373,9 +377,12 @@ lock, telemetry store, or credential store, and no A0 workflow requires it.
   `OPENROUTER_API_KEY` and the upstream `API_SERVER_KEY` belong only in the
   ignored upstream Hermes environment.
 - Upstream Hermes may expose terminal, filesystem, web, scheduling, and
-  delegation tools. A live STEX connection is conversational-only until an
-  OS/container boundary is verified with executable negative tests; a prompt
-  or request-level `tools: []` is not that boundary.
+  delegation tools. A gateway gets tools only after
+  `stex-igor/deploy/hermes/verify-tool-isolation.sh` passes on that VM's
+  runtime (executable negative tests, with no model call). A prompt or
+  request-level `tools: []` is not that boundary. Without the gateway's
+  `*_TOOLS=verified` acknowledgement, the inference service keeps the turn
+  conversational-only.
 - Outages and fake results are labelled as such and never mutate canonical
   state implicitly. TexGraph v3 endpoints are compatibility adapters over
   `stex.hermes.turn.v1`; retired provider-roster endpoints stay `410 Gone`.
