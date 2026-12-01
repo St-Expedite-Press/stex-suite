@@ -216,3 +216,25 @@ Owner-authorized release of D-032 (four Hermes profiles; Frige and Knowledge gat
   - **Acceptance.** Each read-back shows `platform_toolsets.cron = []`.
   - **Status (2026-11-30):** awaiting the owner. Automated SSH from the
     development session was not permitted.
+
+## Igor generation 34 on 2026-12-01 (D-034 milestone 3)
+
+- **Release.** stex-igor PR 24 merged as `37368dc` after these
+  preconditions:
+  - the bounded live-model acceptance passed;
+  - an independent release review found GO, with its conditions met;
+  - a review of the later delta, with findings fixed;
+  - trusted CI was green.
+- **Deploy.** The workflow installed the release, health-checked it, and
+  verified generation 34 as the active release.
+- **What changed in production.**
+  - The inference service now loads the six trusted skills from
+    `inference/hermes-skills` at startup; the health check passing confirms
+    it.
+  - It accepts the `stex-frige` block and the context envelope only for
+    turns sent with `surface: "workspace"`.
+  - Existing users' turns are unchanged.
+  - Hosted Pantheon does not send the workspace surface yet, so nothing new
+    is exercised in production.
+- **Still pending.** The owner's re-apply of the cron toolset pin, recorded
+  under generation 33.
