@@ -1,0 +1,169 @@
+# Program: reform the repository to the Engineering Handbook (D-038)
+
+**State:** adopted by the owner on 2026-12-01
+([D-038](DECISIONS.md#d-038--the-stex-engineering-handbook-is-the-target-plan)).
+
+Local development on branches is authorized. Each of these needs the
+owner's authorization for the named operation:
+
+- pushes, pull requests and merges;
+- deployment and VM inspection;
+- paid calls;
+- credential changes;
+- production data migration;
+- deletion of canonical material.
+
+An automatic task loop may run only already-authorized local work.
+
+- **Requirements:** the [MVP specification](../product/mvp.md) (`MVP-…` ids).
+  The full handbook is private and kept locally (see the
+  [charter](../../AGENTS.md#engineering-handbook-d-038)). Tasks cite it as
+  "handbook Part N" only where the specification has no requirement id.
+- **This file** holds the baseline, the integration path, the gap ledger,
+  the task graph and the handoff. Evidence goes in `docs/verification/`.
+
+## How to continue
+
+Each session runs one increment of the charter's work loop.
+
+1. **Orient.** Read the charter, this file and the specification sections
+   the task cites. Check `git status` in both repositories, and preserve
+   anything uncommitted.
+2. **Pick a task.** Take the first `READY` task whose dependencies are
+   `ACCEPTED`. If none is ready, report the blocking decision.
+3. **Do the increment.** Make the smallest change with a check that can
+   fail. Verify it narrowest first, update the owning documents, and get an
+   independent review for meaningful changes.
+4. **Record it.** Move the task's status here, note its commit, and add
+   evidence under `docs/verification/`. Update the handoff.
+5. **Stop when you must.** Stop and ask when the next step needs an
+   authorization listed in D-038 or crosses a gate in the charter's table.
+
+**Igor tasks** proceed from a committed Igor revision in a separate
+worktree. Record its base SHA here. Run `git worktree list` first, and never
+run `git submodule update` in a suite worktree. The owner's uncommitted
+edits in the `stex-igor` submodule stay untouched. A task is `BLOCKED` on
+them only when it needs what they contain.
+
+Statuses: `BLOCKED`, `READY`, `ACTIVE`, `REVIEW`, `ACCEPTED`, `FAILED`.
+
+## Baseline (2026-12-01)
+
+| Repository | Branch | Base | Notes |
+| --- | --- | --- | --- |
+| stex-suite | `program/handbook-mvp` | `main` (`5ad5fc5`) | The clean line for this program. `private/engineering-handbook` (`8ecc382`) is kept locally only: it commits the full handbook and must never be pushed |
+| stex-igor | detached at the suite pin | `37368dc` (same pin on `main` and on the house-style branch) | The owner's uncommitted edits in 33 files. They include the Igor half of D-036 (the `import` operation validator and upload outlines in `apps/igor/server/frige-operations.mjs` and `workspace-context.mjs`) and a D-035 tool budget in `inference.mjs`. Preserved, never touched |
+
+## Integration path (the owner's question 4, audited 2026-12-01)
+
+**H0.1 stands on its own.** Rebuilt on `main`, it needs nothing from
+`feat/tools-import-house-style`:
+
+- **Text:** applying the H0.1 diff to `main` conflicts only in
+  `DECISIONS.md`, where D-038 was appended right after D-037.
+- **Code:** H0.1 changes no code.
+- **References:** its mentions of D-035–D-037 were wording, and are now
+  removed.
+
+The branch itself has two technical dependencies that decide the merge
+order:
+
+1. **Its Igor half is uncommitted.** The suite side of D-036 (the Frige
+   `import` operation) needs Igor's validator to accept `import` and the
+   context envelope's `attachments`. Today those exist only as the owner's
+   uncommitted stex-igor edits. The branch cannot integrate end to end until
+   they are committed in stex-igor and the suite pin moves.
+2. **It adds two auto-apply paths** (A4 and A5 in the
+   [H2.3 map](../verification/h2.3-apply-path-map.md)).
+
+Either merge order works, with one consequence each:
+
+- **Branch first:** H2.3 then covers A4 and A5 in the same change.
+- **H2.3 first:** the branch must be brought under Apply before it merges.
+
+**D-038 numbering:** D-038 sits after D-034 here. When the branch merges,
+place its D-035–D-037 entries before D-038. That is a one-hunk conflict.
+
+**Before any public push:** verify the pushed branch's entire history with
+`git log --all-match -p` or `git rev-list` plus `git ls-tree` over every
+commit. It must hold neither handbook file and no newly private material.
+Note that `main` already tracks the VM name or Igor hostname in 7 files
+under `docs/verification/`, `protocol/igor/README.md` and
+`scripts/verify/verify-editorial-live.mjs`. Those predate D-038 and need
+the owner's decision before a public push.
+
+## Gap ledger: target against the current tree
+
+This is a first pass. Task H0.2 refines it into a per-path migration ledger.
+
+| Area | Target (spec id) | Current state | Task |
+| --- | --- | --- | --- |
+| Docs index and MVP spec | `docs/README.md`, `docs/product/mvp.md` | Added | H0.3 |
+| Development roles | Canonical roles in `docs/operations/`; thin `.claude/agents/` and `.codex/agents/` | `.codex/agents/` has explorer and reviewer only | H0.4 |
+| Workspace and commands | `STEX.code-workspace` template, `.vscode/`, `doctor`, `bootstrap`, `up`, `down`, `check`, `verify mvp` | `scripts/dev/` prerequisite checks and `dev-alpha.mjs` | H0.5 |
+| Wire contracts | Decision, association, retrieval, selection, job, receipt event | Workspace, Frige, Hermes, knowledge, projects and vault contracts exist | H1.1 |
+| Suite projects | MVP-13, MVP-14, project record | `backend/stex/platform/projects/` without aliases or discovery | H1.2 |
+| Igor Python backend | MVP-100 | Igor and inference are Node | H1.3 |
+| Picker landing | MVP-10–MVP-12 | `/home/` command center | H1.4 |
+| Decisions and continuation | MVP-50–MVP-54, Job | None | H2.1, H2.2 |
+| Explicit Apply | MVP-40–MVP-45 | Grant auto-apply (A1–A3 on `main`, A4–A5 on the branch) | H2.3 |
+| Knowledge retrieval | MVP-20–MVP-27 | Tool-free consultation | H3.x |
+| Frige Python API | MVP-80–MVP-83, MVP-100, MVP-103 | Frige is Node | H4.x |
+| Composition | MVP-90–MVP-93 | `stex.workspace.v1` without pin or bind | H4.3 |
+| Graph loop | MVP-70–MVP-73 | Metadata-only journal and contributions | H5.x |
+| Book vault | MVP-30–MVP-35, MVP-60–MVP-66 | `manuscript/` canonical; `protocol/vault` v0 | H6.x |
+| Profiles | MVP-1 | Four profiles | H7.1 |
+
+## Task graph
+
+| Id | Task | Spec | Depends on | Status |
+| --- | --- | --- | --- | --- |
+| H0.1 | Handbook adopted (D-038), charter supersession table, this program. Rebuilt public-safe on `program/handbook-mvp` | — | — | ACCEPTED (owner, 2026-12-01, as the local planning baseline) |
+| H0.2 | Per-path migration ledger for both repositories | — | H0.1 | READY |
+| H0.3 | `docs/README.md` index and consolidated `docs/product/mvp.md` | all | H0.1 | REVIEW |
+| H0.4 | Canonical delegation roles; thin `.claude/agents/` and `.codex/agents/`; `test:instructions` covers both | — | H0.1 | READY |
+| H0.5 | Workspace template, `.vscode/` tasks, `doctor` and `bootstrap`, synthetic `up` and `down` | MVP-104 | H0.1 | READY |
+| H0.6 | Reconcile the Igor charter (two MVP profiles, Python, sibling checkout) | MVP-1, MVP-100 | H0.1. **Blocked:** `stex-igor/AGENTS.md` and `hermes/AGENTS.md` carry the owner's uncommitted edits | BLOCKED |
+| H1.1 | Wire contracts: decision, association, retrieval, selection, job, receipt event, with fixtures | §4, §6, §8 | H0.3 | READY |
+| H1.2 | Suite projects: aliases, resource links, discovery and resolve, idempotent creation | MVP-13, MVP-14 | H1.1 | BLOCKED |
+| H1.3 | Python Igor backend scaffold with Node parity fixtures. Separate Igor worktree from `37368dc`; does not need the uncommitted edits | MVP-100 | H1.1 | BLOCKED |
+| H1.4 | Picker landing; splash unchanged | MVP-10, MVP-94 | H1.2 | BLOCKED |
+| H2.1 | Durable association, decisions and continuation | MVP-50, MVP-51, Job | H1.3 | BLOCKED |
+| H2.2 | Decision cards, active project, switch control | MVP-50–MVP-53 | H2.1, H1.4 | BLOCKED |
+| H2.3 | Explicit Apply everywhere. **Map delivered:** [h2.3-apply-path-map.md](../verification/h2.3-apply-path-map.md). Behavior changes wait for the owner's review of the map and tests R1–R9 | MVP-40–MVP-45 | Owner review | REVIEW |
+| H3.1 | Suite graph reads: discover, search, traverse, resolve | MVP-21, MVP-73 | H1.2 | BLOCKED |
+| H3.2 | Mediated Knowledge retrieval; trace of retrieval before selection | MVP-20–MVP-26 | H3.1, H1.3 | BLOCKED |
+| H3.3 | Deterministic Frige tooling selector | MVP-27 | H3.2 | BLOCKED |
+| H4.1 | `backend/stex/frige/`: reads, revise, undo, receipts, with Node parity | MVP-43, MVP-100 | H1.1, H2.3 | BLOCKED |
+| H4.2 | Proof runner bound to the exact revision | MVP-61, MVP-103 | H4.1 | BLOCKED |
+| H4.3 | Conversation-bound composition: pin, bind, atomic batches | MVP-90, MVP-91 | H1.1 | BLOCKED |
+| H5.1 | Decision and receipt ingestion, outbox, replay | MVP-70, MVP-71 | H2.1, H4.1 | BLOCKED |
+| H5.2 | Withdrawal, erasure, restore checks | MVP-72 | H5.1 | BLOCKED |
+| H6.1 | Frige vault adapter on a fixture vault: intents, atomic replace, recovery | MVP-31–MVP-34, MVP-80–MVP-82 | H4.1 | BLOCKED |
+| H6.2 | Conflicts, proof branches, comparison, save to vault | MVP-60–MVP-66 | H6.1, H4.2 | BLOCKED |
+| H6.3 | Per-book cutover dry run, with the owner's approval per real book | MVP-35 | H6.2 | BLOCKED |
+| H7.1 | Two-profile cutover after parity and isolation checks; Master stays deferred | MVP-1 | H3.3 | BLOCKED |
+| H8.1 | Move and delete manifest; retire superseded Node routes and documents | — | H4–H7 | BLOCKED |
+| H9 | Staging, restore rehearsal, Python cutover (needs the owner's authorization) | §12 | H1–H8 | BLOCKED |
+
+## Open questions for the owner
+
+1. **H2.3:** review the [map](../verification/h2.3-apply-path-map.md):
+   - its classification of out-of-scope author paths;
+   - regression tests R1–R9;
+   - the proposed smallest change: grants authorize proposals, not
+     acceptance.
+2. **Merge order:** merge order for `feat/tools-import-house-style`, given
+   that its Igor half is uncommitted (see the integration path above).
+3. **Public material:** the 7 files on `main` that already name the VM or
+   Igor hostname. Should they be kept private before a public push?
+
+## Handoff
+
+- **2026-12-01:** the owner accepted H0.1 as the local planning baseline.
+  It was rebuilt public-safe on `program/handbook-mvp`, with the full
+  handbook kept local and excluded. H0.3 is drafted for review. The H2.3 map
+  is delivered with its regression-test plan, and no behavior has changed.
+  Nothing has been pushed.
+- **Next ready tasks:** H0.2, H0.4, H0.5 and H1.1. H2.3's implementation
+  waits for the owner's review.

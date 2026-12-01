@@ -11,6 +11,7 @@ private Igor repository and Git LFS media.
 
 | Start here | What you can find |
 | --- | --- |
+| [Documentation index](docs/README.md) | Where every current document lives, starting with the [MVP specification](docs/product/mvp.md) (D-038) |
 | [Whitepaper](docs/WHITEPAPER.md) | Directory map, architecture and deployment boundaries |
 | [User manual](docs/USER-MANUAL.md) | Pantheon, Frige, Seaxneat, Igor and Graph workflows |
 | [Developer guide](docs/DEVELOPER-GUIDE.md) | Authorized setup, development agents, commands and tests |

@@ -748,6 +748,53 @@ the coordinating agent's defaults and stand until the owner says otherwise.
 - **Affects:** both root charters, `stex-igor/hermes/`, the inference
   service, Pantheon's workspace, and Frige (standing grants, milestone 3).
 
+## D-038 — The STEX Engineering Handbook is the target plan
+
+- **Decided by:** owner, 2026-12-01: "Persist this at the root of the repo
+  and continuously reform the repo until it achieves this plan." The owner
+  refined this the same day after reviewing the first increment.
+- **Decision.**
+  - **Target.** The owner's Engineering Handbook (Parts I–XIV) is the target
+    plan. Its public-safe digest is the [MVP specification](../product/mvp.md).
+    The [handbook program](HANDBOOK-PROGRAM.md) tracks the reform.
+  - **The handbook stays private.** The full handbook and its internal
+    deployment details stay out of every tracked file and every pushed
+    history. Maintainers keep it locally, excluded from Git.
+  - **Before a public push.** Verify that the branch's entire history
+    excludes the handbook and every other private item. Rebuild public
+    changes on a clean branch when needed.
+  - **Authority to work.** Local development on branches is authorized.
+    Each of these still needs the owner's authorization for the named
+    operation:
+    - pushes, pull requests and merges;
+    - deployment and VM inspection;
+    - paid model calls;
+    - credential changes;
+    - production data migration, including moving any real manuscript into
+      a vault;
+    - deleting canonical material.
+  - **Automatic loops.** An automatic task loop may run only
+    already-authorized local work.
+  - **Profiles.** Igor and Knowledge are the two MVP profiles. Master
+    (D-033) is carried forward as a deferred editor-only proposal. The
+    existing profiles stay until the two-profile cutover passes parity and
+    isolation checks.
+  - **Explicit Apply.** Explicit Apply is adopted at once for new work, and
+    it is more protective than D-033 class B. Existing paths that make an
+    edit canonical without it are mapped first (task H2.3). Their behavior
+    changes only after the owner reviews the map and its regression tests.
+  - **Igor work.** The owner's uncommitted Igor edits stay untouched. Igor
+    tasks that can proceed from a committed revision use a separate worktree
+    with a recorded base. Only tasks that actually depend on the uncommitted
+    edits are flagged as blocked.
+  - **Supersession.** Where the handbook revises a charter rule, the current
+    rule stays in force until its gate passes. The
+    [root charter](../../AGENTS.md#engineering-handbook-d-038) lists each
+    rule and its gate.
+- **Affects:** both root charters, `protocol/` (new versioned contracts),
+  `backend/`, Frige, Pantheon, Igor and inference, Hermes profiles, and the
+  documentation tree.
+
 ## Open decisions for the owner
 
 See [the handoff](HANDOFF.md#current-work).

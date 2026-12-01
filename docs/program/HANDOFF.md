@@ -12,6 +12,13 @@
 
 ## Current work
 
+**Since 2026-12-01 the repository is being reformed to the
+Engineering Handbook, through its public digest, the [MVP specification](../product/mvp.md)
+([D-038](DECISIONS.md#d-038--the-stex-engineering-handbook-is-the-target-plan)).**
+Resume from the [handbook program](HANDBOOK-PROGRAM.md): its task graph,
+open owner questions and handoff take precedence over the earlier
+next-wave stages below. Those stages remain as history.
+
 The next-wave program starts from the [reconciled baseline](../verification/next-wave-a-reconciliation.md)
 and the [resource and knowledge model](../architecture/resource-model.md).
 The earlier [persistent-workspaces plan](PERSISTENT-WORKSPACES.md) records
