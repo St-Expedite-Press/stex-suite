@@ -83,9 +83,29 @@ pass after it.
 
 ## Live-model acceptance
 
-**State: run once on 2026-11-30, remote-gateway route. The live model
-behaved correctly on all four turns. The run failed on a product defect,
-which is now fixed; a confirming rerun awaits the owner's authorization.**
+**State: PASS on 2026-12-01 (third run, remote-gateway route, `397ccae`).**
+The model chose correctly on every turn, and every owner-state check
+passed:
+
+- **Arrange:** `project` and `studio`.
+- **Distractor:** no operation, and owner state was unchanged.
+- **Revise:**
+  - The model sent `revise` and `proof`, and opened the proof widget.
+  - Frige accepted the change under the grant (`decidedBy.via = grant`,
+    with a journal revision of role `grant`).
+  - Only line 4 changed, with indentation and Unicode intact.
+  - The proof is current.
+- **Undo:** the model sent `revert`, using the latest change that Pantheon
+  now reads from Frige. The source equals the original bytes and hash.
+- **Isolation:** the run's one Hermes session was deleted and verified
+  gone, and no proxy request was blocked or refused.
+- **Spend:** $0.0608 for 4 requests.
+- **Across all three runs:** production key usage went from $0.2061 to
+  $0.4100. Because the key is shared with production, $0.204 is an upper
+  bound on the test's spend, within the owner's $1.
+- **What it shows:** one sample, not a reliability estimate.
+
+The first two runs are recorded below.
 
 The run used the production `hermes-igor` gateway (Hermes `e76fbd80`, model
 `x-ai/grok-4.7` via OpenRouter) through an IAP tunnel, with the candidate M3
