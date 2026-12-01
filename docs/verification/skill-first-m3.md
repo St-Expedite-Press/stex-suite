@@ -83,9 +83,51 @@ pass after it.
 
 ## Live-model acceptance
 
-**State: NOT YET RUN.** The harness is built and its refusals and keyless
-container boot are checked; no provider call has been made. It needs the
-owner's authorization for a paid call.
+**State: run once on 2026-11-30, remote-gateway route. The live model
+behaved correctly on all four turns. The run failed on a product defect,
+which is now fixed; a confirming rerun awaits the owner's authorization.**
+
+The run used the production `hermes-igor` gateway (Hermes `e76fbd80`, model
+`x-ai/grok-4.7` via OpenRouter) through an IAP tunnel, with the candidate M3
+code running locally.
+
+- **Preflight: PASS.** It checked:
+  - the tunnel, `/health`, and an authenticated `/v1/models`;
+  - `/v1/toolsets`, with none enabled;
+  - the profile read-back: cli and api_server `[]`, memory off,
+    background review off;
+  - the VM-side spend read.
+- **Isolation.**
+  - The one Hermes session the run created was deleted and confirmed gone.
+  - No proxy request was blocked or refused.
+  - The production inference service was not involved.
+- **Spend.**
+  - $0.0786 for 4 model requests. Production key usage went from $0.2061
+    to $0.2847, and the key has no provider-side limit.
+  - The enforced upper bound was $19.69, which the owner accepted, with a
+    $1 abort.
+
+| Turn | Model's own choice | Result |
+| --- | --- | --- |
+| Set up Fletcher for revision | `project` and `studio: editorial`. It also said it could not propose edits before a revise grant existed | Appropriate. The manuscript widget mounted |
+| Distractor ("what is this poem about") | No operation | Appropriate. Owner state was unchanged |
+| Tighten the hawk line and show a proof | A `revise` (one anchored edit), a `proof`, and opening the proof widget | Accepted under the grant and built. Only line 4 changed, with indentation and Unicode intact. A journal revision has role `grant`. The proof is current |
+| Undo | No operation. The model said the context had no latest change and that it would not invent one | Correct behaviour, but it exposed a defect |
+
+**The defect (fixed in `d9059b7`).**
+
+- **Cause.** The context envelope carried the latest change only while a
+  revision widget was mounted, and the model chose the Editorial studio,
+  which has none. That broke the charter's rule that authoritative state
+  comes from services.
+- **Fix.** Pantheon now reads the focused node's latest change from Frige
+  when each turn is sent.
+- **Harness change.** The run's widget-attribution check failed for the
+  same reason. The harness now checks attribution at the owner
+  (`decidedBy.via = grant`), and checks the widget text only when one is
+  mounted.
+- **Regression check.** `test:pantheon` and `verify:editorial` pass after
+  the fix.
 
 `scripts/verify/verify-editorial-live.mjs` repeats the workflow with natural
 prompts that name no blocks, operations or ids: set up the Fletcher book for
