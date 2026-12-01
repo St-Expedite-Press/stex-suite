@@ -15,9 +15,16 @@
 import { el, preserveFocus, showState } from './dom.js';
 import { getRegistry, getRevisions, getWorkspace, postOperations, postRestore, WorkspaceError } from './api.js';
 import { gridPlacement, isOperationId, isWorkspace, moveBy, newOperationId, operations, resizeBy, sameGeometry, stackedOrder, undoTarget, userBatch } from './model.js';
+import { buildContext, frigeBookId, latestChangeFromOwner } from './model.js';
+import { frige } from './frige-api.js';
+import { createFrigeSession } from './frige-session.js';
+import { createStore } from './store.js';
 import { mountIgor } from './widget-igor.js';
 import { mountManuscript } from './widget-manuscript.js';
+import { mountProof } from './widget-proof.js';
 import { mountProjects } from './widget-projects.js';
+import { mountRevision } from './widget-revision.js';
+import { loadAll } from '../projects.js';
 
 const WORKSPACE_ID = 'home';
 
@@ -26,9 +33,56 @@ export const renderers = {
   'igor.conversation': mountIgor,
   'projects.navigator': mountProjects,
   'frige.manuscript': mountManuscript,
+  'frige.revision': mountRevision,
+  'frige.proof': mountProof,
 };
 
 const root = document.getElementById('workspace-root');
+
+/**
+ * Page-level shared state, explicit keys only: "grant" (active Frige grant state for a book, see
+ * frige-session.js), "node" (the manuscript's loaded piece `{book, node, title, hash, source}`) and
+ * "lastChange" (the revision widget's latest change `{book, contract, node, status}`). Widgets
+ * ask each other to reload with shared.refresh(['manuscript' | 'revision' | 'proof']).
+ */
+const shared = createStore();
+const frigeSession = createFrigeSession(shared);
+/** Projects for the context envelope, loaded once on first use from the same loader as the navigator. */
+let projectsPromise = null;
+const loadProjects = () => { projectsPromise ||= loadAll().then((data) => data.projects || []).catch(() => { projectsPromise = null; return []; }); return projectsPromise; };
+
+/** Resolves when the grant state for a book is no longer loading (at most 3 s, so a slow Frige never blocks a message). */
+function grantSettled(book) {
+  const done = () => { const grant = shared.get('grant'); return grant?.book === book && grant.status !== 'loading'; };
+  if (done()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = shared.subscribe('grant', () => { if (done()) { stop(); clearTimeout(timer); resolve(); } });
+    const timer = setTimeout(() => { stop(); resolve(); }, 3_000);
+  });
+}
+
+/**
+ * Assembles the context envelope for an Igor turn from owner responses on this page only.
+ * @returns {Promise<{ envelope: object, passageOmitted: 'too-long' | 'too-large' | null }>}
+ */
+async function context() {
+  const projects = await loadProjects();
+  const book = frigeBookId(state.workspace.project);
+  if (book) { frigeSession.ensure(book); await grantSettled(book); }
+  const node = shared.get('node');
+  return buildContext({ workspace: state.workspace, projects, grantState: shared.get('grant'), node, lastChange: await latestChange(book, node) });
+}
+
+/**
+ * The focused node's latest change, read from Frige (the owner) when the turn is sent, so Igor can
+ * compare or undo it whatever widgets are mounted. The live M3 acceptance found that a studio
+ * without the revision widget left Igor no change to undo. Falls back to the revision widget's
+ * copy only if Frige cannot answer; a failure omits the field rather than guessing.
+ * @param {string | null} book  Frige book id of the workspace project.
+ * @param {{ book?: string, node?: string } | null} node  The manuscript widget's loaded node.
+ * @returns {Promise<object | null>} `{book, contract, node, status}` or null.
+ */
+const latestChange = (book, node) => latestChangeFromOwner(book, node, frige, shared.get('lastChange'));
 
 /** Page state. */
 const state = { workspace: null, registry: null, undoRevision: null, notice: '' };
@@ -186,7 +240,7 @@ function mountInstance(entry) {
 
 /** The context handed to a widget for one instance. */
 function contextFor(entry) {
-  return { instance: entry, workspace: state.workspace, project: entry.config?.project || state.workspace.project || null, submit, submitIgor };
+  return { instance: entry, workspace: state.workspace, project: entry.config?.project || state.workspace.project || null, submit, submitIgor, shared, frige: frigeSession, context };
 }
 
 /** Reconciles the grid with the current workspace. */
@@ -216,7 +270,12 @@ function render() {
     grid.dataset.empty = ordered.length ? 'false' : 'true';
     emptyNode.hidden = ordered.length > 0;
   });
-  if (studioSelect) studioSelect.disabled = false;
+  if (studioSelect) {
+    studioSelect.disabled = false;
+    // The owner retitles a workspace after the studio it arranged, so the picker follows the record.
+    const current = state.registry?.studios.find((studio) => studio.title === state.workspace.title);
+    if (current && document.activeElement !== studioSelect) studioSelect.value = current.id;
+  }
 }
 
 let emptyNode = null;

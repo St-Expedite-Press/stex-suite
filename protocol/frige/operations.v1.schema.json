@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.frige.operations.v1",
+  "title": "Igor's Frige operations",
+  "description": "A batch of Frige operations proposed in an Igor reply (the `stex-frige` block), relayed by Pantheon's workspace page to `POST /api/stex/publishing/v1/igor/operations?book=<id>`. Frige runs them in order and stops at the first refusal. The operation id makes a repeated submission return the original result.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "operationId", "origin", "operations"],
+  "properties": {
+    "schemaVersion": { "const": "stex.frige.operations.v1" },
+    "operationId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,96}$" },
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "simulated"],
+      "properties": {
+        "kind": { "const": "igor" },
+        "conversation": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+        "message": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+        "simulated": { "type": "boolean", "description": "A simulated revise becomes a pending proposal even under a grant; a simulated revert is refused." }
+      }
+    },
+    "operations": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/$defs/operation" } }
+  },
+  "$defs": {
+    "nodeId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{5,80}$" },
+    "operation": { "oneOf": [{ "$ref": "#/$defs/revise" }, { "$ref": "#/$defs/proof" }, { "$ref": "#/$defs/revert" }] },
+    "revise": {
+      "description": "Anchored edits to one piece at its base hash (the change-contract `edits` form: each `find` occurs exactly once).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "node", "baseHash", "edits"],
+      "properties": {
+        "op": { "const": "revise" },
+        "node": { "$ref": "#/$defs/nodeId" },
+        "baseHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["find", "replace"],
+            "properties": {
+              "find": { "type": "string", "minLength": 1, "maxLength": 20000 },
+              "replace": { "type": "string", "maxLength": 20000 }
+            }
+          }
+        }
+      }
+    },
+    "proof": {
+      "description": "Build a proof of the whole book with the real compiler.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op"],
+      "properties": { "op": { "const": "proof" } }
+    },
+    "revert": {
+      "description": "Undo an accepted change contract on this book (needs revise-source).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "contract"],
+      "properties": {
+        "op": { "const": "revert" },
+        "contract": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" }
+      }
+    }
+  }
+}

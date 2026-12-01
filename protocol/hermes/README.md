@@ -216,6 +216,28 @@ Added by [D-033](../../docs/program/DECISIONS.md), within
 Operations change only presentation state, through the workspace owner
 ([workspace protocol](../workspace/README.md)). No Hermes tool is involved.
 
+**Milestone 3 (D-034).**
+
+- **The context envelope.** A workspace turn may carry
+  `context.workspace`, the `stex.workspace.context.v1` envelope. It is
+  untrusted data inside the context JSON.
+- **The `stex-frige` block.** When the envelope's capabilities include a
+  `frige.*` capability, the service also accepts one fenced `stex-frige`
+  block holding `{"operations": [...]}` in the
+  [`stex.frige.operations.v1`](../frige/operations.v1.schema.json) shapes,
+  at most 4.
+  - A `revise` is kept only when it targets the envelope's `passage.node` at
+    its `passage.hash`, and the capabilities include `frige.revise`.
+  - A `revert` needs `frige.revise`. A `proof` needs `frige.proof`.
+  - Anything else is set aside with a notice.
+  - Kept operations travel as a `proposal` event with payload
+    `{kind: "stex.frige.operations.v1", operations, simulated}`.
+- **The fake transport.** It answers `Simulate frige: <json>` with
+  `simulated: true`.
+- **Skills.** The trusted instructions for a workspace turn also carry the
+  trusted STEX skills from `hermes/skills`: an index, plus the bodies that
+  match the active project's kind, within a fixed budget (D-034).
+
 ## Igor's Knowledge consultation
 
 Added by [D-032](../../docs/program/DECISIONS.md), within

@@ -10,6 +10,8 @@ const fixed = {
   '/settings/models': ['GET', 'PUT'], '/settings/model-catalog': ['GET'],
   // Change contracts (stex.frige.change-contract.v1): history without manuscript text.
   '/project/contracts': ['GET'],
+  // Standing grants and Igor's operations (D-034).
+  '/project/grants': ['GET', 'POST'], '/igor/operations': ['POST'],
 };
 const CONTRACT_ROUTE = /^\/contracts\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(\/revert)?$/;
 // Editorial sessions (D-027): a scope's named conversations. `main` is the scope's first conversation.
@@ -39,6 +41,7 @@ export function publishingRoute(pathname) {
     if (editorial[2] === 'decisions') return editorial[3] ? null : ['GET', 'POST'];
     return editorial[4] ? ['POST'] : ['GET'];
   }
+  if (/^\/project\/grants\/grant_[A-Za-z0-9_-]{8,40}\/revoke$/.test(pathname)) return ['POST'];
   if (/^\/nodes\/[a-z0-9-]+$/.test(pathname)) return ['GET', 'PUT'];
   if (/^\/project\/attachments\/[a-f0-9]{16}\/approve$/.test(pathname)) return ['POST'];
   if (/^\/project\/attachments\/[a-f0-9]{16}\/excerpt$/.test(pathname)) return ['GET'];

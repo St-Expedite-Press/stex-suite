@@ -1,0 +1,259 @@
+/**
+ * Suite acceptance for the first skill-first editorial workflow (D-034 milestone 3, M3-D).
+ *
+ * What it proves, on disposable real processes: Frige, the Python platform API, the stex-igor
+ * inference service on its REMOTE transport, the Igor server and Pantheon, with a synthetic
+ * "Fletcher" book in a temporary directory:
+ *   1. Igor opens the project and arranges the Revision studio from its reply (stex-workspace).
+ *   2. The author grants Igor read and revise on the book (Frige standing grant).
+ *   3. Igor's turn receives the focused passage in its context envelope and the trusted STEX
+ *      skills in its instructions, and is offered no tools.
+ *   4. Igor's reply revises the passage and asks for a proof (stex-frige): Frige accepts it under
+ *      the grant (decidedBy, a journal revision with role grant), the revision widget shows the
+ *      diff, and the proof is built by real LuaLaTeX for the accepted source.
+ *   5. Igor undoes the change: the source returns to the original bytes and hash.
+ *   6. After the author revokes the grant, the passage is withheld from Igor and a revise is left
+ *      pending, never applied.
+ *
+ * Limits — read before citing: the "Hermes" here is a scripted local stub gateway that answers
+ * from the request's context; it proves the inference service's remote path, parsing, skill
+ * delivery and every owner's enforcement, NOT that a live model writes good operations. The
+ * remote-transport acknowledgements (isolation verified, conversational-only) are set only for
+ * this loopback stub. Local single-user mode; hosted actors are covered by unit tests. Simulated
+ * (fake-transport) revisions staying pending is covered by Frige's unit tests.
+ *
+ *   corepack pnpm verify:editorial [--out <directory>]
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import http from 'node:http';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launchBrowser, outDirectoryFromArgs, page } from './browser/devtools.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const python = path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+const outDirectory = outDirectoryFromArgs('stex-editorial-verification');
+const secret = 'verify-editorial-shared-secret-0123456789';
+const hawk = '# The Hawk\n\nOver the barley field at noon\n    the hawk turned once above the barley\nand Æthelflǣd watched it go.\n';
+const field = '# Second Field\n\nA quiet second piece.\n';
+
+/** Reserves and releases an available loopback port. */
+const freePort = () => new Promise((resolve, reject) => {
+  const server = net.createServer().once('error', reject);
+  server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
+});
+
+/** Waits until `url` answers below 500, or throws when the child exits or 60 s pass. */
+async function ready(url, child, name) {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw new Error(`${name} exited early (${child.exitCode}).`);
+    try { if ((await fetch(url, { signal: AbortSignal.timeout(1_000) })).status < 500) return; } catch { /* not yet */ }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`${name} did not become ready at ${url}.`);
+}
+
+/** Stops a child process and waits for it to exit. */
+const stop = (child) => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once('exit', resolve); child.kill(); });
+
+/**
+ * A scripted stand-in for the Hermes API server: reads the turn's context envelope from the
+ * system messages and answers with the block a model following the skills would write.
+ * @param {object[]} seen  Receives one record per turn for assertions.
+ */
+function stubGateway(seen) {
+  return http.createServer(async (request, response) => {
+    const json = (status, value) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)); };
+    if (request.method !== 'POST') return json(200, { status: 'ok', data: [] });
+    let raw = ''; for await (const part of request) raw += part;
+    const body = JSON.parse(raw);
+    const system = body.messages.filter((message) => message.role === 'system').map((message) => String(message.content)).join('\n');
+    const line = system.split('\n').reverse().find((text) => text.startsWith('{"product"'));
+    const envelope = line ? JSON.parse(line).context?.workspace ?? null : null;
+    const user = String(body.messages.filter((message) => message.role === 'user').at(-1)?.content ?? '');
+    seen.push({ user, envelope, skills: /frige-editorial-revision/.test(system) && /stex-workspace-composition/.test(system), tools: body.tools ?? null, toolChoice: body.tool_choice ?? null });
+    const block = (fence, value) => `\n\n\`\`\`${fence}\n${JSON.stringify(value)}\n\`\`\``;
+    let content = 'Understood.';
+    if (/open .*fletcher/i.test(user)) {
+      const project = envelope?.projects?.find((entry) => /fletcher/i.test(entry.title))?.reference;
+      content = project ? `Opening Fletcher in the Revision studio.${block('stex-workspace', { operations: [{ op: 'project', project }, { op: 'studio', studio: 'revision' }] })}` : 'I cannot find that project.';
+    } else if (/revise/i.test(user)) {
+      const passage = envelope?.passage;
+      content = passage
+        ? `I will tighten the hawk's line and build a proof.${block('stex-frige', { operations: [{ op: 'revise', node: passage.node, baseHash: passage.hash, edits: [{ find: 'the hawk turned once', replace: 'the hawk wheeled once' }] }, { op: 'proof' }] })}`
+        : 'I cannot see the passage: there is no read grant for this book.';
+    } else if (/undo/i.test(user)) {
+      const contract = envelope?.lastChange?.contract;
+      content = contract ? `Undoing that change.${block('stex-frige', { operations: [{ op: 'revert', contract }] })}` : 'There is no change to undo.';
+    }
+    json(200, { id: `stub-${seen.length}`, object: 'chat.completion', model: body.model || 'stub', choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+  });
+}
+
+/** Runs the acceptance workflow and exits non-zero on any failed check. */
+async function main() {
+  const sync = spawnSync('uv', ['sync', '--frozen'], { cwd: root, stdio: 'inherit' });
+  if (sync.status !== 0 || !existsSync(python)) throw new Error('uv sync --frozen failed; the platform environment is unavailable.');
+  if (spawnSync('lualatex', ['--version'], { stdio: 'ignore' }).status !== 0) throw new Error('LuaLaTeX is required: the proof must be real.');
+  await mkdir(outDirectory, { recursive: true });
+  const data = await mkdtemp(path.join(os.tmpdir(), 'stex-verify-editorial-'));
+  const book = path.join(data, 'books', 'fletcher');
+  await mkdir(path.join(book, 'manuscript'), { recursive: true });
+  await writeFile(path.join(book, 'README.md'), '# Fletcher (synthetic)\n');
+  await writeFile(path.join(book, 'manuscript', 'Programme.md'), '# Programme\n\n- [The Hawk](The_Hawk.md)\n- [Second Field](Second_Field.md)\n');
+  await writeFile(path.join(book, 'manuscript', 'The_Hawk.md'), hawk);
+  await writeFile(path.join(book, 'manuscript', 'Second_Field.md'), field);
+
+  const seen = [];
+  const gateway = stubGateway(seen);
+  const ports = Object.fromEntries(await Promise.all(['pantheon', 'igor', 'inference', 'frige', 'platform', 'seaxneat', 'gateway'].map(async (name) => [name, await freePort()])));
+  const origin = (name) => `http://127.0.0.1:${ports[name]}`;
+  await new Promise((resolve) => gateway.listen(ports.gateway, '127.0.0.1', resolve));
+  const quiet = { stdio: ['ignore', 'pipe', 'pipe'] };
+  const logs = [];
+  /** Starts a Node service from a directory with extra environment, keeping its output for diagnosis. */
+  const node = (name, directory, env) => {
+    const child = spawn(process.execPath, ['server.mjs'], { cwd: path.join(root, directory), ...quiet, env: { ...process.env, ...env } });
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => logs.push(`[${name}] ${chunk}`));
+    return child;
+  };
+  const children = {
+    frige: node('frige', 'apps/frige', { STEX_FRIGE_PORT: String(ports.frige), STEX_FRIGE_BASE_PATH: '/frige', STEX_FRIGE_BOOKS_DIR: path.join(data, 'books'), STEX_FRIGE_PROJECT_DIR: path.join(data, 'default'), STEX_PANTHEON_URL: origin('pantheon') }),
+    inference: node('inference', 'stex-igor/services/inference', { STEX_INFERENCE_PORT: String(ports.inference), STEX_INFERENCE_SHARED_SECRET: secret, STEX_INFERENCE_STATE_DIR: path.join(data, 'inference'), STEX_INFERENCE_CATALOG_URL: 'off',
+      STEX_HERMES_TRANSPORT: 'remote', STEX_HERMES_URL: origin('gateway'), STEX_HERMES_API_KEY: 'verify-stub-gateway-key', STEX_HERMES_ISOLATION: 'verified', STEX_HERMES_TOOL_POLICY: 'conversational-only' }),
+    igor: node('igor', 'stex-igor/apps/igor', { STEX_IGOR_PORT: String(ports.igor), STEX_IGOR_DATA_DIR: path.join(data, 'igor'), STEX_INFERENCE_URL: origin('inference'), STEX_INFERENCE_SHARED_SECRET: secret, STEX_FRIGE_URL: origin('frige') }),
+    platform: spawn(python, ['-m', 'stex'], { cwd: root, ...quiet, env: { ...process.env, STEX_PLATFORM_PORT: String(ports.platform), STEX_FRIGE_URL: origin('frige'), STEX_SEAXNEAT_URL: origin('seaxneat'), STEX_KNOWLEDGE_DATA_DIR: path.join(data, 'knowledge'), STEX_WORKSPACE_DATA_DIR: path.join(data, 'workspaces') } }),
+    pantheon: node('pantheon', 'apps/pantheon', { STEX_PANTHEON_PORT: String(ports.pantheon), STEX_IGOR_URL: origin('igor'), STEX_FRIGE_URL: origin('frige'), STEX_SEAXNEAT_URL: origin('seaxneat'), STEX_PLATFORM_URL: origin('platform'), STEX_KNOWLEDGE_DATA_DIR: path.join(data, 'pantheon-knowledge') }),
+  };
+  const failures = [];
+  const report = { flows: {}, viewports: [] };
+  const check = (condition, message) => { if (!condition) failures.push(message); return condition; };
+  const base = origin('pantheon');
+  let browser;
+  try {
+    await Promise.all([
+      ready(`${origin('frige')}/frige/api/stex/projects`, children.frige, 'Frige'),
+      ready(`${origin('inference')}/v1/hermes/health`, children.inference, 'Inference'),
+      ready(`${origin('igor')}/ready`, children.igor, 'Igor'),
+      ready(`${origin('platform')}/health`, children.platform, 'Platform API'),
+      ready(`${base}/`, children.pantheon, 'Pantheon'),
+    ]);
+    browser = await launchBrowser();
+    report.browser = browser.browserPath;
+    const tab = await page(browser.devtools);
+    await tab.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    const waitFor = async (expression, timeout = 15_000) => {
+      const end = Date.now() + timeout;
+      while (Date.now() < end) {
+        const value = await tab.evaluate(`(() => { try { return (${expression}); } catch { return false; } })()`).catch(() => false);
+        if (value) return value;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      return false;
+    };
+    const frige = (pathname) => tab.evaluate(`fetch('/frige/api/stex/publishing/v1${pathname}${pathname.includes('?') ? '&' : '?'}book=fletcher').then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))`);
+    const results = () => tab.evaluate(`[...document.querySelectorAll('.ws-frige-result')].map((n) => n.dataset.state)`);
+    const ask = async (text) => {
+      const turns = seen.length;
+      await tab.evaluate(`(() => { const input = document.querySelector('[data-widget="igor.conversation"] .ws-input'); input.value = ${JSON.stringify(text)}; input.dispatchEvent(new Event('input', { bubbles: true })); input.closest('form').requestSubmit(); })()`);
+      const end = Date.now() + 20_000;
+      while (seen.length === turns && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 150));
+      return seen.at(-1);
+    };
+
+    // 1. Igor opens the project and arranges the Revision studio.
+    await tab.go(`${base}/workspace/`);
+    await waitFor(`document.querySelector('[data-widget="igor.conversation"] .ws-input')`);
+    await waitFor(`[...document.querySelectorAll('.ws-project-title')].some((n) => /Fletcher/.test(n.textContent))`);
+    const open = await ask('Igor, open the Fletcher book for revision.');
+    check(open?.envelope?.projects?.some((entry) => /fletcher/i.test(entry.title)), 'The context envelope did not list the Fletcher project.');
+    const arranged = await waitFor(`['frige.manuscript','frige.revision','frige.proof'].every((id) => document.querySelector('[data-widget="' + id + '"]'))`, 20_000);
+    check(Boolean(arranged), 'Igor did not arrange the Revision studio.');
+    check(Boolean(await waitFor(`document.querySelector('#ws-studio')?.value === 'revision'`)), 'The studio picker does not show the arranged Revision studio.');
+
+    // 2. The author grants Igor read and revise on the book, then reads the passage.
+    await waitFor(`document.querySelector('.ws-grant [data-action=grant]')`);
+    await tab.evaluate(`document.querySelector('.ws-grant [data-action=grant]').click()`);
+    check(Boolean(await waitFor(`document.querySelector('.ws-grant[data-state=active]')`)), 'The grant did not become active.');
+    await waitFor(`[...document.querySelectorAll('.ws-sections button')].find((b) => /Hawk/.test(b.textContent))`);
+    await tab.evaluate(`[...document.querySelectorAll('.ws-sections button')].find((b) => /Hawk/.test(b.textContent)).click()`);
+    check((await waitFor(`document.querySelector('.ws-source')?.textContent`)) === hawk, 'The manuscript widget did not show the passage exactly.');
+
+    // 3–4. Igor revises under the grant and asks for a proof.
+    const revise = await ask('Please revise the hawk line and give me a proof.');
+    const passage = revise?.envelope?.passage;
+    report.flows.revise = { passage: Boolean(passage), skills: revise?.skills, tools: revise?.tools, toolChoice: revise?.toolChoice };
+    check(Boolean(passage) && passage.source === hawk, 'Igor\'s turn did not receive the passage under the read grant.');
+    check(revise?.skills === true, 'Igor\'s turn did not carry the trusted STEX skills.');
+    check(!revise?.tools || (Array.isArray(revise.tools) && revise.tools.length === 0), 'Igor\'s turn was offered tools.');
+    const states = await waitFor(`(() => { const s = [...document.querySelectorAll('.ws-frige-result')].map((n) => n.dataset.state); return s.includes('accepted') && s.includes('built') && s; })()`, 150_000);
+    report.flows.revise.results = states || await results();
+    check(Boolean(states), `The revise and proof did not both succeed: ${JSON.stringify(report.flows.revise.results)}`);
+    if (passage) {
+      const after = await frige(`/nodes/${passage.node}`);
+      const revisions = await frige(`/nodes/${passage.node}/revisions`);
+      const grantRevision = JSON.stringify(revisions.body || {}).includes('"role":"grant"');
+      report.flows.revise.applied = after.body?.source === hawk.replace('the hawk turned once', 'the hawk wheeled once');
+      report.flows.revise.journal = grantRevision;
+      check(report.flows.revise.applied, 'Frige does not hold the revised source.');
+      check(grantRevision, 'The editorial journal has no revision attributed to the grant.');
+      const diff = await waitFor(`document.querySelector('.ws-diff__row[data-type=add]') && document.querySelector('.ws-diff__row[data-type=del]') && document.querySelector('.ws-revision__decision')?.textContent`);
+      report.flows.revise.decision = diff;
+      check(/grant/i.test(String(diff)), 'The revision widget did not show the diff attributed to the grant.');
+      const proof = await waitFor(`document.querySelector('.ws-proof__state')?.dataset.state === 'current'`, 30_000);
+      check(Boolean(proof), 'The proof was not shown as current for the accepted source.');
+    }
+
+    // 5. Igor undoes the change; the source returns to the original bytes and hash.
+    const undo = await ask('Undo that change, please.');
+    check(Boolean(undo?.envelope?.lastChange?.contract), 'Igor\'s turn did not receive the latest change to undo.');
+    check(Boolean(await waitFor(`[...document.querySelectorAll('.ws-frige-result')].some((n) => n.dataset.state === 'reverted')`, 30_000)), 'The revert was not reported.');
+    if (passage) {
+      const restored = await frige(`/nodes/${passage.node}`);
+      report.flows.undo = { source: restored.body?.source === hawk, hash: restored.body?.hash === passage.hash };
+      check(report.flows.undo.source && report.flows.undo.hash, `Undo did not restore the canonical source: ${JSON.stringify(report.flows.undo)}`);
+    }
+
+    // 6. After revocation the passage is withheld and a direct revise stays pending.
+    await tab.evaluate(`document.querySelector('.ws-grant [data-action=revoke]').click()`);
+    check(Boolean(await waitFor(`document.querySelector('.ws-grant[data-state=none]')`)), 'The grant was not revoked.');
+    const withheld = await ask('Please revise the hawk line again.');
+    check(!withheld?.envelope?.passage, 'The passage still reached Igor after the grant was revoked.');
+    if (passage) {
+      const direct = await tab.evaluate(`fetch('/frige/api/stex/publishing/v1/igor/operations?book=fletcher', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ schemaVersion: 'stex.frige.operations.v1', operationId: 'verify-revoked-0001', origin: { kind: 'igor', simulated: false }, operations: [{ op: 'revise', node: ${JSON.stringify(passage.node)}, baseHash: ${JSON.stringify(passage.hash)}, edits: [{ find: 'the hawk turned once', replace: 'the hawk wheeled once' }] }] }) }).then((r) => r.json())`);
+      const unchanged = await frige(`/nodes/${passage.node}`);
+      report.flows.revoked = { status: direct.results?.[0]?.status, unchanged: unchanged.body?.source === hawk };
+      check(report.flows.revoked.status === 'pending' && report.flows.revoked.unchanged, `A revise without a grant was applied: ${JSON.stringify(report.flows.revoked)}`);
+    }
+
+    // Responsive checks and evidence screenshots.
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const overflow = await tab.evaluate(`document.documentElement.scrollWidth > window.innerWidth + 1`);
+      report.viewports.push({ width, overflow });
+      check(!overflow, `Horizontal overflow at ${width}px.`);
+      await tab.send('Page.captureScreenshot', { format: 'png' }).then(({ data: png }) => writeFile(path.join(outDirectory, `editorial-${width}.png`), Buffer.from(png, 'base64')));
+    }
+    await tab.close();
+  } finally {
+    await browser?.close();
+    await Promise.all(Object.values(children).map(stop));
+    gateway.close();
+    await rm(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+  }
+  report.turns = seen.map(({ user, skills, tools }) => ({ user, skills, tools }));
+  report.failures = failures;
+  report.result = failures.length ? 'FAIL' : 'PASS';
+  await writeFile(path.join(outDirectory, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
+  if (failures.length) await writeFile(path.join(outDirectory, 'services.log'), logs.join(''));
+  console.log(JSON.stringify(report, null, 2));
+  if (failures.length) process.exitCode = 1;
+}
+
+main().catch((error) => { console.error(error); process.exitCode = 1; });

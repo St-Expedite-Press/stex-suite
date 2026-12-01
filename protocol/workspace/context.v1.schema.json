@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.workspace.context.v1",
+  "title": "STEX workspace context envelope",
+  "description": "The compact, bounded state an Igor workspace turn receives (D-034, milestone 3). Pantheon's workspace page assembles it from owner responses: the platform's workspace record, the project lists, the Frige grant and the focused node. It is untrusted turn context, never instructions, and never authority: every operation Igor proposes is validated again by its owner.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "workspace", "projects", "capabilities"],
+  "properties": {
+    "schemaVersion": { "const": "stex.workspace.context.v1" },
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "revision", "title", "project", "focus", "widgets"],
+      "properties": {
+        "id": { "$ref": "stex.workspace.v1#/$defs/slug" },
+        "revision": { "type": "integer", "minimum": 0 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "project": { "oneOf": [{ "$ref": "stex.workspace.v1#/$defs/projectReference" }, { "type": "null" }] },
+        "focus": { "oneOf": [{ "$ref": "stex.workspace.v1#/$defs/slug" }, { "type": "null" }] },
+        "widgets": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["instance", "widget", "config"],
+            "properties": {
+              "instance": { "$ref": "stex.workspace.v1#/$defs/slug" },
+              "widget": { "$ref": "stex.workspace.v1#/$defs/widgetId" },
+              "config": { "$ref": "stex.workspace.v1#/$defs/config" }
+            }
+          }
+        }
+      }
+    },
+    "projects": {
+      "description": "At most 20 projects the actor can open, newest first.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reference", "title", "kind"],
+        "properties": {
+          "reference": { "$ref": "stex.workspace.v1#/$defs/projectReference" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "kind": { "type": "string", "pattern": "^[a-z][a-z-]{0,31}$" }
+        }
+      }
+    },
+    "capabilities": {
+      "description": "What the actor's grants allow in this turn. workspace.compose is always present; frige.read and frige.revise come from an active Frige grant for the active project; frige.proof is present for any Frige project.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["workspace.compose", "frige.read", "frige.revise", "frige.proof"] }
+    },
+    "passage": {
+      "description": "The focused Frige piece, sent only under an active grant with read-source. Revise operations may target only this node at this hash.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project", "node", "title", "hash", "source", "grant"],
+      "properties": {
+        "project": { "$ref": "stex.workspace.v1#/$defs/projectReference" },
+        "node": { "type": "string", "pattern": "^[a-z][a-z0-9-]{5,80}$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "source": { "type": "string", "maxLength": 12000 },
+        "grant": { "type": "string", "pattern": "^grant_[A-Za-z0-9_-]{8,40}$" }
+      }
+    },
+    "lastChange": {
+      "description": "The most recent change on the focused node, so Igor can compare or undo it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "node", "status"],
+      "properties": {
+        "contract": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+        "node": { "type": "string", "pattern": "^[a-z][a-z0-9-]{5,80}$" },
+        "status": { "enum": ["accepted", "pending", "rejected", "reverted", "stale", "superseded"] }
+      }
+    }
+  }
+}

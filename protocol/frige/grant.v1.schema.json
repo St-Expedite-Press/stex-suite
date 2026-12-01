@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.frige.grant.v1",
+  "title": "Frige standing grant",
+  "description": "An author's recorded, revocable permission for Igor to read a book's source and apply recoverable revisions without a per-edit click (D-033 class B, D-034 milestone 3). Frige owns and enforces it. A grant never reaches beyond its book and operations, never applies a simulated proposal, and leaves stale-write refusal, atomic acceptance and undo unchanged.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "book", "grantee", "operations", "createdAt", "createdBy", "revokedAt", "revokedBy"],
+  "properties": {
+    "schemaVersion": { "const": "stex.frige.grant.v1" },
+    "id": { "type": "string", "pattern": "^grant_[A-Za-z0-9_-]{8,40}$" },
+    "book": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
+    "grantee": { "const": "igor" },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["read-source", "revise-source"] },
+      "description": "revise-source also covers reverting a change Igor applied under the grant."
+    },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "createdBy": { "type": "string", "pattern": "^[\\x21-\\x7e]{1,128}$", "description": "The verified D-028 actor, or `local` in local single-user mode." },
+    "revokedAt": { "oneOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
+    "revokedBy": { "oneOf": [{ "type": "string", "pattern": "^[\\x21-\\x7e]{1,128}$" }, { "type": "null" }] }
+  }
+}
