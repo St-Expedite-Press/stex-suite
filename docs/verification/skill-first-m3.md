@@ -129,6 +129,27 @@ code running locally.
 - **Regression check.** `test:pantheon` and `verify:editorial` pass after
   the fix.
 
+**Second run (2026-11-30, owner-approved, interrupted).**
+
+- **What happened.** The workstation lost DNS resolution for Google's APIs
+  after two turns. The VM spend read failed, so the run stopped, as
+  designed. The tunnel died with it, so the run's one Hermes session could
+  not be deleted.
+- **Arrange turn.** The model again chose an appropriate workspace
+  arrangement.
+- **Cleanup (fixed in `397ccae`).**
+  - The harness now keeps full session ids in its reports.
+  - It reopens a dead tunnel for cleanup.
+  - Its new `--cleanup-prefix` mode removed the leftover session: 1 match
+    among 19 sessions, deleted and verified gone. The gateway holds nothing
+    from the test runs.
+- **Spend.** Production key usage was $0.2061 before the first run and
+  $0.3492 after the cleanup. The key is shared with production, so
+  $0.1431 is an upper bound on the test's spend across both runs, within
+  the owner's $1.
+- **Still open.** The confirming end-to-end undo through the live model
+  has not run yet.
+
 `scripts/verify/verify-editorial-live.mjs` repeats the workflow with natural
 prompts that name no blocks, operations or ids: set up the Fletcher book for
 revision, a distractor question (expecting no operation), tighten one line
