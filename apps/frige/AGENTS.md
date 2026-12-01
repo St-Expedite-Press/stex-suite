@@ -41,8 +41,11 @@ Never report a tool result, test, review or remote action that did not occur.
   grant (`stex.frige.grant.v1`) is that authorization for revisions Igor
   proposes. It is limited to the granting author's own requests, to
   non-simulated replies and to stale-checked anchored edits, and it keeps
-  one-step undo. A grant never covers layout or the table of contents. If a
-  typographic fix would need authorization, propose it.
+  one-step undo. A grant never covers layout or rewriting the table of
+  contents. One exception: under D-036 a grant may *append* the pieces of a
+  manuscript import to the Programme, with each piece's text copied
+  verbatim from a converted upload, and the import is undone as one change.
+  If a typographic fix would need authorization, propose it.
 - Ask first before deleting canonical material or user data, destructive
   repository operations, infrastructure with ongoing cost, public deployment,
   changes to credentials or permissions, or replacing a cross-application
