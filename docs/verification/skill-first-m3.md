@@ -1,7 +1,9 @@
 # Skill-first editorial workflow (D-034, milestone 3)
 
-**Date:** 2026-11-30. **State:** implemented and tested locally on branch
-`feat/skill-first-m3` in both repositories. Not pushed, merged or deployed.
+**Date:** 2026-11-30 to 2026-12-01. **State:** implemented on branch
+`feat/skill-first-m3` in both repositories and pushed as draft pull requests
+(stex-igor #24, suite #34) with green trusted CI. The bounded live-model
+acceptance passed (see *Live-model acceptance*). Not yet merged or deployed.
 
 ## Claim
 
@@ -235,8 +237,20 @@ pessimistic and may exceed `--max-spend`.
 profile, deleted afterwards (each `DELETE /api/sessions/<id>`, one retry after
 a 409, then `GET` must answer 404; the count is in `report.json`); gateway
 logs containing the synthetic prompts and replies; spend on the production key.
-It does not touch production conversations, projects, knowledge, profiles or
-scheduled jobs, and calls no other VM endpoint. No Knowledge or Frige gateway
+To get there, it uses SSH access to the VM:
+
+- one root `sudo` read of `/etc/stex/inference.env`, for the gateway URL
+  and key;
+- `sudo -u hermes` reads of the profile configuration;
+- the spend read, run on the VM itself;
+- an IAP tunnel to `127.0.0.1:8642`.
+
+The first `gcloud compute ssh` from a workstation may also add that user's
+SSH key to the project or instance metadata. Beyond that, a run does not
+touch production conversations, projects, knowledge, profiles or scheduled
+jobs, and its proxy reaches no other gateway endpoint. If a run is
+interrupted, `--cleanup-prefix` takes the full session ids printed by the
+harness or kept in its report, and deletes only an exact match. No Knowledge or Frige gateway
 is configured, so only `igor` is used. `report.json` is labelled
 `transport: remote-vm-gateway`, with the Hermes revision (the runbook
 constant, not read from the VM) and the finding that the production inference
@@ -266,12 +280,11 @@ hostname. Record the dated result here when it has run.
 
 ## Limits
 
-- **No live model.** "Hermes" in the run is a scripted loopback stub that
-  answers from the request's context. The run shows the inference
-  service's remote path, parsing, skill delivery and every owner's
-  enforcement. It does not show that a live model follows the skills.
-  Checking that needs a paid model call, which needs the owner's
-  authorization.
+- **Live model: one sample.** `verify:editorial` uses a scripted stub, so
+  it shows the plumbing and every owner's enforcement, not model behaviour.
+  The bounded live run (2026-12-01) showed one model, `x-ai/grok-4.7`
+  through the production gateway, choosing correctly once. That is a
+  sample, not a reliability estimate.
 - **Local single-user mode.** Hosted actors and refusals are covered by
   unit tests.
 - **Scope.** Frige standing grants cover a whole book: `read-source` and

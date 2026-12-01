@@ -668,7 +668,7 @@ function spendBound(price) {
  * @param {{ tunnelPort: number, key: string, cap: number, models: Set<string> }} options
  */
 function remoteProxy({ tunnelPort, key, cap, models }) {
-  const state = { count: 0, refused: 0, turns: [], sessions: new Set(), blocked: [], rejected: [] };
+  const state = { count: 0, reserved: 0, refused: 0, turns: [], sessions: new Set(), blocked: [], rejected: [] };
   const reply = (response, status, message) => { if (!response.headersSent) response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify({ error: { message, type: 'stex_live_harness' } })); };
   const forward = (request, response, body, turn) => {
     const headers = { ...request.headers, host: `127.0.0.1:${tunnelPort}` };
@@ -683,7 +683,12 @@ function remoteProxy({ tunnelPort, key, cap, models }) {
     upstream.on('error', () => { if (turn) { turn.status ||= 502; turn.done = true; } if (!response.headersSent) response.writeHead(502); response.end(); });
     upstream.end(body ?? undefined);
   };
-  const server = http.createServer(async (request, response) => {
+  const server = http.createServer((request, response) => {
+    // Any failure in the handler answers 500 and stops the turn; it never leaves the harness half-open.
+    handle(request, response).catch(() => { if (!response.headersSent) response.writeHead(500); response.end(); });
+  });
+  /** One proxied request: allow-list, caps and session checks before anything is forwarded. */
+  async function handle(request, response) {
     const pathname = request.url.split('?')[0];
     const isTurn = request.method === 'POST' && /^\/v1\/(chat\/completions|responses)\/?$/.test(pathname);
     if (!isTurn) {
@@ -692,14 +697,22 @@ function remoteProxy({ tunnelPort, key, cap, models }) {
       return reply(response, 403, 'STEX live harness: this gateway path is not allowed.');
     }
     const reject = (status, reason) => { state.refused += 1; state.rejected.push(reason); return reply(response, status, `STEX live harness: ${reason}`); };
-    if (state.count >= cap) return reject(429, 'model-turn cap reached.');
+    if (state.count + state.reserved >= cap) return reject(429, 'model-turn cap reached.');
+    // Reserve the slot before any await, so concurrent turns can never pass the cap together.
+    state.reserved += 1;
+    try { await checkedTurn(request, response, reject); } finally { state.reserved -= 1; }
+  }
+  /** The checks that follow a reserved slot; forwards the turn only if every check passes. */
+  async function checkedTurn(request, response, reject) {
     const chunks = []; let size = 0;
     for await (const chunk of request) { size += chunk.length; if (size > maxBodyBytes) return reject(413, `turn body above the enforced ${maxBodyBytes} bytes.`); chunks.push(chunk); }
     const body = Buffer.concat(chunks);
     let parsed;
     try { parsed = JSON.parse(body.toString('utf8')); } catch { return reject(400, 'turn body is not JSON.'); }
-    const limit = parsed.max_tokens ?? parsed.max_output_tokens;
-    if (!Number.isInteger(limit) || limit < 1 || limit > maxOutputTokens) return reject(422, `max_tokens ${JSON.stringify(limit)} is not within 1..${maxOutputTokens}.`);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return reject(400, 'turn body is not a JSON object.');
+    // Every output-limit field present must be within the cap, and at least one must be present.
+    const limits = ['max_tokens', 'max_output_tokens', 'max_completion_tokens'].filter((name) => parsed[name] !== undefined).map((name) => parsed[name]);
+    if (!limits.length || limits.some((limit) => !Number.isInteger(limit) || limit < 1 || limit > maxOutputTokens)) return reject(422, `output limit ${JSON.stringify(limits)} is not within 1..${maxOutputTokens}.`);
     if (Array.isArray(parsed.tools) ? parsed.tools.length : parsed.tools !== undefined) return reject(422, 'turn offers tools.');
     if (parsed.model !== undefined && !models.has(parsed.model)) return reject(422, `model ${String(parsed.model).slice(0, 80)} is not one of the priced models.`);
     const session = String(request.headers['x-hermes-session-id'] ?? '');
@@ -712,7 +725,7 @@ function remoteProxy({ tunnelPort, key, cap, models }) {
     const turn = { n: ++state.count, path: request.url, status: 0, done: false, raw: '' };
     state.turns.push(turn);
     forward(request, response, body, turn);
-  });
+  }
   return { server, state };
 }
 
@@ -735,8 +748,8 @@ async function cleanupSessions(port, key, sessions) {
   return result;
 }
 
-/** Cleanup prefixes must name an Igor test session precisely enough to match one id. */
-const CLEANUP_PREFIX = /^stex-igor-[a-f0-9]{8,40}$/;
+/** Cleanup takes full, exact Igor session ids (as a report records them), so a typo can never match a real user's session. */
+const CLEANUP_PREFIX = /^stex-igor-[a-f0-9]{40}$/;
 
 /**
  * Cleanup for an interrupted run: finds the test's sessions on the gateway by id prefix and deletes
@@ -759,7 +772,7 @@ async function cleanupByPrefix(port, key, prefixes) {
     ids.push(...page);
     if (page.length < 200) break;
   }
-  const matches = Object.fromEntries(prefixes.map((prefix) => [prefix, ids.filter((id) => id.startsWith(prefix))]));
+  const matches = Object.fromEntries(prefixes.map((prefix) => [prefix, ids.filter((id) => id === prefix)]));
   const ambiguous = Object.entries(matches).filter(([, found]) => found.length > 1);
   if (ambiguous.length) throw new Error(`A prefix matches more than one session; nothing was deleted: ${ambiguous.map(([prefix, found]) => `${prefix} (${found.length})`).join(', ')}.`);
   const targets = new Set(Object.values(matches).flat());
@@ -793,7 +806,7 @@ function remoteOptions() {
   if (acceptBound !== null && !run) refuse('--accept-bound only applies with --run.');
   const trials = Math.min(3, Math.max(1, Number.parseInt(arg('--trials', '1'), 10) || 1));
   const cleanupPrefixes = arg('--cleanup-prefix', undefined) === undefined ? null : String(arg('--cleanup-prefix', '')).split(',').map((value) => value.trim()).filter(Boolean);
-  if (cleanupPrefixes && (!cleanupPrefixes.length || cleanupPrefixes.some((prefix) => !CLEANUP_PREFIX.test(prefix)))) refuse('--cleanup-prefix takes comma-separated stex-igor-<8 to 40 hex> session-id prefixes.');
+  if (cleanupPrefixes && (!cleanupPrefixes.length || cleanupPrefixes.some((prefix) => !CLEANUP_PREFIX.test(prefix)))) refuse('--cleanup-prefix takes comma-separated full session ids (stex-igor-<40 hex>) from a harness report.');
   if (cleanupPrefixes && run) refuse('--cleanup-prefix runs alone; it never starts a scenario.');
   return { run, acceptBound, maxSpend, trials, cleanupPrefixes, dryRun: has('--dry-run'), out: outDirectoryFromArgs('stex-editorial-live-verification') };
 }
@@ -838,6 +851,8 @@ async function remoteMain() {
   if (options.cleanupPrefixes) {
     // Cleanup only: no model call, no scenario; only the named test sessions are touched.
     let cleanupTunnel = null;
+    const onCleanupSignal = () => { killTree(cleanupTunnel?.child); process.exit(130); };
+    process.once('SIGINT', onCleanupSignal); process.once('SIGTERM', onCleanupSignal);
     try {
       const { key: cleanupKey } = readGatewayKey();
       cleanupTunnel = await openTunnel();
@@ -853,7 +868,8 @@ async function remoteMain() {
     limits: 'One model and one run per trial is a sample, not a reliability estimate. The model path is the production Igor gateway; everything else is a local disposable stack.',
     cap: { maxModelTurns: MAX_TURNS_HARD, maxSpendUsd: options.maxSpend, trialsRequested: options.trials } };
   let tunnel = null; let proxy = null; let failed = false; let key = null; let spendBefore = null;
-  const onSignal = () => { killTree(tunnel?.child); process.exit(130); };
+  // On a signal: close the tunnel and print the test's session ids (opaque) so --cleanup-prefix can remove them.
+  const onSignal = () => { killTree(tunnel?.child); if (proxy?.state.sessions.size) console.error(`Interrupted. Remove the test sessions with --cleanup-prefix ${[...proxy.state.sessions].join(',')}`); process.exit(130); };
   process.once('SIGINT', onSignal); process.once('SIGTERM', onSignal);
   try {
     ({ key } = readGatewayKey());
@@ -879,7 +895,7 @@ async function remoteMain() {
     report.result = pass ? 'PREFLIGHT-PASS' : 'PREFLIGHT-FAIL';
     if (!pass) { failed = true; return; }
     if (!options.run) return;
-    if (options.acceptBound < bound) refuse(`--accept-bound ${options.acceptBound} is below the enforced upper bound $${bound.toFixed(4)}.`);
+    if (options.acceptBound < bound) throw new Error(`--accept-bound ${options.acceptBound} is below the enforced upper bound $${bound.toFixed(4)}; nothing was run.`);
     if (spawnSync('uv', ['sync', '--frozen'], { cwd: root, stdio: 'inherit' }).status !== 0 || !existsSync(python)) throw new Error('uv sync --frozen failed; the platform environment is unavailable.');
     if (spawnSync('lualatex', ['--version'], { stdio: 'ignore' }).status !== 0) throw new Error('LuaLaTeX is required: the proof must be real.');
 

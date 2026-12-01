@@ -15,7 +15,7 @@
 import { el, preserveFocus, showState } from './dom.js';
 import { getRegistry, getRevisions, getWorkspace, postOperations, postRestore, WorkspaceError } from './api.js';
 import { gridPlacement, isOperationId, isWorkspace, moveBy, newOperationId, operations, resizeBy, sameGeometry, stackedOrder, undoTarget, userBatch } from './model.js';
-import { buildContext, changeForNode, frigeBookId, lastChangeOf, latestContractFor } from './model.js';
+import { buildContext, frigeBookId, latestChangeFromOwner } from './model.js';
 import { frige } from './frige-api.js';
 import { createFrigeSession } from './frige-session.js';
 import { createStore } from './store.js';
@@ -82,19 +82,7 @@ async function context() {
  * @param {{ book?: string, node?: string } | null} node  The manuscript widget's loaded node.
  * @returns {Promise<object | null>} `{book, contract, node, status}` or null.
  */
-async function latestChange(book, node) {
-  if (!book || !node?.node || node.book !== book) return null;
-  try {
-    const latest = latestContractFor(await frige('/project/contracts', book, { query: { node: node.node }, timeout: 5_000 }), node.node);
-    if (!latest) return null;
-    const contract = await frige(`/contracts/${encodeURIComponent(latest.id)}`, book, { timeout: 5_000 });
-    const change = changeForNode(contract, node.node) ? lastChangeOf(contract, node.node) : null;
-    return change ? { book, ...change } : null;
-  } catch {
-    const published = shared.get('lastChange');
-    return published && published.book === book && published.node === node.node ? published : null;
-  }
-}
+const latestChange = (book, node) => latestChangeFromOwner(book, node, frige, shared.get('lastChange'));
 
 /** Page state. */
 const state = { workspace: null, registry: null, undoRevision: null, notice: '' };

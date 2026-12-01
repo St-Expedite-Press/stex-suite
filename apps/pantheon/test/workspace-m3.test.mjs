@@ -17,7 +17,7 @@ import { createFrigeSession } from '../public/workspace/frige-session.js';
 import { frigeUrl } from '../public/workspace/frige-api.js';
 import {
   activeGrant, buildContext, buildHashes, changeForNode, decisionText, deriveCapabilities, describeFrigeResult, frigeBatch, frigeOperationId,
-  frigeResultsChanged, grantAllows, lastChangeOf, latestContractFor, MAX_ENVELOPE_BYTES, passageFor, proofState, selectFrigeSubmissions,
+  frigeResultsChanged, grantAllows, lastChangeOf, latestChangeFromOwner, latestContractFor, MAX_ENVELOPE_BYTES, passageFor, proofState, selectFrigeSubmissions,
 } from '../public/workspace/model.js';
 import { createStore } from '../public/workspace/store.js';
 
@@ -143,6 +143,25 @@ test('the active grant is the newest unrevoked one; changes are read per node', 
   assert.equal(latestContractFor([], NODE), null);
   assert.deepEqual(lastChangeOf(summary, NODE), { contract: CONTRACT, node: NODE, status: 'accepted' });
   assert.equal(lastChangeOf({ id: CONTRACT, changes: [{ nodeId: NODE, status: 'failed' }] }, NODE), null, 'a status outside the envelope enum is not reported');
+});
+
+test('the latest change comes from Frige whatever widgets are mounted, and falls back only for the same node', async () => {
+  const summary = { id: CONTRACT, changes: [{ nodeId: NODE, status: 'accepted' }] };
+  const calls = [];
+  const owner = async (pathname, book) => { calls.push([pathname, book]); return pathname === '/project/contracts' ? [summary] : summary; };
+  const node = { book: 'fletcher', node: NODE };
+  // No revision widget published anything: the owner still answers (the live M3 finding).
+  assert.deepEqual(await latestChangeFromOwner('fletcher', node, owner, null), { book: 'fletcher', contract: CONTRACT, node: NODE, status: 'accepted' });
+  assert.deepEqual(calls.map(([pathname]) => pathname), ['/project/contracts', `/contracts/${CONTRACT}`]);
+  // A node from another book, or no node, asks nothing.
+  assert.equal(await latestChangeFromOwner('fletcher', { book: 'other', node: NODE }, owner), null);
+  assert.equal(await latestChangeFromOwner('fletcher', null, owner), null);
+  // Frige unavailable: the widget's copy only when it is the same book and node.
+  const down = async () => { throw new Error('unavailable'); };
+  const published = { book: 'fletcher', contract: CONTRACT, node: NODE, status: 'accepted' };
+  assert.deepEqual(await latestChangeFromOwner('fletcher', node, down, published), published);
+  assert.equal(await latestChangeFromOwner('fletcher', node, down, { ...published, node: 'other-piece-here' }), null);
+  assert.equal(await latestChangeFromOwner('fletcher', node, down, null), null);
 });
 
 test('decisions are worded for the author', () => {

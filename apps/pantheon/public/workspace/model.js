@@ -386,6 +386,30 @@ export function lastChangeOf(contract, node) {
 }
 
 /**
+ * The focused node's latest change, read from Frige (the owner) when a turn is sent, so Igor can
+ * compare or undo it whatever widgets are mounted. The live M3 acceptance found that a studio
+ * without the revision widget left Igor no change to undo. Falls back to the revision widget's
+ * published copy only when Frige cannot answer, and only for the same book and node; otherwise null.
+ * @param {string | null} book  Frige book id of the workspace project.
+ * @param {{ book?: string, node?: string } | null} node  The manuscript widget's loaded node.
+ * @param {(path: string, book: string, options?: object) => Promise<any>} frigeFn  Frige client (same-origin).
+ * @param {{ book?: string, node?: string } | null} [published]  The revision widget's copy, if any.
+ * @returns {Promise<object | null>} `{book, contract, node, status}` or null.
+ */
+export async function latestChangeFromOwner(book, node, frigeFn, published = null) {
+  if (!book || !node?.node || node.book !== book) return null;
+  try {
+    const latest = latestContractFor(await frigeFn('/project/contracts', book, { query: { node: node.node }, timeout: 5_000 }), node.node);
+    if (!latest) return null;
+    const contract = await frigeFn(`/contracts/${encodeURIComponent(latest.id)}`, book, { timeout: 5_000 });
+    const change = lastChangeOf(contract, node.node);
+    return change ? { book, ...change } : null;
+  } catch {
+    return published && published.book === book && published.node === node.node ? published : null;
+  }
+}
+
+/**
  * Whether the shown build is current for the focused node.
  * @param {Record<string, string> | null} hashes  Hashes the build typeset (see buildHashes).
  * @param {{ node?: string, hash?: string } | null} node  The focused loaded node.
