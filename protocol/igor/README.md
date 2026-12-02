@@ -21,6 +21,32 @@ base-uri 'self'` in its page CSP. Standalone Igor retains its masthead.
 See [explicit project context](../context/README.md) for the separate
 `stex.igor.context.v1` snapshot and epoch contract.
 
+## Suite project directory candidate
+
+The H1.3 opt-in adds signed-in `GET /igor/api/directory/v1/projects`,
+`GET /igor/api/directory/v1/projects/{id}` and
+`GET /igor/api/directory/v1/resolve?name=`. Successful responses use the
+[Suite directory v1 contract](../platform/README.md#project-directory-v1).
+Igor supplies the authenticated actor from its session to its loopback Python
+backend, and Suite owns membership and resolution. An ambiguous match returns
+choices. Lookup leaves conversation scope and manuscript access to their
+owning operations. With the candidate disabled, the new routes return `404`.
+An unavailable Python or Suite service returns `503 PROJECTS_UNAVAILABLE` at
+the signed-in boundary. Account credentials and service tokens stay server-side.
+
+`POST /igor/api/directory/v1/start` uses same-origin JSON with exactly
+`{ projectId, bookRef, idempotencyKey }`. `projectId` is the Suite slug and
+`bookRef` is its selected `stex://frige/project/<slug>` resource. Igor reloads
+the actor's project from Suite and checks the resource before creating a
+blank working session. It returns `{ conversation, route }` at `201`, or
+the same session at `200` when an identical request is retried under the
+same key. The actor comes from the authenticated session. An inaccessible
+or mismatched project or book is indistinguishable from an absent one
+(`404 PROJECT_NOT_FOUND`). The binding persists on re-open and on a
+continuation created after rechecking current directory access. It starts
+with no source snapshot. Each accepted scoped turn rechecks access and
+passes the stable binding and book title as turn metadata.
+
 ## Mount and security
 
 Igor serves under `/igor/` both standalone (`http://127.0.0.1:4330/igor/`) and
@@ -313,10 +339,10 @@ the reply lifecycle above, requires v2.
 
 ## MVP records v1 (decisions, association, jobs)
 
-**State: specified only (handbook program H1.1).** The schemas and their synthetic fixtures are
+**State:** the opt-in project start and continuation produce the `project-start` origin locally.
+Other association origins, decisions and jobs are specified. The schemas and their synthetic fixtures are
 checked by [`test_mvp_contracts.py`](../../backend/tests/test_mvp_contracts.py), which also
-enforces the cross-record rules a JSON Schema cannot express. No producer or consumer implements
-them yet; each implementing task (H1.2 onward) adds its own tests.
+enforces the cross-record rules a JSON Schema cannot express.
 
 | Contract | Schema | Owner and rule |
 | --- | --- | --- |

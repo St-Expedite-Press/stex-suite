@@ -19,6 +19,13 @@ lower-case product id, a bounded conversation, an operation (`conversation`,
 `budget.maxContextChars`, `budget.maxOutputChars`, and `budget.timeoutMs`.
 The gateway refuses values above its local limits before choosing a transport.
 
+Igor may send `context.projectBinding` for a conversation started from a
+selected book. It contains the Suite `projectId`, association `revision`,
+and the Frige `book.reference` and `book.title`. Igor obtains the metadata
+after rechecking the signed-in account's current directory access. It is
+untrusted context for reasoning. Source reads and operations still go through
+the owner of the source or operation.
+
 ## Response and failures
 
 Responses repeat the contract and request id, return `completed` or

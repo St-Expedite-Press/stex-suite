@@ -14,6 +14,9 @@ Classify claims as **IMPLEMENTED**, **TESTED**, **SPECIFIED**, **PLANNED**,
 **UNKNOWN**, or **CONFLICT**. A test is TESTED only when its command and result
 are available at the current revision. Never claim deployment, remote Hermes,
 provider use, vault integration, or an application workflow from a plan alone.
+Use the [gate evidence skill](../../.agents/skills/stex-gate-evidence/SKILL.md)
+for existing gate reports and carry the tested revision and skipped checks
+into the owning document.
 
 Document application ownership: Frige owns manuscript/proof state; Seaxneat
 owns local website workspaces and Git history; Pantheon owns shared presentation

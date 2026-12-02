@@ -118,6 +118,13 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 | Book vault | MVP-30–MVP-35, MVP-60–MVP-66 | `manuscript/` canonical; `protocol/vault` v0 | H6.x |
 | Profiles | MVP-1 | Four profiles | H7.1 |
 
+### H0.2 path migration ledger, current slice
+
+| Source | Destination and owner | Active callers and compatibility | Verification and retirement |
+| --- | --- | --- | --- |
+| `backend/stex/platform/directory/` | `backend/stex/platform/projects/directory/`, Suite Projects | FastAPI startup and `backend/tests/test_project_directory.py` now import the new path. The existing project-summary API stays in `platform/projects/`. Directory routes and response contract are stable. | `d6961ef`, clean wheel, strict mypy, tests and OpenAPI comparison. The old private module had no supported callers. |
+| Igor's signed-in Node API | `backend/stex_igor/`, Igor, for the opted-in directory consumer | Node authenticates the session and owns the existing conversations and P3 context. Its explicit directory reads relay to Python, which calls Suite. Unsetting the two Node settings removes the relay. | Paired lookup/recovery/rollback and 52 Python cases. The existing Node server remains until conversation and inference parity and release gates pass. [Evidence](../verification/integration-delivery.md) |
+
 ## Task graph
 
 | Id | Task | Spec | Depends on | Status |
@@ -130,9 +137,9 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 | H0.6 | Reconcile the Igor charter (two MVP profiles, Python, sibling checkout) | MVP-1, MVP-100 | H0.1. **Blocked:** `stex-igor/AGENTS.md` and `hermes/AGENTS.md` carry the owner's uncommitted edits | BLOCKED |
 | H1.1 | Wire contracts: decision, association, retrieval, selection, job, receipt event, with fixtures. Suite `53d7376`: eight schemas under `protocol/{igor,hermes,knowledge}/` with synthetic fixtures, checked with their cross-record rules by `backend/tests/test_mvp_contracts.py`. Specified only: nothing produces or consumes them yet. Runtime conformance stays open (backlog BL-3) | §4, §6, §8 | H0.3 | ACCEPTED (owner, 2026-12-01, as the initial wire specification) |
 | H1.2 | Suite projects: aliases, resource links, discovery and resolve, idempotent creation. **First slice** (`dea4ad8`, review fixes `f7ec604`): `stex.platform.project-directory.v1` lists the actor's accessible projects, resolves an exact name or approved alias, and returns a choice when several match or only partial matches exist; unknown and inaccessible are byte-identical. 30 tests over a synthetic seed, a real-server check, independent review round 1 ACCEPT WITH FIXES and round 2 ACCEPT ([evidence](../verification/h1.2-suite-projects.md)). Next increments: creation idempotent by decision id; Igor's admission, with H1.3 | MVP-13, MVP-14 | H1.1 (accepted) | IN PROGRESS (first slice in REVIEW: waiting for the owner) |
-| H1.3 | Python Igor backend scaffold with Node parity fixtures. Separate Igor worktree from `37368dc`; does not need the uncommitted edits. Its first consumer boundary is the H1.2 resolve endpoint | MVP-100 | H1.1 (accepted), H1.2 first slice | BLOCKED |
-| H1.4 | Picker landing; splash unchanged | MVP-10, MVP-94 | H1.2 | BLOCKED |
-| H2.1 | Durable association, decisions and continuation | MVP-50, MVP-51, Job | H1.3 | BLOCKED |
+| H1.3 | Python Igor backend scaffold and real Suite directory consumer from `37368dc`. Authenticated Node bridge, dedicated credentials, response validation, outage and rollback verified. [Evidence](../verification/integration-delivery.md) | MVP-100 | H1.1 (accepted), H1.2 first slice | REVIEW (local directory slice) |
+| H1.4 | Opt-in picker with projects, recent conversations and primary New conversation. Existing command center reachable, splash checked on desktop and mobile. [Evidence](../verification/integration-delivery.md) | MVP-10, MVP-94 | H1.2 | REVIEW (local picker) |
+| H2.1 | Durable association, decisions and continuation. The opt-in project-start slice stores a stable Suite book binding in Igor and rechecks access on continuation and turn dispatch. [Evidence](../verification/integration-delivery.md) | MVP-50, MVP-51, Job | H1.3 | REVIEW (project start and continuation). Decision and job loop open |
 | H2.2 | Decision cards, active project, switch control | MVP-50–MVP-53 | H2.1, H1.4 | BLOCKED |
 | H2.3 | Explicit Apply for A1–A3 and B1–B2. Suite `ac8f96a`, `bc050cc`, `7d6f6e1` and `84355db`; Igor skills `e8a5d4c`. Two independent review rounds (ACCEPT WITH FIXES, then ACCEPT). The browser run used a scripted gateway with real LuaLaTeX ([evidence](../verification/h2.3-apply-path-map.md#independent-review-round-2-2026-12-01)). Live-model verification is open. The Igor pin does not move | MVP-40–MVP-46 | — | ACCEPTED (owner, 2026-12-01, A1–A3 and B1–B2 only) |
 | H2.4 | Piece-history restore as an explicit, revision-bound Apply, with a receipt, idempotent retry and Historical proofs. Suite `7ccdd5b`, tested at `b488a51`. R14 and R17–R19 fail before; R15 and R16 are coverage. The browser run used a scripted gateway with real LuaLaTeX ([evidence](../verification/h2.4-history-restore.md)). Independent review: round 1 ACCEPT WITH FIXES, fixed in `f5a9f9b` (R20 fails before; R21 and R22 are coverage), and round 2 ACCEPT. Two items stay open: a safe `STALE_SOURCE` on one retry path (Low) and operation-id uniqueness (Info). Browser run re-passed at `f5a9f9b` | MVP-45 | H2.3 | ACCEPTED (owner, 2026-12-01, at `f5a9f9b`; findings 4 and 6 in the backlog) |
@@ -237,7 +244,7 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
   - the pin move and release proof for H0.7;
   - every push, merge, deployment and pin move needs the owner's
     authorization.
-- **Next ready tasks:** H1.3, the Python Igor backend scaffold, in a
-  separate Igor worktree from `37368dc`, with the H1.2 resolve endpoint as
-  its first consumer boundary. In parallel, H1.2's next increment: project
-  creation, idempotent by decision id. H0.2, H0.4 and H0.5 are also ready.
+- **Integration sprint, 2026-12-02:** the [paired report](../verification/integration-delivery.md)
+  records local H1.3 and H1.4 candidates, their verified bases and the first
+  H0.2 path move. The H1.2 read-only slice has an authenticated consumer.
+  Idempotent project creation and the remaining H0.2 and setup work stay open.
