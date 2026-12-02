@@ -863,12 +863,18 @@ export class ProjectStore {
       const { afterHash, operationId } = payload ?? {};
       if (typeof operationId !== 'string' || !/^[A-Za-z0-9_-]{8,96}$/.test(operationId)) throw Object.assign(new Error('A restore needs an operationId (8 to 96 letters, digits, _ or -).'), { code: 'INVALID_EDITORIAL_REQUEST', status: 400 });
       if (typeof afterHash !== 'string' || !/^[a-f0-9]{64}$/.test(afterHash)) throw codedError('A restore needs the hash of the reviewed text (afterHash). Review the comparison again.', 'REVIEW_REQUIRED');
-      const requestDigest = sourceHash(JSON.stringify([id, revisionId, payload.baseHash ?? null, payload.baseRevisionId ?? null, afterHash]));
+      // The base is validated before anything else, so a malformed retry is refused, never replayed.
+      const { baseHash, baseRevisionId } = payload;
+      if (typeof baseHash !== 'string' || !/^[a-f0-9]{64}$/.test(baseHash) || !(baseRevisionId === null || (typeof baseRevisionId === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(baseRevisionId)))) {
+        throw Object.assign(new Error('Supply the current source hash and revision id, or null when no revision describes it.'), { code: 'INVALID_EDITORIAL_REQUEST', status: 400 });
+      }
+      // The digest binds the actor too: a replay by another actor is a conflict and never sees the receipt.
+      const requestDigest = sourceHash(JSON.stringify([id, revisionId, baseHash, baseRevisionId, afterHash, actorId]));
       const journal = await this.#editorialState();
       // A retry of a restore that already committed returns its receipt and writes nothing.
       const recorded = journal.pieces[id]?.revisions.find((revision) => revision.provenance?.operationId === operationId);
       if (recorded) {
-        if (recorded.provenance.requestDigest !== requestDigest) throw Object.assign(new Error('This operation id was used for a different restore.'), { code: 'OPERATION_CONFLICT', status: 409 });
+        if (recorded.provenance.actor !== actorId || recorded.provenance.requestDigest !== requestDigest) throw Object.assign(new Error('This operation id was used for a different restore.'), { code: 'OPERATION_CONFLICT', status: 409 });
         return { node: await this.node(id), revision: recorded, receipt: restoreReceipt(id, recorded), replayed: true };
       }
       const current = await this.#readWritableSource(id, { editorial: true });

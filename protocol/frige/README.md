@@ -149,8 +149,10 @@ source and decision text are returned only for the selected book and piece.
     written under the journal's existing intent.
   - An identical retry, including one after a stop that the next journal
     load settled, returns the recorded receipt with `replayed: true` and
-    writes nothing. The same `operationId` with a different body is
-    `409 OPERATION_CONFLICT`.
+    writes nothing. The same `operationId` with a different body, or from
+    another actor, is `409 OPERATION_CONFLICT` and returns no receipt. A
+    malformed base is `400 INVALID_EDITORIAL_REQUEST` before any replay
+    lookup.
   - Restoring identical bytes returns `revision: null` and `receipt: null`.
   - A proof built from the replaced text no longer matches the manuscript,
     and clients label it Historical. The snapshot's bytes must verify against

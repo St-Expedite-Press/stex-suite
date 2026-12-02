@@ -6,7 +6,7 @@
  * book, the target piece, its exact base revision and the hash of the exact
  * proposed text, and that neither an Igor reply nor a standing grant can change
  * manuscript bytes before that Apply. Each test names the regression id it
- * implements (R1-R4, R8-R13 and R10b for H2.3; R14-R19 for H2.4, piece-history restore) and the
+ * implements (R1-R4, R8-R13 and R10b for H2.3; R14-R22 for H2.4, piece-history restore) and the
  * path from the H2.3 map it covers
  * (A1 Igor revise under a grant, A2 the automatic relay, A3 Igor revert under
  * a grant, B1 workstation acceptance, B2 author rollback). R5 and R6 cover
@@ -541,4 +541,56 @@ test('R19 (H2.4 over HTTP, hosted): the restore binds the verified actor, and a 
   const after = (await call('GET', '/project/build')).body;
   assert.equal(after.sourceHashes?.[first], listing.currentHash);
   assert.notEqual(after.sourceHashes?.[first], restored.body.node.hash, 'the proof is of an earlier text');
+});
+
+test('R20 (H2.4 review finding 2, 3): a replay by another actor is a conflict without the receipt, and a malformed retry is refused before any replay', async (context) => {
+  const { root, store, first } = await syntheticBook(context);
+  const { baseline, base } = await withHistory(store, first);
+  const body = { ...base, afterHash: baseline.hash, operationId: 'restore-actor-0001' };
+  const applied = await store.restoreRevision(first, baseline.id, body, 'ada');
+  const after = await manuscriptBytes(root);
+  await assert.rejects(store.restoreRevision(first, baseline.id, structuredClone(body), 'mallory'), (error) => error.code === 'OPERATION_CONFLICT' && !('receipt' in error));
+  const { baseRevisionId, ...withoutBaseRevision } = body;
+  void baseRevisionId;
+  await assert.rejects(store.restoreRevision(first, baseline.id, withoutBaseRevision, 'ada'), { code: 'INVALID_EDITORIAL_REQUEST' });
+  await assert.rejects(store.restoreRevision(first, baseline.id, { ...body, baseHash: 'nope' }, 'ada'), { code: 'INVALID_EDITORIAL_REQUEST' });
+  assert.equal((await store.restoreRevision(first, baseline.id, structuredClone(body), 'ada')).receipt.revisionId, applied.receipt.revisionId, 'the author still gets the receipt');
+  assert.deepEqual(await manuscriptBytes(root), after, 'none of these wrote');
+});
+
+test('R21 (H2.4 review finding 5): a stop after the restore reached disk but before the journal settled is replayed once after a restart', async (context) => {
+  const { root, store, first, firstFile } = await syntheticBook(context);
+  const { baseline, base } = await withHistory(store, first);
+  const body = { ...base, afterHash: baseline.hash, operationId: 'restore-stop-00001' };
+  // The write reaches the file, then the process stops before the journal records the outcome:
+  // the derived refresh after the write throws, so the journal's settle never runs.
+  const refresh = store.refreshGraph.bind(store);
+  store.refreshGraph = async (...args) => ((await readFile(firstFile, 'utf8')) === FIRST ? Promise.reject(Object.assign(new Error('simulated stop'), { code: 'SIMULATED_STOP' })) : refresh(...args));
+  await assert.rejects(store.restoreRevision(first, baseline.id, body, 'ada'), { code: 'SIMULATED_STOP' });
+  assert.equal(await readFile(firstFile, 'utf8'), FIRST, 'the restored text reached disk');
+  const pending = JSON.parse(await readFile(path.join(root, '.texgraph', 'editorial', 'journal.json'), 'utf8')).pending;
+  assert.equal(pending?.event?.provenance?.operationId, 'restore-stop-00001', 'the intent carries the operation id');
+
+  const restarted = new ProjectStore(root); await restarted.initialize();
+  const before = (await restarted.listRevisions(first)).entries.length;
+  const retry = await restarted.restoreRevision(first, baseline.id, structuredClone(body), 'ada');
+  assert.equal(retry.replayed, true, 'the settled intent is the receipt');
+  assert.equal(retry.receipt.restoredFrom, baseline.id); assert.equal(retry.receipt.operationId, 'restore-stop-00001');
+  assert.equal((await restarted.listRevisions(first)).entries.length, before, 'no second revision');
+  assert.equal(await readFile(firstFile, 'utf8'), FIRST, 'no second write');
+});
+
+test('R22 (H2.4 review finding 5): concurrent restores on one base apply once', async (context) => {
+  const { root, store, first, firstFile } = await syntheticBook(context);
+  const { baseline, base } = await withHistory(store, first);
+  const make = (id) => ({ ...base, afterHash: baseline.hash, operationId: id });
+  const competing = await Promise.allSettled([store.restoreRevision(first, baseline.id, make('restore-race-00001'), 'ada'), store.restoreRevision(first, baseline.id, make('restore-race-00002'), 'ada')]);
+  assert.deepEqual(competing.map((entry) => entry.status).sort(), ['fulfilled', 'rejected']);
+  assert.equal(competing.find((entry) => entry.status === 'rejected').reason.code, 'STALE_SOURCE');
+  const revisions = (await store.listRevisions(first)).entries.length;
+  const same = await Promise.all([store.restoreRevision(first, baseline.id, make('restore-race-00001'), 'ada'), store.restoreRevision(first, baseline.id, make('restore-race-00001'), 'ada')]);
+  assert.deepEqual(same.map((entry) => entry.replayed), [true, true], 'the winner\'s id replays');
+  assert.equal((await store.listRevisions(first)).entries.length, revisions, 'one restore in all');
+  assert.equal(await readFile(firstFile, 'utf8'), FIRST);
+  void root;
 });

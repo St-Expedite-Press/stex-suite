@@ -212,6 +212,20 @@ test('a message is selected for Frige once, only when complete with one to four 
   assert.deepEqual(selectFrigeSubmissions(messages, new Set(['msg_00000001'])).map((m) => m.id), ['msg_00000007']);
 });
 
+test('every proof state has its label and style, and a proof of an earlier text is Historical, never Stale (H2.4 review finding 1)', () => {
+  const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'workspace');
+  const widget = readFileSync(path.join(workspace, 'widget-proof.js'), 'utf8');
+  const css = readFileSync(path.join(workspace, 'workspace.css'), 'utf8');
+  const labels = widget.slice(widget.indexOf('export const PROOF_TEXT'), widget.indexOf('};', widget.indexOf('export const PROOF_TEXT')));
+  for (const state of ['none', 'unknown', 'current', 'historical', 'not-included']) assert.match(labels, new RegExp(`(^|[\\s{'])${state}'?:`), `PROOF_TEXT has ${state}`);
+  assert.match(labels, /historical: 'Historical:/);
+  assert.match(css, /\.ws-proof__state\[data-state="historical"\]/, 'Historical keeps the warning style');
+  assert.doesNotMatch(labels + css.split('\n').filter((line) => line.includes('ws-proof')).join('\n'), /stale/i, 'no proof is labelled or styled as stale');
+  const node = { node: 'node-aaaaaaaaaaaaaaaaaaaa', hash: 'a'.repeat(64) };
+  assert.equal(proofState({ [node.node]: 'b'.repeat(64) }, node), 'historical');
+  assert.equal(proofState({ [node.node]: node.hash }, node), 'current');
+});
+
 test('R7 (A2, D-038): an arriving reply only queues a pending proposal; Pantheon never applies or rolls back on its own', () => {
   // The relay may submit a reply's Frige batch on arrival, but only to the operations route, which Frige
   // answers with pending proposals and prepared undos (apps/frige/test/explicit-apply.test.mjs R1, R11).

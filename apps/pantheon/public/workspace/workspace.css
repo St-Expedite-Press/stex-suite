@@ -88,7 +88,7 @@
 
 .ws-proof__state { margin: 0; padding: var(--stex-space-3); background: var(--stex-surface-raised); border: var(--stex-hairline) solid var(--stex-border-decor); border-inline-start: 4px solid var(--stex-border-decor); overflow-wrap: anywhere; }
 .ws-proof__state[data-state="current"] { border-inline-start-color: var(--stex-success); }
-.ws-proof__state[data-state="stale"], .ws-proof__state[data-state="failed"] { border-inline-start-color: var(--stex-warning); }
+.ws-proof__state[data-state="historical"], .ws-proof__state[data-state="failed"] { border-inline-start-color: var(--stex-warning); }
 .ws-proof__actions { display: flex; flex-wrap: wrap; gap: var(--stex-space-2); }
 .ws-proof__log { margin: 0; max-block-size: 10rem; overflow: auto; padding: var(--stex-space-2); background: var(--stex-surface-raised); border: var(--stex-hairline) solid var(--stex-border-decor); font: 0.8125rem / 1.5 var(--stex-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ws-proof__log:focus-visible, .ws-proof .viewer-pages:focus-visible, .ws-proof .proof-page:focus-visible { outline: 2px solid var(--stex-focus); outline-offset: 2px; }
