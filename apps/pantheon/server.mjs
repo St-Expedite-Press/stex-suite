@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { deferredStudioPage, homePage, workspacePage, projectsPage, studiosPage, tabs, unbuiltPage, developmentPage, publishingPage, directorPage, graphPage } from './src/pages.mjs';
+import { deferredStudioPage, homePage, pickerPage, workspacePage, projectsPage, studiosPage, tabs, unbuiltPage, developmentPage, publishingPage, directorPage, graphPage } from './src/pages.mjs';
 import { bindAddress, internalHosts, isLoopbackHost, localProxyTarget, mountedApplication, platformPath, proxyApplication, requestPlatform, shellApplications, validateRegistry } from './src/shell.mjs';
 import { openKnowledgeLibrary } from '../../services/knowledge/src/library.mjs';
 import { ACTOR_RECEIVERS, actorHeaders, actorSecret, stripActorHeaders } from './src/actor.mjs';
@@ -48,11 +48,17 @@ const platformTarget = localProxyTarget(process.env.STEX_PLATFORM_URL, 'http://1
 // one sign-in; every public request outside Igor's own sign-in route needs a
 // session Igor confirms. An invalid public origin stops startup.
 const hosted = hostedConfig(process.env);
+const pickerEnabled = process.env.STEX_PANTHEON_PICKER === '1';
+// Igor already supports same-app sign-in redirects. This fixed path returns to the picker.
+const pickerSignInReturn = '/igor/picker';
 // The hosted gate admits a loopback probe without a session on a native host only. Bound to
 // every interface (a container), a peer could claim a loopback Host, so that exemption is off
 // and health probes use /healthz, which reports liveness and nothing else.
 const containerMode = listenAddress !== '127.0.0.1';
-const admitHosted = hosted ? createHostedGate(hosted, { port, loopbackExempt: !containerMode, checkSession: createIgorSessionCheck(proxyTargets.igor, `127.0.0.1:${port}`) }) : null;
+const admitHosted = hosted ? createHostedGate(hosted, {
+  port, loopbackExempt: !containerMode, signInNext: pickerEnabled ? pickerSignInReturn : '/igor/',
+  checkSession: createIgorSessionCheck(proxyTargets.igor, `127.0.0.1:${port}`),
+}) : null;
 // stex.platform.actor.v1 sender (D-028). The secret is validated here so a short
 // one refuses startup. Hosted without it sends no actor, so engines cannot
 // attribute requests to a person: that is allowed but warned about.
@@ -85,8 +91,11 @@ const workspaceRoute = workspaceRelay({ target: platformTarget, hosted: Boolean(
 const pages = {
   /** Renders the opt-in composable workspace (stex.workspace.v1). */
   '/workspace/': () => workspacePage(),
-  /** Renders the command center for the shell route. */
-  '/home/': () => homePage(applications),
+  /** Renders the default command center or the opt-in picker behind the same admission. */
+  '/home/': () => pickerEnabled
+    ? pickerPage({ frigeActive: applications.some(({ id, state }) => id === 'frige' && state === 'active') })
+    : homePage(applications),
+  ...(pickerEnabled ? { '/command-center/': () => homePage(applications, { separate: true }) } : {}),
   /** Renders the combined project library. */
   '/projects/': () => projectsPage(),
   /** Renders the studio navigation page. */
@@ -168,6 +177,11 @@ http.createServer(async (request, response) => {
       response.end(request.method === 'HEAD' ? undefined : reply.body);
       return;
     }
+    if (pickerEnabled && url.pathname === pickerSignInReturn) {
+      if (!['GET', 'HEAD'].includes(request.method)) return send(response, 405, { error: 'Method not allowed.' });
+      response.writeHead(303, { location: '/home/', 'cache-control': 'no-store' });
+      response.end(); return;
+    }
     if (url.pathname === '/igor') { response.writeHead(308, { location: `/igor/${url.search}` }); response.end(); return; }
     // Igor's page routes are composed here; everything else under /igor/ (its API and
     // assets) is proxied below. /igor/team is the shared Company screen (Wave 4a); its
@@ -234,13 +248,14 @@ http.createServer(async (request, response) => {
     }
     const tab = tabs.find((entry) => url.pathname === entry.route.slice(0, -1));
     if (tab) { response.writeHead(308, { location: `${tab.route}${url.search}` }); response.end(); return; }
+    if (pickerEnabled && url.pathname === '/command-center') { response.writeHead(308, { location: '/command-center/' }); response.end(); return; }
     if (url.pathname === '/workspace') { response.writeHead(308, { location: `/workspace/${url.search}` }); response.end(); return; }
     if (pages[url.pathname] && ['GET', 'HEAD'].includes(request.method)) return sendPage(response, pages[url.pathname]());
     if (url.pathname.startsWith('/design-system/')) {
       const file = designSystemFile(url.pathname);
       return file ? await staticFile(request, response, file) : send(response, 404, { error: 'Not found.' });
     }
-    // "/" is the public splash (index.html); "/home/" is the command center.
+    // "/" serves the protected public splash (index.html).
     const target = url.pathname.endsWith('/') ? `${url.pathname}index.html` : url.pathname;
     const file = path.resolve(publicDirectory, `.${target}`);
     if (!file.startsWith(`${publicDirectory}${path.sep}`)) return send(response, 403, { error: 'Invalid path.' });
