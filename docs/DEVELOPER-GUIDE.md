@@ -99,6 +99,11 @@ The platform API keeps saved workspaces (`stex.workspace.v1`, D-033) in
 `STEX_WORKSPACE_DATA_DIR`, which defaults to the ignored
 `backend/.local-data/workspaces`. Pantheon's opt-in `/workspace/` page
 renders them; it needs the platform API, which `dev:alpha` starts.
+Suite project records (`stex.platform.project.v1`, H1.2) live in
+`STEX_PROJECTS_DATA_DIR`, which defaults to the ignored
+`backend/.local-data/projects`. Copy the synthetic seed
+`protocol/platform/fixtures/project-store.v1.seed.json` there as `projects.json` to try the
+directory locally.
 The optional vault reader uses a separately selected path. It is outside the
 local Graph workflow.
 

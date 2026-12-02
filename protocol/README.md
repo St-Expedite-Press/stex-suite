@@ -12,6 +12,8 @@ runtime memory or implementation modules as an integration API.
 - `projects/` defines `stex.projects.summary.v1`, the read-only project
   summaries each studio serves for Pantheon's project lists.
 - `applications/` holds the versioned application registry (v2 is current).
+- `platform/` defines the platform API: the merged project list, the Suite project
+  directory (first slice, H1.2), workspace routes and the platform actor.
 - `igor/` defines `stex.igor.conversations.v1` and the renderer interface,
   including Pantheon's handoff and HTTP composition, and the MVP decision,
   association and job records (specified only, H1.1).

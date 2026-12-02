@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.platform.project.v1",
+  "title": "Suite project record",
+  "description": "A project the Suite platform owns (MVP Project record, handbook task H1.2): a stable id, a title, approved aliases, an owner, an audience, members and links to studio-native resources. Membership decides who can discover and resolve the project. It grants no source permission: each studio still checks its own access on every read. Proposed aliases are not stored here; only approved ones are. Records are synthetic in tests and never copy engine content.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "title", "aliases", "owner", "audience", "members", "resources", "revision", "createdAt", "updatedAt"],
+  "properties": {
+    "schemaVersion": { "const": "stex.platform.project.v1" },
+    "id": {
+      "description": "Stable platform id. Its reference is `stex://suite/project/<id>`.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "title": { "$ref": "#/$defs/name" },
+    "aliases": {
+      "description": "Approved aliases only. Matching is exact after normalization (NFKC, case folding, collapsed whitespace).",
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/name" }
+    },
+    "owner": { "$ref": "#/$defs/actor" },
+    "audience": {
+      "description": "`private`: only the owner can discover the project, and `members` is empty. `project`: the owner and the listed members can.",
+      "enum": ["private", "project"]
+    },
+    "members": {
+      "description": "Actor ids besides the owner, when the audience is `project`.",
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/actor" }
+    },
+    "resources": {
+      "description": "Links to studio-native resources, resolved by their owners. A project may start with none and acquire links later.",
+      "type": "array",
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/resource" }
+    },
+    "revision": { "type": "integer", "minimum": 1 },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*\\S[^\\u0000-\\u001f\\u007f]*$"
+    },
+    "actor": {
+      "description": "A stex.platform.actor.v1 actor id.",
+      "type": "string",
+      "pattern": "^[\\x21-\\x7e]{1,128}$"
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "kind"],
+      "properties": {
+        "ref": { "type": "string", "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$" },
+        "kind": { "description": "What the resource is to this project, for example `book`.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" }
+      }
+    }
+  }
+}

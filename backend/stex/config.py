@@ -18,6 +18,8 @@ DEFAULT_REGISTRY = REPOSITORY_ROOT / "protocol" / "applications" / "registry.v2.
 DEFAULT_WORKSPACE_WIDGETS = REPOSITORY_ROOT / "protocol" / "workspace" / "widgets.v1.json"
 # The platform's own ignored local state (see .gitignore); hosted installs set STEX_WORKSPACE_DATA_DIR.
 DEFAULT_WORKSPACE_DIRECTORY = REPOSITORY_ROOT / "backend" / ".local-data" / "workspaces"
+# Suite project records (stex.platform.project-store.v1); hosted installs set STEX_PROJECTS_DATA_DIR.
+DEFAULT_PROJECTS_DIRECTORY = REPOSITORY_ROOT / "backend" / ".local-data" / "projects"
 ACTOR_SECRET_MIN = 32
 _SERVICE_NAME = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 
@@ -129,6 +131,8 @@ class Settings:
     # Workspace records (stex.workspace.v1): one JSON document per actor in this directory.
     workspace_directory: Path = DEFAULT_WORKSPACE_DIRECTORY
     workspace_widgets_path: Path = DEFAULT_WORKSPACE_WIDGETS
+    # Suite project records: projects.json in this directory.
+    projects_directory: Path = DEFAULT_PROJECTS_DIRECTORY
 
     def __post_init__(self) -> None:
         """Reject invalid ports, bind hosts and engine origins during construction."""
@@ -183,4 +187,7 @@ class Settings:
             workspace_directory=Path(env["STEX_WORKSPACE_DATA_DIR"]).resolve()
             if env.get("STEX_WORKSPACE_DATA_DIR")
             else DEFAULT_WORKSPACE_DIRECTORY,
+            projects_directory=Path(env["STEX_PROJECTS_DATA_DIR"]).resolve()
+            if env.get("STEX_PROJECTS_DATA_DIR")
+            else DEFAULT_PROJECTS_DIRECTORY,
         )

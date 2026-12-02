@@ -1,7 +1,8 @@
 # Platform contracts
 
-This directory holds two contracts: the project list (`stex.platform.projects.v1`,
-below) and the [platform actor](#platform-actor-v1) (`stex.platform.actor.v1`).
+This directory holds the project list (`stex.platform.projects.v1`, below), the Suite
+[project directory](#project-directory-v1) (`stex.platform.project-directory.v1`) and the
+[platform actor](#platform-actor-v1) (`stex.platform.actor.v1`).
 
 ## Project list v1
 
@@ -83,6 +84,83 @@ startup rather than serving a guessed list.
 
 Additive optional fields may be added to v1. Removing or changing a field's
 meaning requires `stex.platform.projects.v2`, served alongside v1.
+
+## Project directory v1
+
+`stex.platform.project-directory.v1` (handbook task H1.2, MVP-13 and MVP-14) is the Suite
+platform's directory of its own project records. **State: first slice, implemented and tested
+locally on `program/handbook-mvp`.** It reads only. Nothing consumes it yet, and Pantheon does not
+relay it. Creation (idempotent by decision id) and Igor's server-to-server admission come next.
+
+### Records and ownership
+
+The platform owns `stex.platform.project.v1` records ([schema](project.v1.schema.json)): a stable
+`id` (reference `stex://suite/project/<id>`), a `title`, approved `aliases`, an `owner`, an
+`audience` and `members`, links to studio `resources` (for example
+`{ "ref": "stex://frige/project/<book>", "kind": "book" }`), a `revision` and two times. They live
+in one document, `projects.json` in `STEX_PROJECTS_DATA_DIR` (default the ignored
+`backend/.local-data/projects`), shaped by [project-store.v1](project-store.v1.schema.json). The
+[synthetic seed](fixtures/project-store.v1.seed.json) has stable ids for tests and later consumers.
+
+| Audience | Who may discover the project |
+| --- | --- |
+| `private` | The owner only. `members` is empty |
+| `project` | The owner and each listed member |
+
+Membership decides discovery and resolution only. **It grants no source permission:** each studio
+still checks its own access on every read. The directory never reads a studio's files, and records
+never copy engine content.
+
+### Routes
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/v1/directory/projects` | The caller's accessible projects, by normalized title then id |
+| `GET /api/v1/directory/projects/{id}` | One accessible project, or `404 PROJECT_NOT_FOUND` |
+| `GET /api/v1/directory/resolve?name=` | The resolution of exactly one `name` (1 to 200 characters) |
+
+Each project appears as its member sees it: `id`, `reference`, `title`, `aliases`, the caller's
+`role` (`owner` or `member`), `resources`, `revision` and `updatedAt`. Other members, the owner's id
+and the audience are never returned. The response schema is
+[project-directory.v1](project-directory.v1.schema.json).
+
+### Resolution
+
+Names are compared after Unicode NFKC normalization, case folding and whitespace collapsing.
+
+| Outcome | When | Carries |
+| --- | --- | --- |
+| `exact` | Exactly one accessible project's title or approved alias equals the name | `project`, `matched` (`{kind: name or alias, text}`, the `stex.igor.association.v1` shape), and any partial matches as `suggestion` candidates |
+| `choice` | Several exact matches, or partial matches only | Up to eight `candidates` (`exact-name`, `exact-alias` or `suggestion`, the `stex.hermes.retrieval-result.v1` candidate shape), exact ones first, and `truncated` |
+| `none` | Nothing matches | No candidates |
+
+A partial match shares a contiguous run of words with the name, either way round, of at least three
+characters. Only `exact` may associate a conversation without asking (MVP-13). A `choice` always
+needs the person's explicit selection (MVP-14).
+
+### Access and indistinguishability
+
+Everything is computed over the caller's accessible projects only. An inaccessible project
+contributes to no list, lookup, candidate, count or `truncated` flag. So an unknown id and an
+inaccessible id get byte-identical `404` answers, and an unknown name and an inaccessible project's
+name or alias resolve to the same `none`. A malformed id is the same `404`.
+
+### Identity and failures
+
+Identity follows the workspace routes: with `STEX_PLATFORM_ACTOR_SECRET` set, a verified
+`stex.platform.actor.v1` actor is required (`401 SIGN_IN_REQUIRED`); without it, actor headers are
+ignored and the caller is `local`, and a hosted relay (`x-stex-knowledge-hosted: 1`) is
+`503 PROJECTS_MISCONFIGURED`. Every answer is `cache-control: no-store`.
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `PROJECT_QUERY_INVALID` | No `name`, more than one, empty, longer than 200 characters, or containing control characters |
+| 404 | `PROJECT_NOT_FOUND` | Unknown, inaccessible or malformed id |
+| 500 | `PROJECT_STORE_CORRUPT` | The store is unreadable, too large (2 MB), off-schema, repeats an id, gives a private project members, or lists its owner as a member. Nothing is served or rewritten |
+
+### Versioning
+
+Additive optional fields may be added to v1. A changed meaning needs v2, served alongside v1.
 
 ## Workspace routes
 

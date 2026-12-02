@@ -48,6 +48,168 @@
         }
       }
     },
+    "/api/v1/directory/projects": {
+      "get": {
+        "tags": [
+          "directory"
+        ],
+        "summary": "List Projects",
+        "description": "The projects the actor may access, by title.",
+        "operationId": "list_projects_api_v1_directory_projects_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "PROJECT_QUERY_INVALID"
+          },
+          "401": {
+            "description": "SIGN_IN_REQUIRED"
+          },
+          "404": {
+            "description": "PROJECT_NOT_FOUND (unknown and inaccessible projects are the same)"
+          },
+          "500": {
+            "description": "PROJECT_STORE_CORRUPT"
+          },
+          "503": {
+            "description": "PROJECTS_MISCONFIGURED"
+          }
+        }
+      }
+    },
+    "/api/v1/directory/projects/{project_id}": {
+      "get": {
+        "tags": [
+          "directory"
+        ],
+        "summary": "Read Project",
+        "description": "One accessible project; any other id is ``404 PROJECT_NOT_FOUND``.",
+        "operationId": "read_project_api_v1_directory_projects__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectReply"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "PROJECT_QUERY_INVALID"
+          },
+          "401": {
+            "description": "SIGN_IN_REQUIRED"
+          },
+          "404": {
+            "description": "PROJECT_NOT_FOUND (unknown and inaccessible projects are the same)"
+          },
+          "500": {
+            "description": "PROJECT_STORE_CORRUPT"
+          },
+          "503": {
+            "description": "PROJECTS_MISCONFIGURED"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/directory/resolve": {
+      "get": {
+        "tags": [
+          "directory"
+        ],
+        "summary": "Resolve",
+        "description": "Resolve the ``name`` query parameter to ``exact``, ``choice`` or ``none``.",
+        "operationId": "resolve_api_v1_directory_resolve_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The name or alias to resolve (1 to 200 characters).",
+              "title": "Name"
+            },
+            "description": "The name or alias to resolve (1 to 200 characters)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Resolution"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "PROJECT_QUERY_INVALID"
+          },
+          "401": {
+            "description": "SIGN_IN_REQUIRED"
+          },
+          "404": {
+            "description": "PROJECT_NOT_FOUND (unknown and inaccessible projects are the same)"
+          },
+          "500": {
+            "description": "PROJECT_STORE_CORRUPT"
+          },
+          "503": {
+            "description": "PROJECTS_MISCONFIGURED"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/knowledge/v1": {
       "get": {
         "tags": [
@@ -1812,6 +1974,40 @@
         "title": "ApplyResponse",
         "description": "Success body of the operation and restore routes."
       },
+      "Candidate": {
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "title": "Projectid"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "exact-name",
+              "exact-alias",
+              "suggestion"
+            ],
+            "title": "Match"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why"
+          }
+        },
+        "type": "object",
+        "required": [
+          "projectId",
+          "title",
+          "match",
+          "why"
+        ],
+        "title": "Candidate",
+        "description": "A project the person may choose (the ``stex.hermes.retrieval-result.v1`` candidate shape)."
+      },
       "Config": {
         "additionalProperties": true,
         "type": "object"
@@ -1854,6 +2050,19 @@
         "title": "Geometry",
         "description": "A rectangle in grid cells. Bounds beyond the schema's are the owner's checks."
       },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -1876,6 +2085,29 @@
         },
         "type": "object",
         "title": "Health"
+      },
+      "Matched": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "name",
+              "alias"
+            ],
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "Matched",
+        "description": "What matched exactly: the stored title or approved alias (``stex.igor.association.v1``)."
       },
       "OperationOutcome": {
         "properties": {
@@ -2003,6 +2235,48 @@
         ],
         "title": "PlatformProjects"
       },
+      "ProjectList": {
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "stex.platform.project-directory.v1",
+            "title": "Schemaversion",
+            "default": "stex.platform.project-directory.v1"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectView"
+            },
+            "type": "array",
+            "title": "Projects"
+          }
+        },
+        "type": "object",
+        "required": [
+          "projects"
+        ],
+        "title": "ProjectList",
+        "description": "The caller's accessible projects."
+      },
+      "ProjectReply": {
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "stex.platform.project-directory.v1",
+            "title": "Schemaversion",
+            "default": "stex.platform.project-directory.v1"
+          },
+          "project": {
+            "$ref": "#/components/schemas/ProjectView"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project"
+        ],
+        "title": "ProjectReply",
+        "description": "One accessible project."
+      },
       "ProjectStatus": {
         "properties": {
           "state": {
@@ -2026,6 +2300,145 @@
           "label"
         ],
         "title": "ProjectStatus"
+      },
+      "ProjectView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aliases"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "member"
+            ],
+            "title": "Role"
+          },
+          "resources": {
+            "items": {
+              "$ref": "#/components/schemas/Resource"
+            },
+            "type": "array",
+            "title": "Resources"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updatedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "reference",
+          "title",
+          "aliases",
+          "role",
+          "resources",
+          "revision",
+          "updatedAt"
+        ],
+        "title": "ProjectView",
+        "description": "A project as one of its members sees it; other members' ids are never included."
+      },
+      "Resolution": {
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "stex.platform.project-directory.v1",
+            "title": "Schemaversion",
+            "default": "stex.platform.project-directory.v1"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "choice",
+              "none"
+            ],
+            "title": "Outcome"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "matched": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Matched"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "candidates",
+          "truncated"
+        ],
+        "title": "Resolution",
+        "description": "The resolution of one name over the caller's accessible projects."
+      },
+      "Resource": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$",
+            "title": "Ref"
+          },
+          "kind": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ref",
+          "kind"
+        ],
+        "title": "Resource",
+        "description": "A link to a studio-native resource, resolved by its owner."
       },
       "RevisionList": {
         "properties": {
@@ -2095,6 +2508,46 @@
           "state"
         ],
         "title": "StudioAvailability"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
       },
       "WidgetInstance": {
         "properties": {

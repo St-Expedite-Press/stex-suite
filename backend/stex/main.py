@@ -19,6 +19,9 @@ from stex.knowledge.api import router as knowledge_router
 from stex.knowledge.contract import components as knowledge_components
 from stex.knowledge.engine import OwnerClient
 from stex.knowledge.library import KnowledgeLibrary
+from stex.platform.directory.api import router as directory_router
+from stex.platform.directory.service import ProjectDirectory
+from stex.platform.directory.store import ProjectStore
 from stex.platform.projects.api import router as projects_router
 from stex.platform.projects.service import ProjectSummaryService
 from stex.platform.registry import load_registry
@@ -70,6 +73,7 @@ def create_app(
             app.state.workspace = WorkspaceService(
                 widget_registry, WorkspaceStore(resolved.workspace_directory)
             )
+            app.state.directory = ProjectDirectory(ProjectStore(resolved.projects_directory))
             app.state.knowledge_igor_secret = knowledge.igor_secret
             app.state.knowledge_vault = knowledge.vault
             app.state.knowledge_owners = OwnerClient(
@@ -101,6 +105,7 @@ def create_app(
         return Health()
 
     app.include_router(projects_router)
+    app.include_router(directory_router)
     app.include_router(knowledge_router)
     app.include_router(workspace_router)
     # Outermost: a request addressed to a foreign name never reaches a route (DNS-rebinding defence).

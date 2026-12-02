@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.platform.project-store.v1",
+  "title": "Suite project store document",
+  "description": "The platform's single project document (`projects.json` in `STEX_PROJECTS_DATA_DIR`). Beyond this schema the platform refuses, and fails closed on, a document with a repeated project id or a `private` project with members.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "projects"],
+  "properties": {
+    "schemaVersion": { "const": "stex.platform.project-store.v1" },
+    "projects": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": { "$ref": "stex.platform.project.v1" }
+    }
+  }
+}
