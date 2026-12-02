@@ -8,7 +8,7 @@ then use a report here to inspect the command output and limits behind it.
 
 | Area | Report | Current limit |
 | --- | --- | --- |
-| Explicit Apply path map (handbook program H2.3) | [Apply path map and regression-test plan](h2.3-apply-path-map.md) | Code-reading map of `main`, the unmerged house-style branch and stex-igor `37368dc`; no behavior changed and no test run beyond the existing suite |
+| Explicit Apply (handbook program H2.3) | [Apply path map, implementation and evidence](h2.3-apply-path-map.md) | Local branch only. Byte-level store and HTTP tests and a browser run with the stub gateway; the live-model verifier is updated but not run; piece-history restore and the branch's imports are not yet covered |
 | Next-wave reconciliation | [Baseline and hosted release checks](next-wave-a-reconciliation.md) | Public signed-out checks and exact VM revisions verified. Signed-in production workflows and live model calls remain unverified. |
 | Hosted Pantheon and Frige behind Igor sign-in | [Hosted Pantheon evidence](hosted-pantheon.md) | Suite PR 13, stex-igor PR 6; hand-installed build of `main` (no CI deploy); Seaxneat and the platform API not hosted; no live model turn |
 | Frige and Igor shared gateway launch | [Gateway verification](frige-igor-gateway.md) | Disposable local services, simulated transport and no live model calls |
