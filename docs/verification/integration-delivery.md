@@ -44,6 +44,11 @@ decisions remain with the owner.
 
 ## Paired local verification
 
+The final product and fixture checks used Suite `89d2926` and Igor `c1554db`.
+Both browser verifiers passed with an intentionally unreachable environment
+proxy. Igor's Node suites, renderer build, typecheck and 52 Python tests passed.
+The final Frige suite passed 236 tests with one existing Unix-socket skip.
+
 Run from the Suite integration checkout, with Node dependencies installed in
 both worktrees. Build the Igor renderer in its checkout. The optional picker
 check uses Chrome or Edge.
@@ -79,16 +84,28 @@ division, intentional space, a hanging long line and a poem continuing across
 pages. The fixture printed its original Unicode text with Times New Roman on
 Windows. The default and first alternate font exposed a missing glyph.
 
-This browser run used the committed Igor pin and LF skill files matching its
-committed text. Its local workbook surface and scripted gateway demonstrate
-editing through export. The signed-in book session and the editorial workspace
-still run as distinct paths.
+The full 25-check gate passed at Suite `e0f7755` with the pinned Igor `37368dc`,
+and the report freshness check passed before the fixture follow-up. That gate
+used Node 24.18.0 on Windows with LF skill files in the scratch pin checkout,
+so the runner recorded local evidence. Release qualification requires the
+pinned Node 22.23.5 and a clean release pair. The scratch pin checkout was
+returned to its original line endings. For paired browser verification the
+`--igor-root` option selected the Igor candidate with the CRLF fix.
+
+An earlier gate exposed a Windows cleanup lock after LuaLaTeX timed out.
+The isolated original preflight case passed. A new regression reproduced
+cleanup starting before the killed compiler closed, then passed after the
+fix. It also verifies that a persistent cleanup refusal keeps the timeout
+classification. Independent review rechecked the compiler recovery and
+fixture isolation.
 
 ## Scope still open
 
-Current candidate evidence covers password accounts. The full MVP still needs
-the conversational association decision loop and mediated Knowledge reads
-before tool selection. A fresh-conversation recall must resolve the confirmed
+Current candidate evidence covers password accounts. The signed-in book
+session still needs to carry into the Frige editorial workspace under an
+owner-validated source selection. The full MVP needs the conversational
+association decision loop and mediated Knowledge reads before tool selection.
+A fresh-conversation recall must resolve the confirmed
 editorial decision and its exact revision through Frige with current consent
 and access. Frige's existing history reads are scoped to its own browser
 session and book unlock. A service read needs an owner-authorized projection

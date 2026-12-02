@@ -26,7 +26,7 @@ next-wave stages below. Those stages remain as history.
 | Implemented and tested locally, independent review passed, waiting for the owner | H1.2 first slice (`dea4ad8`, fixes `f7ec604`): the read-only Suite project directory. Round 1 ACCEPT WITH FIXES, round 2 ACCEPT |
 | Backlog | H2.4 findings 4 and 6; H1.1 runtime conformance (BL-1 to BL-3 in the program) |
 | In review | H0.7 (public and private split, local only). The suite would pin Igor `173a101`; the move is deferred to a release the owner authorizes |
-| Current integration candidate | Suite `program/integration-delivery` and Igor `program/h1-3-python-projects`. See the [release boundaries, commands and evidence](../verification/integration-delivery.md). |
+| Current integration candidate | Suite implementation `89d2926` on `program/integration-delivery` and Igor `c1554db` on `program/h1-3-python-projects`. [Reconciliation, commands and evidence](../verification/integration-delivery.md) |
 | Remaining gates | Live-model verification; the owner's acceptance of the H1.2 first slice; H2.5 (imports under Apply before the house-style branch merges); the H0.7 pin move and release proof |
 | Merged | Suite PR 35: `program/handbook-mvp` into `main` as `1631740` (2026-12-02). CI was green on the pull request head `5693d33` (gate, and the full test job with private Igor verification) and green on `main` at `1631740`. Not deployed; Igor pin unchanged |
 | Never without the owner | Push, merge, deploy, pin move, paid calls, touching the owner's uncommitted Igor edits or `private/engineering-handbook` |
