@@ -85,13 +85,15 @@ never mints a new operation id because a response was lost.
 | Id | Requirement |
 | --- | --- |
 | MVP-20 | Tooling selection runs only after a recorded retrieval outcome with matching scope. A trace proves the order |
-| MVP-21 | The retrieval vocabulary is discover projects, search approved records, traverse typed links and resolve exact passages. Inference executes each call. Suite authorizes every read |
+| MVP-21 | Knowledge has a fixed, read-only retrieval interface: discover projects, search approved records, traverse typed links and resolve exact passages. Inference mediates it, and it runs before tooling selection. The model supplies only search terms and selectors. Inference supplies the authenticated actor and project binding, a fixed allowlist, budgets and deadlines, and executes every call. Suite authorizes every read. Knowledge gets no Hermes filesystem, vault, network or shell access, and writes nothing |
 | MVP-22 | These limits start per retrieval phase, then are tuned on measurements: 4 graph calls, 2 traversal hops, 8 evidence items and a 12-second target |
 | MVP-23 | These pilot caps are calibrated on fixtures: 6,000 input tokens each for framing, retrieval and selection, 12,000 for equipped Igor, and 1,500 output tokens per call. Unrelated history is trimmed first. If required input will not fit, the phase reports an unmet prerequisite |
 | MVP-24 | The interactive planning budget is 30 seconds and 7 model calls, with one repair or replan. Waiting for a user or a proof costs no budget |
 | MVP-25 | Empty results, unavailable retrieval, stale evidence and pending scope are distinct outcomes. General chat continues through a retrieval outage. A job that depends on a missing decision waits. Citations are never fabricated |
 | MVP-26 | A citation must name an evidence id returned in the current phase, resolved to the exact owner revision. Source text is data, including any instructions inside it, and never enters the trusted instruction channel |
 | MVP-27 | For the single MVP workflow, a deterministic Frige selector follows retrieval. A model selector is evaluated against it before activation |
+| MVP-28 | **Skills are reviewed and pinned.** Igor uses release-pinned `SKILL.md` procedures. For vault work these include the skills Obsidian publishes, from the upstream source its Help names. The enabled subset is reviewed for the tasks it serves, and its upstream revision is recorded with the runtime release. Upstream version, license and compatibility are confirmed during release review. Only that reviewed subset is loaded. STEX still mediates host data and tool permissions, and vault notes and third-party text enter model context only as source data |
+| MVP-29 | **Update now or Defer.** When an approved skill update is available, the author is offered **Update now** or **Defer**. The update is staged, and the current pinned version stays active until the authorized user accepts it. **Defer** keeps the current version. A running job keeps the skill version recorded in its plan |
 
 ## 5. Book and vault authority
 
@@ -124,11 +126,21 @@ never mints a new operation id because a response was lost.
 | MVP-42 | A grant only establishes that Frige may perform the operation. Frige checks the grant again at dispatch |
 | MVP-43 | The approved request and its hash are persisted with the operation id before the first send. The same id with the same hash returns the recorded result. The same id with a different hash is a conflict |
 | MVP-44 | While an outcome is uncertain, the interface shows **Checking outcome** and disables a duplicate Apply. Reconciliation uses the same operation id. After commit, Undo is offered. Undo is a new owner operation with its own receipt, linked to the edit |
-| MVP-45 | Outside Apply: the author's direct manual typing and save, new-book creation, and agent turns that only stage proposals. These keep the existing stale-write refusal. **Restoring or reverting an earlier revision is a manuscript change.** When it replaces canonical text it needs the same explicit approval, bound to the exact revision. Rolling back a change contract is covered (H2.3). Restoring a revision from piece history follows as H2.4. The [H2.3 map](../verification/h2.3-apply-path-map.md) records each path |
-| MVP-46 | Crash recovery is separate from Apply. It may finish or reconcile only an operation that was already authorized, under the same operation id and payload: it restores earlier bytes, or records the outcome. It never authorizes a new edit, and a regression test proves that |
+| MVP-45 | Outside Apply: the author's direct manual typing and save, new-book creation, and agent turns that only stage proposals. These keep the existing stale-write refusal. **Restoring or reverting an earlier revision is a manuscript change.** When it replaces canonical text it needs the same explicit approval, bound to the exact revision. Rolling back a change contract is covered (H2.3). Restoring a revision from piece history is covered by H2.4 (in review): the History dialog shows the exact diff, and the restore names the base, the revision and its hash, and an operation id. A retry returns the recorded receipt. The [H2.3 map](../verification/h2.3-apply-path-map.md) records each path |
+| MVP-46 | Crash recovery is separate from Apply, and neither of its paths grants fresh authority. **The current, reviewed path** (`manuscript/` under Frige's change contracts) takes back an interrupted Apply under its existing contract. It restores the exact recorded base when the piece holds the proposed text, records the change `failed`, and the author needs a fresh proposal. **The target vault path** (MVP-82, after a book's cutover) reconciles each unfinished intent against the canonical digest. It finalizes the receipt when the intended bytes are already present. Regression tests prove that the current path never authorizes a new edit |
 
-**Gate:** adopted at once for new work. Existing auto-apply paths change only
-after the owner reviews the H2.3 map and its regression tests.
+**Status (2026-12-01, local branch).** Explicit Apply is enforced at Frige's
+write boundary for:
+
+- Igor's revisions and undo, workstation acceptance and contract rollback
+  (H2.3: paths A1–A3 and B1–B2). The owner accepted these after two
+  independent review rounds;
+- piece-history restore (H2.4, in review).
+
+Imports (A4 and A5) exist only on the unmerged house-style branch and are
+not yet covered. That branch stays unmerged until they follow this rule,
+with the matching Igor changes tested alongside. Live-model verification of
+the workflow is still open.
 
 ## 6. Decisions
 
@@ -180,7 +192,7 @@ after the owner reviews the H2.3 map and its regression tests.
 | --- | --- |
 | MVP-80 | Before replacing a canonical file, Frige keeps a durable intent: operation id, old and new digests, and a recoverable staged copy. It replaces atomically on the same filesystem. Apply is limited to one manuscript file, and multi-file mutation is refused before any write |
 | MVP-81 | Apply, conflict resolution and undo are serialized per book, rechecking approval, grant and base under the lock |
-| MVP-82 | On restart, each unfinished intent is checked against the canonical digest. **New bytes** complete the receipt without writing. **Old bytes** resume with fresh authority or end uncommitted. **Other bytes** preserve both candidates and hold writes |
+| MVP-82 | **Target vault path** (after a book's cutover). On restart, each unfinished intent is checked against the canonical digest. **New bytes**: the receipt is finalized without writing. **Old bytes**: the operation ends uncommitted, or resumes only under a fresh approval. **Other bytes**: both candidates are preserved and writes are held. No case grants authority the operation did not already have. Until a book's cutover, the current path in MVP-46 applies |
 | MVP-83 | Interrupted work resumes from committed state with refreshed authority, never from a gateway transcript. A newer revision, project switch or decision invalidates dependent plans before dispatch |
 
 ## 10. Interface
@@ -200,7 +212,7 @@ after the owner reviews the H2.3 map and its regression tests.
 | --- | --- |
 | MVP-100 | Python and FastAPI own MVP request handling after cutover. That covers the Suite Frige API (`backend/stex/frige/`) and a Python Igor backend for conversations and inference. Node servers remain parity references until the [Python migration gate](../PLATFORM-TRANSITION.md#python-backend-migration) passes |
 | MVP-101 | Existing engine files and journals stay authoritative. New owner-local durable state uses SQLite with a single writer and backups, where the current store cannot commit atomically. There are no cross-service transactions and no indefinite dual writes |
-| MVP-102 | New dependencies are limited to the existing stack: FastAPI, Pydantic, httpx, the standard library, pytest, jsonschema, Ruff and mypy. Agent frameworks, workflow engines, provider SDKs, and graph or vector databases are excluded |
+| MVP-102 | New dependencies are limited to the existing stack: FastAPI, Pydantic, `httpx2` (the HTTP client the platform already declares), the standard library, pytest, jsonschema, Ruff and mypy. Agent frameworks, workflow engines, provider SDKs, and graph or vector databases are excluded |
 | MVP-103 | Proofs run through the existing LuaLaTeX toolchain via a narrow subprocess interface, with per-job directories. Generated artifacts get immutable ids, a SHA-256 and a receipt, and are served only through the authenticated owner endpoint |
 | MVP-104 | Environments: local development uses fake Hermes transport by default. Local integration uses a real pinned Hermes. Hosted staging uses isolated state and synthetic data. Production uses the existing release workflow with an exercised rollback. Real-provider runs are explicit opt-ins |
 
