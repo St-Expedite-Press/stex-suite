@@ -134,7 +134,8 @@ exercises them with disposable repositories and reports.
 
 The paired browser verifiers record both Git revisions and require checkout
 roots. Their fixture processes use isolated STEX settings and direct IPv4
-loopback requests.
+loopback requests. If Node starts with environment proxy support enabled,
+the verifier restarts without it for the browser's debugging connection.
 
 ## Integration and verification
 

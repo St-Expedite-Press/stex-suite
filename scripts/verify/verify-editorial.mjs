@@ -45,7 +45,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { launchBrowser, page } from './browser/devtools.mjs';
-import { fixtureEnv, fixtureRequest, fixtureRevision } from './local-fixture.mjs';
+import { fixtureEnv, fixtureRequest, fixtureRevision, requireDirectFixtureProcess } from './local-fixture.mjs';
+
+requireDirectFixtureProcess();
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { values } = parseArgs({ options: { out: { type: 'string' }, 'igor-root': { type: 'string' } } });

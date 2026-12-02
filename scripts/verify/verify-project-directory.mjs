@@ -9,7 +9,9 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { launchBrowser, page } from './browser/devtools.mjs';
-import { fixtureEnv, fixtureRequest, fixtureRevision } from './local-fixture.mjs';
+import { fixtureEnv, fixtureRequest, fixtureRevision, requireDirectFixtureProcess } from './local-fixture.mjs';
+
+requireDirectFixtureProcess();
 
 const suite = fileURLToPath(new URL('../..', import.meta.url));
 const { values } = parseArgs({ options: { 'igor-root': { type: 'string' }, picker: { type: 'boolean' } } });

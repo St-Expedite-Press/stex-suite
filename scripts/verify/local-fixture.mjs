@@ -7,6 +7,20 @@ const excluded = /^(?:STEX_|GIT_|NODE_OPTIONS$|NODE_USE_ENV_PROXY$|.*_PROXY$|.*_
 /** Start fixture services without inherited STEX credentials, Git overrides or proxies. */
 export const fixtureEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !excluded.test(name)));
 
+/** A browser debugging socket uses Node's process-wide proxy setting. */
+export function requireDirectFixtureProcess() {
+  const proxyEnabled = process.env.NODE_USE_ENV_PROXY === '1' ||
+    process.execArgv.includes('--use-env-proxy') || /(?:^|\s|["'])--use-env-proxy(?:$|\s|["'])/.test(process.env.NODE_OPTIONS ?? '');
+  if (!proxyEnabled) return;
+  const env = { ...fixtureEnv };
+  for (const name of ['STEX_BROWSER', 'STEX_VERIFY_PROOF_FONT']) {
+    if (process.env[name] !== undefined) env[name] = process.env[name];
+  }
+  const child = spawnSync(process.execPath, process.argv.slice(1), { env, stdio: 'inherit' });
+  if (child.error) throw child.error;
+  process.exit(child.status ?? 1);
+}
+
 /** Read the committed revision only when the supplied directory is itself a Git root. */
 export function fixtureRevision(directory) {
   const read = (...args) => {
