@@ -15,8 +15,8 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from stex.platform.directory.errors import DirectoryError
-from stex.platform.directory.models import STORE_SCHEMA, ProjectStoreDocument
+from stex.platform.projects.directory.errors import DirectoryError
+from stex.platform.projects.directory.models import STORE_SCHEMA, ProjectStoreDocument
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
 FILE_NAME = "projects.json"

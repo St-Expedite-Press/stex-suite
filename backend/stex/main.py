@@ -19,10 +19,10 @@ from stex.knowledge.api import router as knowledge_router
 from stex.knowledge.contract import components as knowledge_components
 from stex.knowledge.engine import OwnerClient
 from stex.knowledge.library import KnowledgeLibrary
-from stex.platform.directory.api import router as directory_router
-from stex.platform.directory.service import ProjectDirectory
-from stex.platform.directory.store import ProjectStore
 from stex.platform.projects.api import router as projects_router
+from stex.platform.projects.directory.api import router as directory_router
+from stex.platform.projects.directory.service import ProjectDirectory
+from stex.platform.projects.directory.store import ProjectStore
 from stex.platform.projects.service import ProjectSummaryService
 from stex.platform.registry import load_registry
 from stex.workspace.api import router as workspace_router

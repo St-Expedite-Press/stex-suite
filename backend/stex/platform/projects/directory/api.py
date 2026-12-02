@@ -19,9 +19,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from stex.knowledge.actor import verified_actor
-from stex.platform.directory.errors import DirectoryError
-from stex.platform.directory.models import ProjectList, ProjectReply, Resolution
-from stex.platform.directory.service import ProjectDirectory
+from stex.platform.projects.directory.errors import DirectoryError
+from stex.platform.projects.directory.models import ProjectList, ProjectReply, Resolution
+from stex.platform.projects.directory.service import ProjectDirectory
 
 LOCAL_ACTOR = "local"
 # Set by a hosted Pantheon's relay; a platform without an actor secret refuses instead of sharing.

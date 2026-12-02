@@ -19,8 +19,8 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from stex.platform.directory.errors import DirectoryError
-from stex.platform.directory.models import (
+from stex.platform.projects.directory.errors import DirectoryError
+from stex.platform.projects.directory.models import (
     MAX_NAME,
     Candidate,
     Matched,
@@ -32,7 +32,7 @@ from stex.platform.directory.models import (
     Resolution,
     Role,
 )
-from stex.platform.directory.store import ProjectStore
+from stex.platform.projects.directory.store import ProjectStore
 
 MAX_CANDIDATES = 8
 MIN_SUGGESTION_CHARACTERS = 3

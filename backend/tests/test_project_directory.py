@@ -29,10 +29,10 @@ from referencing import Registry, Resource
 
 from stex.config import KnowledgeSettings, Settings
 from stex.main import create_app
-from stex.platform.directory.errors import DirectoryError
-from stex.platform.directory.models import ProjectStoreDocument
-from stex.platform.directory.service import ProjectDirectory
-from stex.platform.directory.store import FILE_NAME, ProjectStore
+from stex.platform.projects.directory.errors import DirectoryError
+from stex.platform.projects.directory.models import ProjectStoreDocument
+from stex.platform.projects.directory.service import ProjectDirectory
+from stex.platform.projects.directory.store import FILE_NAME, ProjectStore
 
 SEED = PROTOCOL / "platform" / "fixtures" / "project-store.v1.seed.json"
 SECRET = "directory-test-secret-0123456789abcdef"
