@@ -419,7 +419,7 @@ owns the record. A change of piece, base, text or set needs a fresh review.
 | --- | --- |
 | `expected` absent, or not equal to the changes Frige would write | `409 REVIEW_REQUIRED`. Nothing is written |
 | `expected` present but malformed | `400 INVALID_APPROVAL` |
-| The stored change no longer carries the text its hashes name (`before` must hash to `baseHash` and `source` to `afterHash`; for layout, the profile about to be written must hash to the approved one) | `409 CONTRACT_INTEGRITY`. Nothing is written, and the author needs a fresh proposal |
+| The stored change no longer carries the text its hashes name (`before` must hash to `baseHash` and `source` to `afterHash`; for layout, the profile about to be written must hash to the approved one) | Text acceptance and every rollback: `409 CONTRACT_INTEGRITY`. A layout acceptance answers `200` with that change `failed` and its `error` set. Either way nothing is written, and the author needs a fresh proposal |
 | No admitted actor | `401 ACTOR_REQUIRED` |
 | The base moved after review (the piece no longer holds `baseHash`) | Acceptance marks the change `stale` and writes nothing. A rollback answers `409 STALE_SOURCE` |
 | An unknown contract | Still `404`, checked before the approval |
