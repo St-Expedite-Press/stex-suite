@@ -124,7 +124,7 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 | --- | --- | --- | --- | --- |
 | H0.1 | Handbook adopted (D-038), charter supersession table, this program. Rebuilt public-safe on `program/handbook-mvp` | — | — | ACCEPTED (owner, 2026-12-01, as the local planning baseline) |
 | H0.2 | Per-path migration ledger for both repositories | — | H0.1 | READY |
-| H0.3 | `docs/README.md` index and consolidated `docs/product/mvp.md`. Corrected after owner review: staged cutover gates, proof lineage, Apply binding, recovery (`431e0f1`). The diff went to the owner | all | H0.1 | REVIEW |
+| H0.3 | `docs/README.md` index and consolidated `docs/product/mvp.md`. Corrected twice after owner review: first staged cutover, proof lineage, Apply binding and recovery (`431e0f1`); then skills with Update now / Defer, the Knowledge interface, `httpx2`, the Apply status and the two recovery paths (`db7dbf9`) | all | H0.1 | REVIEW |
 | H0.4 | Canonical delegation roles; thin `.claude/agents/` and `.codex/agents/`; `test:instructions` covers both | — | H0.1 | READY |
 | H0.5 | Workspace template, `.vscode/` tasks, `doctor` and `bootstrap`, synthetic `up` and `down` | MVP-104 | H0.1 | READY |
 | H0.6 | Reconcile the Igor charter (two MVP profiles, Python, sibling checkout) | MVP-1, MVP-100 | H0.1. **Blocked:** `stex-igor/AGENTS.md` and `hermes/AGENTS.md` carry the owner's uncommitted edits | BLOCKED |
@@ -134,10 +134,10 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 | H1.4 | Picker landing; splash unchanged | MVP-10, MVP-94 | H1.2 | BLOCKED |
 | H2.1 | Durable association, decisions and continuation | MVP-50, MVP-51, Job | H1.3 | BLOCKED |
 | H2.2 | Decision cards, active project, switch control | MVP-50–MVP-53 | H2.1, H1.4 | BLOCKED |
-| H2.3 | Explicit Apply for A1–A3 and B1–B2, owner-approved scope. Suite `ac8f96a` and `bc050cc`; Igor skills `e8a5d4c` (worktree `stex-wt/h2-3-apply/stex-igor`, base `37368dc`). Independent review: round 1 ACCEPT WITH FIXES (fixed in `7d6f6e1`), round 2 ACCEPT as scoped. Tests R1–R4, R7–R13 and R10b pass. `verify:editorial` passes (scripted gateway with real LuaLaTeX); live-model verification is open ([evidence](../verification/h2.3-apply-path-map.md#independent-review-round-2-2026-12-01)) | MVP-40–MVP-46 | Owner review | REVIEW |
-| H2.4 | Bind piece-history restore (`restoreRevision`) to the author's explicit Apply | MVP-45 | H2.3 | READY |
+| H2.3 | Explicit Apply for A1–A3 and B1–B2. Suite `ac8f96a`, `bc050cc`, `7d6f6e1` and `84355db`; Igor skills `e8a5d4c`. Two independent review rounds (ACCEPT WITH FIXES, then ACCEPT). The browser run used a scripted gateway with real LuaLaTeX ([evidence](../verification/h2.3-apply-path-map.md#independent-review-round-2-2026-12-01)). Live-model verification is open. The Igor pin does not move | MVP-40–MVP-46 | — | ACCEPTED (owner, 2026-12-01, A1–A3 and B1–B2 only) |
+| H2.4 | Piece-history restore as an explicit, revision-bound Apply, with a receipt, idempotent retry and Historical proofs. Suite `7ccdd5b`, tested at `b488a51`. R14 and R17–R19 fail before; R15 and R16 are coverage. The browser run used a scripted gateway with real LuaLaTeX ([evidence](../verification/h2.4-history-restore.md)). Independent review is pending | MVP-45 | H2.3 | REVIEW |
 | H2.5 | House-style branch: put imports A4 and A5 under staged review and Apply (R5, R6), paired with the Igor validator change, before that branch merges | MVP-40 | H2.3; the owner's hand-off of the uncommitted Igor edits | BLOCKED |
-| H0.7 | Public references: rollout ledger and live verifier moved to private stex-igor (Igor `ddcc4c5`, branch `program/private-ops-move`, base `37368dc`, new runbook `docs/operations/suite-verification-access.md`). Public reports keep verdicts and pointers; the suite script points at the Igor copy (resolves once the pin moves). History kept | — | Owner review of the paired diff | REVIEW |
+| H0.7 | Public and private split, with the direction approved by the owner (local only). The rollout ledger and live verifier are in private stex-igor (Igor `ddcc4c5`). Public reports keep verdicts and pointers. The suite launcher `scripts/verify/editorial-live.mjs` (`b488a51`) refuses with fix steps on a public checkout, and the paired invocation was proven with Igor `ddcc4c5` (dry run, no network). History kept. **Gate before release:** the suite pin includes `ddcc4c5`, then the paired invocation is re-proven at that pin | — | The owner's release decision and the pin move | REVIEW |
 | H3.1 | Suite graph reads: discover, search, traverse, resolve | MVP-21, MVP-73 | H1.2 | BLOCKED |
 | H3.2 | Mediated Knowledge retrieval; trace of retrieval before selection | MVP-20–MVP-26 | H3.1, H1.3 | BLOCKED |
 | H3.3 | Deterministic Frige tooling selector | MVP-27 | H3.2 | BLOCKED |
@@ -155,13 +155,11 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 
 ## Open questions for the owner
 
-1. **H0.3:** review the specification diff (vault, explicit Apply, proof
-   lineage, staged cutover).
-2. **H2.3:** review the implementation and tests R1–R11. Then decide
-   whether to accept H2.3 and move on to H2.4.
-3. **H0.7:** review the proposed public-reference diff. Decide whether to
-   redact in place, or to move the owner-run live verifier and the
-   production rollout ledger into the private Igor repository.
+1. **H0.3:** review the corrected specification (`db7dbf9`).
+2. **H2.4:** accept it after an independent review, if the owner wants one
+   as for H2.3.
+3. **H0.7:** decide when the release that moves the pin to `ddcc4c5`
+   happens, and re-prove the paired invocation at that pin.
 4. **Merge order (decided 2026-12-01):** H2.3 lands on the clean line first.
    `feat/tools-import-house-style` stays unmerged until A4 and A5 use the
    same staged review and Apply, with the matching Igor changes committed
@@ -180,4 +178,24 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
   used a disposable worktree, `stex-wt/h2-3-apply`, whose Igor is a linked
   worktree on `program/explicit-apply-skill` from `37368dc`. The owner's
   uncommitted Igor edits and the private handbook branch are untouched.
-- **Next ready tasks:** H2.4, H0.2, H0.4, H0.5 and H1.1.
+- **2026-12-01 (continued):**
+  - The owner accepted H2.3 for A1–A3 and B1–B2.
+  - H0.3 is amended (`db7dbf9`).
+  - H2.4 is implemented (`7ccdd5b`).
+  - The H0.7 launcher is in (`b488a51`), and the paired invocation was
+    proven with Igor `ddcc4c5`.
+  - Tested revisions: suite `b488a51`, Igor `e8a5d4c` (skills) and
+    `ddcc4c5` (private operations).
+  - The owner's uncommitted Igor edits and `private/engineering-handbook`
+    (`8ecc382`) are untouched.
+- **Remaining gates:**
+  - live-model verification of the workflow;
+  - an independent review of H2.4;
+  - H2.5 (imports A4 and A5 under Apply, paired with Igor, before the
+    house-style branch merges);
+  - the pin move and release proof for H0.7;
+  - every push, merge, deployment and pin move needs the owner's
+    authorization.
+- **Next ready tasks:** an independent review of H2.4, then H1.1 (the
+  shared wire contracts that unblock H1.2–H4.1). H0.2, H0.4 and H0.5
+  are also ready.
