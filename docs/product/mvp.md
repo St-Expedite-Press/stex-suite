@@ -103,17 +103,29 @@ never mints a new operation id because a response was lost.
 | MVP-33 | Paths resolve inside the configured vault. Symlinks and root escapes are refused at I/O. User links and unknown note properties are preserved |
 | MVP-34 | A detected out-of-band change blocks affected writes and is offered as a conflicting candidate. It is never imported silently |
 | MVP-35 | Until a book's cutover gates pass, `apps/frige/books/*/manuscript/` stays canonical and protected exactly as today |
+| MVP-36 | **Staged cutover, per book.** Each book starts with a dry run that inventories its canonical files, revisions, proof receipts, graph references, backups and active callers. Competing manuscript copies are reconciled with the owner, and the initial canonical vault revision is chosen explicitly. Unclassified material is held, never moved, and historical references are kept |
+| MVP-37 | **Gates, in order.** The cutover passes these four gates (see the table below) |
+| MVP-38 | **One writer, always.** A second writer is never pointed at the same canonical manuscript. A rollback that would change writers needs a verified backward-compatible reader, or an explicit export and replay of post-cutover changes, rehearsed with a real new edit and saved decision. A restore runs in isolation and applies the authoritative withdrawal and erasure ledger before serving retained citations. If that ledger is unavailable, restored evidence stays unavailable |
+| MVP-39 | **Stop conditions.** Cutover stops on missing provenance for an asserted current revision, a broken access boundary or an inconsistent receipt. A first pilot may stage the vault in parallel on copied data and run the workflow before live traffic switches. Moving a real manuscript needs the owner's approval for that book |
+
+| Cutover gate | Evidence required before passing |
+| --- | --- |
+| Before copy | The owner has approved a source-to-vault map with legacy ids, revision digests and missing references. An isolated backup and restore is complete |
+| Before switching writers | The staged vault validates. The legacy writer is stopped, and the source state is checked against the approved inventory. A changed digest stops that entry |
+| After switching writers | Source and vault digests match the migration record, and old links resolve under current authorization. One edit, one proof and fresh-conversation recall are verified. The legacy state stays read-only until rollback is verified |
+| Before retirement | Rollback or forward replay is proven to preserve decisions, committed edits, proof receipts and withdrawals created after cutover. Approved dispositions are recorded separately |
 
 ## Explicit Apply
 
 | Id | Requirement |
 | --- | --- |
 | MVP-40 | **Every manuscript mutation needs explicit Apply** on the displayed exact diff. That covers revisions, conflict resolutions, imported pieces and model-requested undo. It applies even when a standing grant covers the operation |
-| MVP-41 | Apply is bound to the diff digest, plan version, target, base revision, actor and scope. A change to any of them invalidates the approval, and a stale approval needs a fresh review |
+| MVP-41 | Apply is bound to the authenticated actor, the book, the target, the exact base revision and the displayed diff or payload digest. For model-originated work it is also bound to the plan version and scope. The actor comes from the authenticated request, never from the body. A change to any of them invalidates the approval and requires a fresh review |
 | MVP-42 | A grant only establishes that Frige may perform the operation. Frige checks the grant again at dispatch |
 | MVP-43 | The approved request and its hash are persisted with the operation id before the first send. The same id with the same hash returns the recorded result. The same id with a different hash is a conflict |
 | MVP-44 | While an outcome is uncertain, the interface shows **Checking outcome** and disables a duplicate Apply. Reconciliation uses the same operation id. After commit, Undo is offered. Undo is a new owner operation with its own receipt, linked to the edit |
-| MVP-45 | A user's own direct typing and explicit restore actions are the author's input, not proposals. They keep the existing stale-write refusal. The map in [H2.3](../verification/h2.3-apply-path-map.md) records which paths need Apply |
+| MVP-45 | Outside Apply: the author's direct manual typing and save, new-book creation, and agent turns that only stage proposals. These keep the existing stale-write refusal. **Restoring or reverting an earlier revision is a manuscript change.** When it replaces canonical text it needs the same explicit approval, bound to the exact revision. Rolling back a change contract is covered (H2.3). Restoring a revision from piece history follows as H2.4. The [H2.3 map](../verification/h2.3-apply-path-map.md) records each path |
+| MVP-46 | Crash recovery is separate from Apply. It may finish or reconcile only an operation that was already authorized, under the same operation id and payload: it restores earlier bytes, or records the outcome. It never authorizes a new edit, and a regression test proves that |
 
 **Gate:** adopted at once for new work. Existing auto-apply paths change only
 after the owner reviews the H2.3 map and its regression tests.
@@ -139,6 +151,9 @@ after the owner reviews the H2.3 map and its regression tests.
 | MVP-64 | A proof is **Current** only when it matches the current canonical manuscript and the selected settings. Otherwise it is **Historical** or **Provisional**. When nothing qualifies, show **No current proof** and offer **Build current proof** |
 | MVP-65 | A failed proof leaves the applied edit visible and offers a proof-only retry. A late receipt updates only its own branch or job |
 | MVP-66 | **Save to vault** offers **Save link** or **Save with PDF**. For a PDF, the attachment is staged and verified before the note. It is idempotent by request id, and an unrelated existing note is never overwritten |
+| MVP-67 | **Proof lineage.** The proof graph links exact manuscript snapshots, unresolved variants, proof builds, output PDFs, comparisons and editorial resolutions. Frige owns the snapshots, proof inputs, artifacts and receipts. Suite projects their authorized links into the book vault and the User Graph. A graph entry, a saved note or a proof never becomes the canonical manuscript |
+| MVP-68 | A saved link or PDF copy carries its original input revision. Frige's verified artifact stays the source for proof identity and status. A branch proof stays traceable after a different version is applied. Retrying a terminally failed renderer creates a new attempt id under the same branch and pinned inputs |
+| MVP-69 | Later recall brings back the confirmed decision and the changed pages, when page correspondence is known, with links to both exact proofs. When correspondence cannot be established, it links the full proofs |
 
 ## 8. Durable records and the graph
 
