@@ -221,6 +221,9 @@ book in table-of-contents order through the selected scope.
 - The sidebar is one book tree: the whole book, sections in
   table-of-contents order, and their pieces, with page numbers from the
   current proof's page map. Opening a piece scrolls the viewer to it.
+- **Download PDF** saves the compiler-mapped proof currently shown in the
+  Pantheon viewer. It checks the PDF bytes against the page map's digest
+  before saving. The status panel continues to identify historical proofs.
 - The proof viewer shows spreads (a lone opening recto, then verso + recto)
   or single pages. Zoom by fit width, fit page, preset or −/+, Ctrl/⌘ +
   wheel or pinch, and the + − 0 keys; the page in view is kept across zoom

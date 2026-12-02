@@ -22,7 +22,9 @@ deferred status.
 2. Select a source node from **Contents**, edit the text, and save. Use
    the contents search or a link to a specific passage to return to it.
 3. Use **Typeset proof** to compile. Inspect the PDF and preflight results.
-   Profile or source changes can make a prior proof stale.
+   Profile or source changes can make a prior proof stale. The local proof
+   viewer candidate offers **Download PDF** for a compiler-mapped proof
+   whose bytes match the recorded digest.
 4. Select a passage to discuss it with Igor or request an editorial
    proposal. Review the proposal and its line-by-line changes before
    accepting it. Frige checks that the selected passage still matches.

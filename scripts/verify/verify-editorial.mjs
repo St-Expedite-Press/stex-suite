@@ -21,6 +21,9 @@
  *      explicit Apply that writes the exact earlier bytes, records a receipt (journal revision of kind
  *      restore naming the prior revision, the actor and the operation id), and an identical retry
  *      returns that receipt without a second write. The proof of the replaced text reads Historical.
+ *   8. The author changes the book's type size, leading and trim in the Design panel,
+ *      regenerates the whole-book proof and downloads the exact PDF shown. Its compiler
+ *      mapping, typography, verse layout, trim, page count and font embedding are checked.
  *
  * Limits — read before citing: the "Hermes" here is a scripted local stub gateway that answers
  * from the request's context; it proves the inference service's remote path, parsing, skill
@@ -32,9 +35,10 @@
  *   corepack pnpm verify:editorial [--out <directory>]
  */
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import http from 'node:http';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -46,7 +50,58 @@ const python = path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/
 const outDirectory = outDirectoryFromArgs('stex-editorial-verification');
 const secret = 'verify-editorial-shared-secret-0123456789';
 const hawk = '# The Hawk\n\nOver the barley field at noon\n    the hawk turned once above the barley\nand Æthelflǣd watched it go.\n';
-const field = '# Second Field\n\nA quiet second piece.\n';
+const field = [
+  '# Second Field', '', '*The field has a memory.*', '',
+  'First verse stays on its own line.', '    Second verse has deliberate indent.', '',
+  'Third verse begins another stanza.', '', '---', '',
+  'Then the road bends beyond the wall.',
+  `Long verse opens ${'and the river turns as the wind blows '.repeat(7)}to this far bank.`,
+  'Next verse starts at the measure.', '',
+  ...Array.from({ length: 54 }, (_, index) => `At field marker ${index + 1} the water moves.`),
+  '', 'Final verse returns to the river.', '',
+].join('\n');
+const programme = '# Programme\n\n- [The Hawk](The_Hawk.md)\n- [Second Field](Second_Field.md)\n';
+const trim = '5.5 × 8.5 in';
+const bodyFont = process.env.STEX_VERIFY_PROOF_FONT || (process.platform === 'win32' ? 'Times New Roman' : 'DejaVu Serif');
+const SHA256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
+/** Reads text placement independently of the compiler page map from the downloaded PDF. */
+function printedLines(file) {
+  const output = spawnSync('pdftotext', ['-bbox-layout', '-enc', 'UTF-8', file, '-'], {
+    encoding: 'utf8', timeout: 10_000, maxBuffer: 1024 * 1024, windowsHide: true,
+  });
+  if (output.status !== 0) throw new Error('pdftotext could not read the downloaded proof.');
+  return [...output.stdout.matchAll(/<page\b[^>]*>([\s\S]*?)<\/page>/g)].flatMap((page, index) =>
+    [...page[1].matchAll(/<line\b[^>]*xMin="([^"]+)"[^>]*yMin="([^"]+)"[^>]*>([\s\S]*?)<\/line>/g)].map((line) => ({
+      page: index + 1, x: Number(line[1]), y: Number(line[2]),
+      text: [...line[3].matchAll(/<word\b[^>]*>([^<]+)<\/word>/g)].map((word) => word[1]).join(' '),
+    })));
+}
+
+/** Checks the fixture's visible line boundaries, indents and pagination. */
+function verseEvidence(lines, printed) {
+  const at = (phrase) => lines.find((line) => line.text.includes(phrase));
+  const [first, second, third, afterSpace, long, continuation, reset, final] = [
+    'First verse stays', 'Second verse has', 'Third verse begins', 'Then the road bends',
+    'Long verse opens', 'far bank.', 'Next verse starts', 'Final verse returns',
+  ].map(at);
+  const consecutive = first && second && first.page === second.page && second.y > first.y;
+  const lineStep = consecutive ? second.y - first.y : 0;
+  return {
+    unicode: Boolean(at('Æthelflǣd')),
+    titleAndEpigraph: at('Second Field')?.page === printed.firstPage
+      && at('The field has a memory.')?.page === printed.firstPage,
+    consecutiveLines: Boolean(consecutive && lineStep > 8),
+    indentation: Boolean(consecutive && second.x > first.x + 12),
+    stanzaGap: Boolean(consecutive && third?.page === second.page && third.y - second.y > lineStep + 4),
+    intentionalSpace: Boolean(third && afterSpace?.page === third.page && afterSpace.y - third.y > lineStep + 4),
+    longContinuation: Boolean(long && continuation?.page === long.page && continuation.y > long.y
+      && continuation.x > long.x + 12 && reset?.page === long.page && reset.y > continuation.y
+      && Math.abs(reset.x - long.x) < 1),
+    spansPages: Boolean(first?.page === printed.firstPage && final?.page === printed.lastPage
+      && printed.lastPage > printed.firstPage),
+  };
+}
 
 /** Reserves and releases an available loopback port. */
 const freePort = () => new Promise((resolve, reject) => {
@@ -107,12 +162,17 @@ async function main() {
   const sync = spawnSync('uv', ['sync', '--frozen'], { cwd: root, stdio: 'inherit' });
   if (sync.status !== 0 || !existsSync(python)) throw new Error('uv sync --frozen failed; the platform environment is unavailable.');
   if (spawnSync('lualatex', ['--version'], { stdio: 'ignore' }).status !== 0) throw new Error('LuaLaTeX is required: the proof must be real.');
+  for (const tool of ['pdftotext', 'pdffonts']) {
+    if (spawnSync(tool, ['-v'], { stdio: 'ignore', windowsHide: true, timeout: 5_000 }).status !== 0) {
+      throw new Error(`${tool} is required to inspect the exported PDF.`);
+    }
+  }
   await mkdir(outDirectory, { recursive: true });
   const data = await mkdtemp(path.join(os.tmpdir(), 'stex-verify-editorial-'));
   const book = path.join(data, 'books', 'fletcher');
   await mkdir(path.join(book, 'manuscript'), { recursive: true });
   await writeFile(path.join(book, 'README.md'), '# Fletcher (synthetic)\n');
-  await writeFile(path.join(book, 'manuscript', 'Programme.md'), '# Programme\n\n- [The Hawk](The_Hawk.md)\n- [Second Field](Second_Field.md)\n');
+  await writeFile(path.join(book, 'manuscript', 'Programme.md'), programme);
   await writeFile(path.join(book, 'manuscript', 'The_Hawk.md'), hawk);
   await writeFile(path.join(book, 'manuscript', 'Second_Field.md'), field);
 
@@ -296,6 +356,101 @@ async function main() {
       const currency = await waitFor(`(() => { const text = document.querySelector('#production-status')?.textContent || ''; return /historical/.test(text) && text; })()`, 15_000);
       report.flows.restore.proofHistorical = Boolean(currency);
       check(report.flows.restore.proofHistorical, 'The proof of the replaced text was not shown as Historical.');
+
+      // 8. A book-wide profile change affects the proof and leaves every reviewed source intact.
+      const beforeDesign = await frige('/project/design');
+      const priorMap = await frige('/project/page-map');
+      const listedContracts = (await frige(`/project/contracts?node=${passage.node}`)).body;
+      const contractIds = Array.isArray(listedContracts) ? listedContracts.map(({ id }) => id) : [];
+      const readContracts = () => Promise.all(contractIds.map((id) => frige(`/contracts/${id}`)));
+      const contracts = await readContracts();
+      await tab.go(`${base}/frige/?book=fletcher&scope=book`);
+      check(Boolean(await waitFor(`document.querySelector('#build')?.textContent === 'Typeset book'`)), 'The whole-book design and proof workstation did not open.');
+      await tab.evaluate(`document.querySelector('#open-design').click()`);
+      await tab.evaluate(`(() => {
+        const form = document.querySelector('#design-panel');
+        for (const [name, value] of Object.entries(${JSON.stringify({ fontSize: '13pt', leading: '17pt', trimSize: trim, bodyFont })})) {
+          const control = form.elements.namedItem(name);
+          control.value = value;
+          control.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        form.requestSubmit();
+      })()`);
+      const savedProfile = await waitFor(`document.querySelector('#design-state')?.textContent === 'Saved.'`);
+      const design = (await frige('/project/design')).body;
+      const historical = (await frige('/project/preflight')).body?.checks?.find((entry) => entry.id === 'freshness');
+      const production = report.flows.production = {
+        profileSaved: Boolean(savedProfile && design?.hash && beforeDesign.body?.hash !== design.hash
+          && design.design.fontSize === '13pt' && design.design.leading === '17pt' && design.design.trimSize === trim && design.design.bodyFont === bodyFont),
+        oldProofHistorical: historical?.status === 'warn' && /design profile changed/.test(historical.detail),
+      };
+      check(production.profileSaved && production.oldProofHistorical, 'Saving the book profile did not make the previous proof historical.');
+      await tab.evaluate(`document.querySelector('#design-cancel').click(); document.querySelector('#build').click()`);
+      const proofState = await waitFor(`(() => {
+        if (document.querySelector('#build')?.disabled) return false;
+        const status = document.querySelector('#production-status')?.textContent ?? '';
+        if (status.includes('failed · showing previous proof')) return 'failed';
+        return status.includes('matches saved source') && document.querySelector('#proof-viewer .proof-sheet canvas') && 'current';
+      })()`, 120_000);
+      const readyProof = proofState === 'current';
+      const pageMap = (await frige('/project/page-map')).body;
+      const printed = pageMap?.nodes?.find((entry) => entry.sourcePath === 'manuscript/Second_Field.md');
+      const checks = (await frige('/project/preflight')).body?.checks ?? [];
+      const checkById = (id) => checks.find((entry) => entry.id === id);
+      const sourceFiles = [['The_Hawk.md', hawk], ['Second_Field.md', field], ['Programme.md', programme]];
+      const sourcesUnchanged = await Promise.all(sourceFiles.map(async ([name, expected]) =>
+        (await readFile(path.join(book, 'manuscript', name))).equals(Buffer.from(expected))));
+      const postDesignHistory = await frige(`/nodes/${passage.node}/revisions`);
+      const finalContracts = await readContracts();
+      Object.assign(production, {
+        currentRenderedProof: Boolean(readyProof && pageMap?.pagination?.verified && pageMap.designHash === design?.hash
+          && pageMap.designHash !== priorMap.body?.designHash && pageMap.targetScope?.id === 'book'
+          && pageMap.sourceHashes?.[passage.node] === passage.hash
+          && printed && pageMap.sourceHashes?.[printed.nodeId] === SHA256(field)),
+        bookTypography: printed?.layout,
+        bodyFont: pageMap?.design?.bodyFont,
+        exactSources: sourcesUnchanged.every(Boolean),
+        unchangedRevisionAndContracts: Boolean(postDesignHistory.body?.currentRevisionId === latest?.id
+          && contractIds.length
+          && contracts.every((result) => result.status === 200)
+          && JSON.stringify(contracts) === JSON.stringify(finalContracts)),
+        preflight: Object.fromEntries(['freshness', 'source-map', 'page-count', 'geometry', 'embedding', 'fonts', 'glyphs', 'overfull']
+          .map((id) => [id, checkById(id)?.status ?? 'missing'])),
+        physicalPages: pageMap?.pagination?.physicalPageCount,
+      });
+      check(production.currentRenderedProof && production.bodyFont === bodyFont && production.bookTypography?.sizeFrom === 'book'
+        && production.bookTypography.fontSize === '13pt' && production.bookTypography.leading === '17pt',
+      'The proof viewer did not show a current whole-book PDF with the saved typography.');
+      check(production.exactSources && production.unchangedRevisionAndContracts, 'Typesetting after a design change affected the manuscript, revision or recorded diff.');
+      check(Object.values(production.preflight).every((status) => status === 'pass')
+        && /All [1-9]\d* fonts are embedded/.test(checkById('embedding')?.detail ?? '')
+        && checkById('geometry')?.detail?.includes(trim), 'The proof did not pass exact PDF geometry, embedding, readability and layout preflight.');
+
+      const download = '#proof-viewer button.proof-download:not([hidden]):not([disabled])';
+      const offeredDownload = await waitFor(`Boolean(document.querySelector(${JSON.stringify(download)}))`, 4000);
+      production.downloadOffered = Boolean(offeredDownload);
+      check(production.downloadOffered, 'The proof viewer did not offer the verified PDF download.');
+      if (offeredDownload) {
+        const downloads = path.join(data, 'download');
+        await mkdir(downloads);
+        await tab.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+        await tab.evaluate(`document.querySelector(${JSON.stringify(download)}).click()`);
+        const file = path.join(downloads, 'fletcher-proof.pdf');
+        let pdf = null;
+        const deadline = Date.now() + 10_000;
+        while (!pdf && Date.now() < deadline) {
+          pdf = await readFile(file).catch(() => null);
+          if (!pdf) await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+        production.downloadMatchesProof = Boolean(pdf && pdf.subarray(0, 5).toString() === '%PDF-'
+          && SHA256(pdf) === pageMap?.pdfSha256);
+        check(production.downloadMatchesProof, 'The downloaded PDF did not match the verified compiler artifact.');
+        if (production.downloadMatchesProof && printed) {
+          production.verse = verseEvidence(printedLines(file), printed);
+          check(Object.values(production.verse).every(Boolean), `Verse changed in the rendered proof: ${JSON.stringify(production.verse)}`);
+          await writeFile(path.join(outDirectory, 'fletcher-proof.pdf'), pdf);
+        }
+      }
       await tab.go(`${base}/workspace/`);
       await waitFor(`document.querySelector('[data-widget="igor.conversation"] .ws-input')`);
     }
