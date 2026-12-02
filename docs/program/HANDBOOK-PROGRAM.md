@@ -124,7 +124,7 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 | --- | --- | --- | --- | --- |
 | H0.1 | Handbook adopted (D-038), charter supersession table, this program. Rebuilt public-safe on `program/handbook-mvp` | — | — | ACCEPTED (owner, 2026-12-01, as the local planning baseline) |
 | H0.2 | Per-path migration ledger for both repositories | — | H0.1 | READY |
-| H0.3 | `docs/README.md` index and consolidated `docs/product/mvp.md`. Corrected twice after owner review: first staged cutover, proof lineage, Apply binding and recovery (`431e0f1`); then skills with Update now / Defer, the Knowledge interface, `httpx2`, the Apply status and the two recovery paths (`db7dbf9`) | all | H0.1 | REVIEW |
+| H0.3 | `docs/README.md` index and consolidated `docs/product/mvp.md`. Corrected twice after owner review: first staged cutover, proof lineage, Apply binding and recovery (`431e0f1`); then skills with Update now / Defer, the Knowledge interface, `httpx2`, the Apply status and the two recovery paths (`db7dbf9`). **Accepted as the public MVP target.** Spec acceptance says nothing about implementation or release status, which each task records separately | all | H0.1 | ACCEPTED (owner, 2026-12-01) |
 | H0.4 | Canonical delegation roles; thin `.claude/agents/` and `.codex/agents/`; `test:instructions` covers both | — | H0.1 | READY |
 | H0.5 | Workspace template, `.vscode/` tasks, `doctor` and `bootstrap`, synthetic `up` and `down` | MVP-104 | H0.1 | READY |
 | H0.6 | Reconcile the Igor charter (two MVP profiles, Python, sibling checkout) | MVP-1, MVP-100 | H0.1. **Blocked:** `stex-igor/AGENTS.md` and `hermes/AGENTS.md` carry the owner's uncommitted edits | BLOCKED |
@@ -155,11 +155,11 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 
 ## Open questions for the owner
 
-1. **H0.3:** review the corrected specification (`db7dbf9`).
-2. **H2.4:** accept it after an independent review, if the owner wants one
-   as for H2.3.
-3. **H0.7:** decide when the release that moves the pin to `ddcc4c5`
-   happens, and re-prove the paired invocation at that pin.
+1. **H2.4:** accept or fix after the independent review the owner
+   required (same standard as H2.3).
+2. **H0.7:** the pin move is deferred to a release the owner authorizes. A
+   candidate Igor revision combining `e8a5d4c` and `ddcc4c5` is being
+   prepared and proven, but not pinned.
 4. **Merge order (decided 2026-12-01):** H2.3 lands on the clean line first.
    `feat/tools-import-house-style` stays unmerged until A4 and A5 use the
    same staged review and Apply, with the matching Igor changes committed

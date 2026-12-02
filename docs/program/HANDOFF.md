@@ -22,8 +22,9 @@ next-wave stages below. Those stages remain as history.
 | As of 2026-12-01 | |
 | --- | --- |
 | Tested revisions | Suite `b488a51` (`program/handbook-mvp`). Igor `e8a5d4c` (`program/explicit-apply-skill`) and `ddcc4c5` (`program/private-ops-move`), both from `37368dc` |
-| Accepted | H0.1; H2.3 for paths A1–A3 and B1–B2 |
-| In review | H0.3 (MVP specification), H2.4 (piece-history restore), H0.7 (public and private split, local only) |
+| Accepted | H0.1; H0.3 as the public MVP target (spec only); H2.3 for paths A1–A3 and B1–B2 |
+| Implemented and tested locally, pending independent review | H2.4 (piece-history restore; R14–R19 and the browser run, using a scripted gateway with real LuaLaTeX, at suite `b488a51`) |
+| In review | H0.7 (public and private split, local only). Its pin move is deferred to a release the owner authorizes |
 | Remaining gates | Live-model verification; an independent review of H2.4; H2.5 (imports under Apply, before the house-style branch merges); the H0.7 pin move and release proof |
 | Never without the owner | Push, merge, deploy, pin move, paid calls, touching the owner's uncommitted Igor edits or `private/engineering-handbook` |
 | Next ready task | An independent review of H2.4, then H1.1 |
