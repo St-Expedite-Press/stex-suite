@@ -47,3 +47,20 @@ export async function approveRevert(store, contractId, options = {}, actor = 'lo
   const targets = record ? record.changes.filter((change) => change.status === 'accepted' && (!options?.nodeId || change.nodeId === options.nodeId)) : [];
   return { ...options, approval: { actor, expected: expectedOf(targets) } };
 }
+
+let restoreCounter = 0;
+/**
+ * Adds what the History dialog sends with a restore (D-038, H2.4): the hash of the revision being
+ * restored, read before the call as the dialog does, and a fresh operation id. A revision that
+ * cannot be read yields a placeholder hash, so the store reports its own refusal as before.
+ *
+ * @param {import('../src/project-store-vault.mjs').ProjectStore} store
+ * @param {string} id  Piece id.
+ * @param {string} revisionId
+ * @param {{ baseHash: string, baseRevisionId: string | null }} base
+ * @returns {Promise<object>}  The restore request body.
+ */
+export async function approveRestore(store, id, revisionId, base) {
+  const afterHash = await store.readRevision(id, revisionId).then((revision) => revision.hash, () => '0'.repeat(64));
+  return { ...base, afterHash, operationId: `restore-test-${String(++restoreCounter).padStart(6, '0')}` };
+}

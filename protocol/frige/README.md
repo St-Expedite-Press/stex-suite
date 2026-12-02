@@ -17,7 +17,7 @@ only. Frige owns source, hashes, proposals, builds, attachments and preflight.
 | POST | `/project/refresh` | Refresh the selected book's derived graph |
 | GET / PUT | `/nodes/<id>` | Read a source node / explicitly save `{source,baseHash}` |
 | GET | `/nodes/<id>/revisions`, `/nodes/<id>/revisions/<revision>` | List revision metadata / read a historical source |
-| POST | `/nodes/<id>/revisions/<revision>/restore` | Restore exact source as a new revision using `{baseHash,baseRevisionId}` |
+| POST | `/nodes/<id>/revisions/<revision>/restore` | Restore exact source as a new revision: an explicit Apply naming `{baseHash, baseRevisionId, afterHash, operationId}` (H2.4) |
 | GET / POST | `/nodes/<id>/decisions` | List recorded decisions / record a reason against the current source |
 | GET / PUT | `/project/design` | Read or validate/save the publication profile, including section and piece overrides (below) |
 | GET / POST | `/project/build` | Read build state / compile `{scopeId,mode}` with LuaLaTeX |
@@ -113,19 +113,47 @@ source and decision text are returned only for the selected book and piece.
   UTF-8 source. Kinds are `baseline`, `observed`, `save` and `restore`.
   Baseline and observed entries have `provenance: {role: "unattributed"}`.
   Saves and restores use `{role: "author"}` for the explicit user operation.
+  A restore made since H2.4 also names `actor`, `operationId` and
+  `requestDigest`, so the entry is the restore's receipt.
   An untouched piece has an empty list and null current revision. If the
   file differs from its last journal entry, the list reports the on-disk
   hash and null current revision.
 - **Read a revision.** `GET /nodes/<id>/revisions/<revision>` adds
   `schemaVersion,nodeId,source` to one revision entry. `source` is the
   exact snapshot, including line endings, BOM and any missing final newline.
-- **Restore.** `POST /nodes/<id>/revisions/<revision>/restore` accepts
-  `{baseHash,baseRevisionId}` from the latest listing. An explicit null
-  revision id is valid when that listing has no current revision. The server
-  checks both values under the source-write queue. A restore returns
-  `{node,revision}`, with the existing node shape and a new revision event
-  linked to both the preceding event and `restoredFrom`. Restoring identical
-  bytes returns `revision: null`. The snapshot's bytes must verify against
+- **Restore (explicit Apply, D-038, H2.4).** Restoring replaces canonical
+  text, so `POST /nodes/<id>/revisions/<revision>/restore` names what the
+  author reviewed. The body is `{baseHash, baseRevisionId, afterHash,
+  operationId}`:
+  - `baseHash` and `baseRevisionId` come from the latest listing. An explicit
+    null revision id is valid when that listing has no current revision.
+  - `afterHash` is the hash of the revision being restored, which is the
+    target side of the comparison shown.
+  - `operationId` (8–96 of `[A-Za-z0-9_-]`) is kept for retries of the same
+    staged comparison.
+
+  The actor is the admitted actor from the request, never a body field.
+  Under the source-write queue, Frige checks the base (`409 STALE_SOURCE`),
+  that the revision's snapshot still hashes to its recorded hash
+  (`409 CONTRACT_INTEGRITY`), and that this hash is `afterHash`
+  (`409 REVIEW_REQUIRED`; a missing `afterHash` is refused the same way).
+  None of these refusals writes anything. A missing `operationId` is
+  `400 INVALID_EDITORIAL_REQUEST`, and no admitted actor is
+  `401 ACTOR_REQUIRED`.
+
+  A restore returns `{node, revision, receipt, replayed}`:
+  - `revision` is the new revision event, linked to the preceding event
+    (`parentId`) and to `restoredFrom`.
+  - `receipt` is `{nodeId, revisionId, priorRevisionId, restoredFrom, hash,
+    actor, operationId, at}`. It is read from that journal entry, which is
+    written under the journal's existing intent.
+  - An identical retry, including one after a stop that the next journal
+    load settled, returns the recorded receipt with `replayed: true` and
+    writes nothing. The same `operationId` with a different body is
+    `409 OPERATION_CONFLICT`.
+  - Restoring identical bytes returns `revision: null` and `receipt: null`.
+  - A proof built from the replaced text no longer matches the manuscript,
+    and clients label it Historical. The snapshot's bytes must verify against
   its hash and decode exactly as UTF-8. A preexisting source above the
   new-save size limit can still be restored from its verified snapshot.
 - **Record or list decisions.** `POST /nodes/<id>/decisions` accepts

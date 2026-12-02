@@ -6,7 +6,8 @@
  * book, the target piece, its exact base revision and the hash of the exact
  * proposed text, and that neither an Igor reply nor a standing grant can change
  * manuscript bytes before that Apply. Each test names the regression id it
- * implements (R1-R4, R8-R13, and R10b) and the path from the H2.3 map it covers
+ * implements (R1-R4, R8-R13 and R10b for H2.3; R14-R19 for H2.4, piece-history restore) and the
+ * path from the H2.3 map it covers
  * (A1 Igor revise under a grant, A2 the automatic relay, A3 Igor revert under
  * a grant, B1 workstation acceptance, B2 author rollback). R5 and R6 cover
  * the import paths, which exist only on the unmerged house-style branch, and
@@ -18,7 +19,7 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -401,4 +402,143 @@ test('R13 (review finding 4): in hosted mode Apply needs a verified actor, and t
   assert.equal(rolledBack.status, 200);
   assert.deepEqual(rolledBack.body.changes[0].revertedBy, { actor: 'ada', via: 'author' });
   assert.deepEqual(await manuscriptBytes(root), original);
+});
+
+// --- H2.4: piece-history restore is an explicit, revision-bound Apply ----------------------------
+
+const hasLuaLaTeX = spawnSync('lualatex', ['--version'], { windowsHide: true }).status === 0;
+
+/**
+ * A piece with two revisions: the baseline (FIRST) and a later author save. Returns the listing's
+ * base for a restore and the revisions, newest first.
+ */
+async function withHistory(store, first) {
+  await store.updateNode(first, `${FIRST}A later line.\n`, sourceHash(FIRST));
+  const listing = await store.listRevisions(first);
+  const [saved, baseline] = listing.entries;
+  return { listing, saved, baseline, base: { baseHash: listing.currentHash, baseRevisionId: listing.currentRevisionId } };
+}
+let restoreOps = 0;
+const restoreOp = () => `restore-op-${String(++restoreOps).padStart(6, '0')}`;
+
+test('R14 (H2.4): staging a restore changes nothing, and an Apply without the reviewed revision, or with another, writes nothing', async (context) => {
+  const { root, store, first } = await syntheticBook(context);
+  const { baseline, saved, base } = await withHistory(store, first);
+  const before = await manuscriptBytes(root);
+  // Staging is reading: the history, the revision and its text.
+  await store.listRevisions(first); await store.readRevision(first, baseline.id);
+  assert.deepEqual(await manuscriptBytes(root), before, 'staging writes nothing');
+  const refusals = [
+    [{ ...base, operationId: restoreOp() }, 'ada', 'REVIEW_REQUIRED'],
+    [{ ...base, afterHash: saved.hash, operationId: restoreOp() }, 'ada', 'REVIEW_REQUIRED'],
+    [{ ...base, afterHash: sourceHash('other text'), operationId: restoreOp() }, 'ada', 'REVIEW_REQUIRED'],
+    [{ ...base, afterHash: baseline.hash }, 'ada', 'INVALID_EDITORIAL_REQUEST'],
+    [{ ...base, afterHash: baseline.hash, operationId: restoreOp() }, '', 'ACTOR_REQUIRED'],
+  ];
+  for (const [payload, actor, code] of refusals) {
+    await assert.rejects(store.restoreRevision(first, baseline.id, payload, actor), { code }, code);
+    assert.deepEqual(await manuscriptBytes(root), before, `${code}: nothing written`);
+  }
+  assert.equal((await store.listRevisions(first)).entries.length, 2, 'no revision was recorded');
+});
+
+test('R15 (H2.4): a stale base or a competing restore writes nothing and needs a fresh review', async (context) => {
+  const { root, store, first, firstFile } = await syntheticBook(context);
+  const { baseline, base } = await withHistory(store, first);
+  // Two restores staged against the same base; the first applies, the second is stale.
+  const restored = await store.restoreRevision(first, baseline.id, { ...base, afterHash: baseline.hash, operationId: restoreOp() }, 'ada');
+  assert.equal(restored.revision.kind, 'restore');
+  const afterFirst = await manuscriptBytes(root);
+  await assert.rejects(store.restoreRevision(first, baseline.id, { ...base, afterHash: baseline.hash, operationId: restoreOp() }, 'ada'), { code: 'STALE_SOURCE' });
+  assert.deepEqual(await manuscriptBytes(root), afterFirst, 'the competing restore wrote nothing');
+  // A piece edited after staging: the reviewed base no longer holds.
+  const staged = await store.listRevisions(first);
+  const stagedBase = { baseHash: staged.currentHash, baseRevisionId: staged.currentRevisionId };
+  const savedId = staged.entries.find((entry) => entry.kind === 'save').id;
+  const savedHash = staged.entries.find((entry) => entry.kind === 'save').hash;
+  await store.updateNode(first, `${FIRST}Edited after review.\n`, staged.currentHash);
+  const edited = await readFile(firstFile, 'utf8');
+  await assert.rejects(store.restoreRevision(first, savedId, { ...stagedBase, afterHash: savedHash, operationId: restoreOp() }, 'ada'), { code: 'STALE_SOURCE' });
+  assert.equal(await readFile(firstFile, 'utf8'), edited, 'the later edit survives');
+});
+
+test('R16 (H2.4): a restore writes back the exact earlier bytes (BOM, CRLF, no final newline, astral Unicode)', async (context) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'frige-apply-bytes-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const root = await writeBook(directory, 'bytes-book');
+  const firstFile = path.join(root, 'manuscript', '01', 'First.md');
+  const original = Buffer.from('﻿# First\r\n\r\nA line with 𝄞 and é,\r\n  indented — no final newline', 'utf8');
+  await writeFile(firstFile, original);
+  const store = new ProjectStore(root);
+  const first = (await store.initialize()).readingOrder[0];
+  const current = await store.node(first);
+  await store.updateNode(first, 'Plain replacement.\n', current.hash);
+  const listing = await store.listRevisions(first);
+  const baseline = listing.entries.at(-1);
+  const { revision } = await store.restoreRevision(first, baseline.id, { baseHash: listing.currentHash, baseRevisionId: listing.currentRevisionId, afterHash: baseline.hash, operationId: restoreOp() }, 'ada');
+  assert.equal(revision.restoredFrom, baseline.id);
+  assert.ok((await readFile(firstFile)).equals(original), 'every byte, including the BOM and CRLFs, is back');
+});
+
+test('R17, R18 (H2.4): an identical retry returns the recorded receipt without a second write; the receipt links the prior revision', async (context) => {
+  const { root, store, first } = await syntheticBook(context);
+  const { baseline, saved, base } = await withHistory(store, first);
+  const body = { ...base, afterHash: baseline.hash, operationId: 'restore-replay-0001' };
+  const applied = await store.restoreRevision(first, baseline.id, body, 'ada');
+  assert.equal(applied.replayed, false);
+  assert.deepEqual(applied.receipt, {
+    nodeId: first, revisionId: applied.revision.id, priorRevisionId: saved.id, restoredFrom: baseline.id, hash: baseline.hash,
+    actor: 'ada', operationId: 'restore-replay-0001', at: applied.revision.at,
+  }, 'the receipt names the prior revision, the restored one, the actor and the operation');
+  const afterApply = await manuscriptBytes(root);
+  const revisionsAfter = (await store.listRevisions(first)).entries.length;
+
+  const again = await store.restoreRevision(first, baseline.id, structuredClone(body), 'ada');
+  assert.equal(again.replayed, true);
+  assert.deepEqual(again.receipt, applied.receipt, 'the same receipt');
+  assert.deepEqual(await manuscriptBytes(root), afterApply, 'no second write');
+  assert.equal((await store.listRevisions(first)).entries.length, revisionsAfter, 'no second revision');
+  await assert.rejects(store.restoreRevision(first, saved.id, { ...body, afterHash: saved.hash }, 'ada'), { code: 'OPERATION_CONFLICT' });
+
+  // The journal entry is the receipt: a fresh store reads the same thing.
+  const reopened = new ProjectStore(root); await reopened.initialize();
+  const [latest] = (await reopened.listRevisions(first)).entries;
+  assert.deepEqual([latest.id, latest.kind, latest.parentId, latest.restoredFrom, latest.provenance.actor, latest.provenance.operationId], [applied.revision.id, 'restore', saved.id, baseline.id, 'ada', 'restore-replay-0001']);
+  assert.equal((await reopened.restoreRevision(first, baseline.id, structuredClone(body), 'ada')).replayed, true, 'a retry after a restart also returns the receipt');
+});
+
+test('R19 (H2.4 over HTTP, hosted): the restore binds the verified actor, and a proof of the replaced text becomes Historical', { skip: hasLuaLaTeX ? false : 'lualatex is not installed on this machine' }, async (context) => {
+  const SECRET = 's'.repeat(40);
+  const { base, root, book } = await startFrige(context, 4488, { STEX_PLATFORM_ACTOR_SECRET: SECRET });
+  const verified = { 'x-stex-actor': 'ada', 'x-stex-actor-role': 'member', 'x-stex-platform-token': SECRET };
+  const call = async (method, route, body, headers = {}) => { const response = await fetch(`${base}${route}${book}`, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: response.status, body: await response.json().catch(() => null) }; };
+  const first = (await call('GET', '/project/graph')).body.readingOrder[0];
+  const node = (await call('GET', `/nodes/${first}`)).body;
+  assert.equal((await call('PUT', `/nodes/${first}`, { source: `${FIRST}A later line.\n`, baseHash: node.hash }, verified)).status, 200);
+  const listing = (await call('GET', `/nodes/${first}/revisions`)).body;
+  const baseline = listing.entries.at(-1);
+  // A real proof of the current (saved) text.
+  const built = await call('POST', '/project/build', { scopeId: 'book', mode: 'prefix' }, verified);
+  assert.equal(built.status, 200, JSON.stringify(built.body));
+  const proof = (await call('GET', '/project/build')).body;
+  assert.equal(proof.sourceHashes?.[first], listing.currentHash, 'the proof typeset the current text');
+  const before = await manuscriptBytes(root);
+
+  const body = { baseHash: listing.currentHash, baseRevisionId: listing.currentRevisionId, afterHash: baseline.hash, operationId: 'restore-http-0001', actor: 'mallory' };
+  for (const headers of [{}, { ...verified, 'x-stex-platform-token': 'f'.repeat(40) }]) assert.equal((await call('POST', `/nodes/${first}/revisions/${baseline.id}/restore`, body, headers)).status, 401);
+  assert.equal((await call('POST', `/nodes/${first}/revisions/${baseline.id}/restore`, { ...body, afterHash: listing.currentHash }, verified)).body.code, 'REVIEW_REQUIRED');
+  assert.deepEqual(await manuscriptBytes(root), before, 'no refused restore wrote');
+
+  const restored = await call('POST', `/nodes/${first}/revisions/${baseline.id}/restore`, body, verified);
+  assert.equal(restored.status, 200, JSON.stringify(restored.body));
+  assert.equal(restored.body.receipt.actor, 'ada', 'the verified actor, never the body\'s');
+  assert.equal(restored.body.receipt.priorRevisionId, listing.currentRevisionId);
+  assert.equal(restored.body.node.hash, baseline.hash);
+  const replay = await call('POST', `/nodes/${first}/revisions/${baseline.id}/restore`, body, verified);
+  assert.deepEqual([replay.status, replay.body.replayed, replay.body.receipt.revisionId], [200, true, restored.body.receipt.revisionId]);
+
+  // The proof on file typeset the replaced text, so it no longer matches: clients label it Historical.
+  const after = (await call('GET', '/project/build')).body;
+  assert.equal(after.sourceHashes?.[first], listing.currentHash);
+  assert.notEqual(after.sourceHashes?.[first], restored.body.node.hash, 'the proof is of an earlier text');
 });

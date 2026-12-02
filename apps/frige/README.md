@@ -457,7 +457,12 @@ revision linked to the current head and the restored event.
 
 In a piece's **Source** view, open **History** to compare a revision with
 the current text, read its exact source, select **Restore as new revision**,
-or record why you kept a reading. A decision belongs to a piece revision
+or record why you kept a reading. Restore is an explicit Apply (D-038,
+H2.4). It names the current base and the exact revision shown, so a
+changed piece or a different revision writes nothing. The new revision is
+the restore's receipt (prior revision, restored revision, actor, operation
+id), and a retried request returns it without writing again. A proof of
+the replaced text then reads Historical. A decision belongs to a piece revision
 and leaves the manuscript bytes intact. The provenance role identifies an
 author operation in the shared project. [Publishing API](../../protocol/frige/README.md#editorial-history-and-decisions)
 

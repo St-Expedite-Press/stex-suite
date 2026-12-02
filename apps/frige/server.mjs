@@ -641,7 +641,8 @@ async function vaultApi(request, response, url, store) {
       if (request.method === 'POST') return json(response, 201, await store.recordEditorialDecision(node, await body(request)));
       return json(response, 200, await store.listEditorialDecisions(node, before));
     }
-    if (restore) return json(response, 200, await store.restoreRevision(node, revision, await body(request)));
+    // A restore replaces canonical text: explicit Apply bound to the reviewed revision and the admitted actor (D-038, H2.4).
+    if (restore) return json(response, 200, await store.restoreRevision(node, revision, await body(request), request.actor ?? LOCAL_ACTOR));
     if (revision) return json(response, 200, await store.readRevision(node, revision));
     return json(response, 200, await store.listRevisions(node, before));
   }
@@ -705,7 +706,7 @@ async function api(request, response, url, store) {
  * @type {Record<string, number>}
  */
 const STATUS_BY_CODE = {
-  STALE_SOURCE: 409, STALE_DESIGN: 409, CONTRACT_INTEGRITY: 409, REVIEW_REQUIRED: 409, STALE_PROPOSAL: 409, ALREADY_ANSWERED: 409, NOTHING_TO_REVERT: 409, PASSAGE_STALE: 409,
+  STALE_SOURCE: 409, STALE_DESIGN: 409, CONTRACT_INTEGRITY: 409, REVIEW_REQUIRED: 409, OPERATION_CONFLICT: 409, STALE_PROPOSAL: 409, ALREADY_ANSWERED: 409, NOTHING_TO_REVERT: 409, PASSAGE_STALE: 409,
   INVALID_PASSAGE: 400,
   CONTRACT_NOT_FOUND: 404, HERMES_UNAVAILABLE: 503,
   // Standing grants and Igor's operations (D-034).

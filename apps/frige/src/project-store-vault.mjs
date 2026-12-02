@@ -23,7 +23,7 @@ import { readAttachmentManifest } from './attachment-manifest.mjs';
 import { LOCAL_ACTOR } from './actor.mjs';
 import { GrantStore } from './grants.mjs';
 import { CLOSED_LIFECYCLES, MAIN_CONVERSATION, MAX_CONVERSATIONS, MAX_LIST_ITEMS, MAX_REVISIONS, RESUMING_LIFECYCLES, clipItem, isConversationId, latestRevision, newEntry, normalizeIndex, selectSessionSummaries, sessionError, transition, validateReason, validateSummary, validateTitle } from './editorial-sessions.mjs';
-import { CONTRACT_SCHEMA_VERSION, LAYOUT_CHANGE, applyEdits, assertApproved, buildChange, changedOnlyWithin, buildContract, conflictsWith, hasPending, isContractId, isContractRecord, proofFor, proofStrength, sameTextIgnoringLineEndings, summarizeContract, supersede } from './change-contract.mjs';
+import { CONTRACT_SCHEMA_VERSION, LAYOUT_CHANGE, applyEdits, assertApproved, requireActor, buildChange, changedOnlyWithin, buildContract, conflictsWith, hasPending, isContractId, isContractRecord, proofFor, proofStrength, sameTextIgnoringLineEndings, summarizeContract, supersede } from './change-contract.mjs';
 
 const MAX_SOURCE = 400_000;
 /** Most contracts a history listing returns; the journal itself is not truncated. */
@@ -52,6 +52,14 @@ export const sourceHash = (value) => createHash('sha256').update(value, 'utf8').
  */
 const textIntact = (change) => typeof change.before === 'string' && typeof change.source === 'string'
   && sourceHash(change.before) === change.baseHash && sourceHash(change.source) === change.afterHash;
+/**
+ * The receipt of a committed piece-history restore (H2.4), read from its journal revision.
+ * @param {string} nodeId
+ * @param {{ id: string, parentId: string | null, restoredFrom: string, hash: string, at: string, provenance: object }} revision
+ * @returns {{ nodeId: string, revisionId: string, priorRevisionId: string | null, restoredFrom: string, hash: string, actor: string | null, operationId: string | null, at: string }}
+ */
+const restoreReceipt = (nodeId, revision) => ({ nodeId, revisionId: revision.id, priorRevisionId: revision.parentId ?? null, restoredFrom: revision.restoredFrom, hash: revision.hash,
+  actor: revision.provenance?.actor ?? null, operationId: revision.provenance?.operationId ?? null, at: revision.at });
 /** The refusal for a stored change whose text does not match its recorded hashes. Nothing is written. */
 const integrityError = (change) => codedError(`The stored change to “${change.title || change.nodeId}” does not match the text that was reviewed, so it was not written. Ask for the change again.`, 'CONTRACT_INTEGRITY');
 /** Generates a stable identifier for a manuscript source node. */
@@ -796,11 +804,11 @@ export class ProjectStore {
     return this.#loadEditorial();
   }
 
-  async #commitRevision(journal, current, source, restoredFrom, grantProvenance) {
+  async #commitRevision(journal, current, source, restoredFrom, provenance) {
     // The caller supplied a validated save or a byte-verified snapshot. A
     // legacy source can exceed the new-save limit and still be restorable.
     if (source === current.source) return { node: current, revision: null };
-    const revision = await this.editorial.prepare(journal, current, source, restoredFrom, grantProvenance);
+    const revision = await this.editorial.prepare(journal, current, source, restoredFrom, provenance);
     // A failed source write leaves its intent for the next operation to settle
     // against the actual bytes, including a write that reached disk before a
     // derived graph refresh failed.
@@ -826,14 +834,51 @@ export class ProjectStore {
     });
   }
 
-  /** Restores the requested bytes as a new author-approved revision. */
-  restoreRevision(id, revisionId, payload) {
+  /**
+   * Restores a piece-history revision: an explicit, revision-bound Apply (D-038, task H2.4).
+   *
+   * Restoring replaces canonical text, so the author's request must name what they reviewed:
+   * the current base (`baseHash`, `baseRevisionId`), the revision being restored (the route's
+   * `revisionId`) and its exact text (`afterHash`, the hash of the diff's target side), with an
+   * `operationId` for retries. Everything is checked inside the write lock against the journal
+   * and the bytes on disk. A stale base writes nothing (`409 STALE_SOURCE`); a target whose hash
+   * is not `afterHash`, or whose snapshot no longer hashes to its recorded hash, writes nothing
+   * (`409 REVIEW_REQUIRED` / `409 CONTRACT_INTEGRITY`).
+   *
+   * The receipt is the journal revision itself, written under the journal's existing intent: kind
+   * `restore`, `parentId` the prior revision, `restoredFrom` the restored one, and provenance
+   * `{role: 'author', actor, operationId, requestDigest}`. An identical retry finds it and returns
+   * the recorded result without writing (`replayed: true`), including after a stop that the next
+   * journal load settled. The same operation id with a different request is `409 OPERATION_CONFLICT`.
+   *
+   * @param {string} id  Piece id.
+   * @param {string} revisionId  The revision to restore.
+   * @param {{ baseHash: string, baseRevisionId: string | null, afterHash?: string, operationId?: string }} payload
+   * @param {string | { id: string }} actor  The admitted actor (never taken from the body).
+   * @returns {Promise<{ node: object, revision: object | null, receipt: object | null, replayed: boolean }>}
+   */
+  restoreRevision(id, revisionId, payload, actor) {
     return this.exclusive(async () => {
+      const actorId = requireActor(actor);
+      const { afterHash, operationId } = payload ?? {};
+      if (typeof operationId !== 'string' || !/^[A-Za-z0-9_-]{8,96}$/.test(operationId)) throw Object.assign(new Error('A restore needs an operationId (8 to 96 letters, digits, _ or -).'), { code: 'INVALID_EDITORIAL_REQUEST', status: 400 });
+      if (typeof afterHash !== 'string' || !/^[a-f0-9]{64}$/.test(afterHash)) throw codedError('A restore needs the hash of the reviewed text (afterHash). Review the comparison again.', 'REVIEW_REQUIRED');
+      const requestDigest = sourceHash(JSON.stringify([id, revisionId, payload.baseHash ?? null, payload.baseRevisionId ?? null, afterHash]));
       const journal = await this.#editorialState();
+      // A retry of a restore that already committed returns its receipt and writes nothing.
+      const recorded = journal.pieces[id]?.revisions.find((revision) => revision.provenance?.operationId === operationId);
+      if (recorded) {
+        if (recorded.provenance.requestDigest !== requestDigest) throw Object.assign(new Error('This operation id was used for a different restore.'), { code: 'OPERATION_CONFLICT', status: 409 });
+        return { node: await this.node(id), revision: recorded, receipt: restoreReceipt(id, recorded), replayed: true };
+      }
       const current = await this.#readWritableSource(id, { editorial: true });
       this.editorial.checkBase(journal, current, payload);
       const target = await this.editorial.revision(journal, id, revisionId);
-      return this.#commitRevision(journal, current, target.source, revisionId);
+      if (typeof target.source !== 'string' || sourceHash(target.source) !== target.hash) throw codedError('The stored revision does not match its recorded hash, so it was not restored.', 'CONTRACT_INTEGRITY');
+      if (target.hash !== afterHash) throw codedError('The revision is not the text that was reviewed. Review the comparison again before restoring.', 'REVIEW_REQUIRED');
+      const provenance = { role: 'author', actor: actorId, operationId, requestDigest };
+      const result = await this.#commitRevision(journal, current, target.source, revisionId, provenance);
+      return { ...result, receipt: result.revision ? restoreReceipt(id, result.revision) : null, replayed: false };
     });
   }
 

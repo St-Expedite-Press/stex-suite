@@ -414,13 +414,14 @@ export async function latestChangeFromOwner(book, node, frigeFn, published = nul
  * Whether the shown build is current for the focused node.
  * @param {Record<string, string> | null} hashes  Hashes the build typeset (see buildHashes).
  * @param {{ node?: string, hash?: string } | null} node  The focused loaded node.
- * @returns {'none' | 'unknown' | 'current' | 'stale' | 'not-included'}
+ * A proof that no longer matches the current text is Historical, never current (D-038).
+ * @returns {'none' | 'unknown' | 'current' | 'historical' | 'not-included'}
  */
 export function proofState(hashes, node) {
   if (!hashes) return 'none';
   if (!node?.node || !node.hash) return 'unknown';
   if (!(node.node in hashes)) return 'not-included';
-  return hashes[node.node] === node.hash ? 'current' : 'stale';
+  return hashes[node.node] === node.hash ? 'current' : 'historical';
 }
 
 /** The source hashes of a build record, wherever Frige put them. @param {any} build @returns {Record<string, string> | null} */

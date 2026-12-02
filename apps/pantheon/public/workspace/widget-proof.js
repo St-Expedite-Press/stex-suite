@@ -25,7 +25,7 @@ export const PROOF_TEXT = {
   none: 'No proof has been built yet.',
   unknown: 'Open a section in the manuscript to check whether the proof is current for it.',
   current: 'Current: this proof typeset the section as it is now.',
-  stale: 'Stale: this section has changed since the proof was built. Build a new proof to see it.',
+  historical: 'Historical: this proof typeset an earlier version of this section. Build a new proof to see it as it is now.',
   'not-included': 'This section is not part of the proof on file.',
 };
 

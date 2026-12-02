@@ -218,7 +218,9 @@ test('a protected book is closed on every Frige route until this browser unlocks
   const decisions = await (await fetch(`${base}${editorial}/decisions?book=${id}`, { headers: unlocked })).json();
   assert.equal(decisions.entries.length, 1);
   assert.equal((await fetch(`${base}${editorial}/decisions?book=${id}`)).status, 403, 'another client stays locked');
-  const restore = await fetch(`${base}${editorial}/revisions/${originalId}/restore?book=${id}`, { ...allowedWrite, body: JSON.stringify(currentBase) });
+  // A restore is an explicit Apply (D-038, H2.4): it names the reviewed revision's hash and an operation id.
+  const originalHash = (await (await fetch(`${base}${editorial}/revisions/${originalId}?book=${id}`, { headers: unlocked })).json()).hash;
+  const restore = await fetch(`${base}${editorial}/revisions/${originalId}/restore?book=${id}`, { ...allowedWrite, body: JSON.stringify({ ...currentBase, afterHash: originalHash, operationId: 'restore-access-0001' }) });
   assert.equal(restore.status, 200);
   const restored = await restore.json();
   assert.equal(restored.revision.restoredFrom, originalId);

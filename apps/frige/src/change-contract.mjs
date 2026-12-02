@@ -845,8 +845,13 @@ export function parseApproval(payload, actor) {
   return { actor: requireActor(actor), expected: parsed };
 }
 
-/** Returns a valid actor id or throws; an approval without one binds nobody. */
-function requireActor(actor) {
+/**
+ * Returns a valid actor id or throws; an approval without one binds nobody.
+ * @param {string | { id?: string }} actor  The admitted actor, or its id.
+ * @returns {string}
+ * @throws `401 ACTOR_REQUIRED`.
+ */
+export function requireActor(actor) {
   const id = typeof actor === 'string' ? actor : actor?.id;
   if (typeof id !== 'string' || !ACTOR.test(id)) throw approvalError(401, 'ACTOR_REQUIRED', 'Apply needs a signed-in author.');
   return id;

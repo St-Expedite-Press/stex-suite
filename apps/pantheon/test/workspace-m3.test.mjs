@@ -176,7 +176,7 @@ test('proof state compares the build hash with the loaded node', () => {
   assert.equal(proofState(null, node), 'none');
   assert.equal(proofState({ [NODE]: HASH }, null), 'unknown');
   assert.equal(proofState({ [NODE]: HASH }, node), 'current');
-  assert.equal(proofState({ [NODE]: 'b'.repeat(64) }, node), 'stale');
+  assert.equal(proofState({ [NODE]: 'b'.repeat(64) }, node), 'historical', 'a proof of an earlier text is Historical (D-038)');
   assert.equal(proofState({ 'another-piece': HASH }, node), 'not-included');
   assert.deepEqual(buildHashes({ pageMap: { sourceHashes: { a: 'x' } } }), { a: 'x' });
   assert.deepEqual(buildHashes({ sourceHashes: { b: 'y' } }), { b: 'y' });

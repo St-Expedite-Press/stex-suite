@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { ProjectStore, sourceHash } from '../src/project-store-vault.mjs';
-import { approve, approveRevert } from './approval.mjs';
+import { approve, approveRevert, approveRestore } from './approval.mjs';
 
 const poem = '\uFEFF# Poem\r\n\r\n   Where the light fell\n we waited.\r\n\r\nThe river held';
 const later = poem.replace('held', 'paused');
@@ -46,7 +46,7 @@ test('records direct saves and restores exact snapshots as distinct author revis
   assert.equal(Object.hasOwn(saved, 'source'), false);
   assert.equal((await reopened.readRevision(id, original.id)).source, poem);
   await assert.rejects(reopened.readRevision(other, original.id), { code: 'REVISION_NOT_FOUND' });
-  const { node, revision } = await reopened.restoreRevision(id, original.id, baseOf(initial));
+  const { node, revision } = await reopened.restoreRevision(id, original.id, await approveRestore(reopened, id, original.id, baseOf(initial)), 'local');
   assert.equal(revision.kind, 'restore');
   assert.equal(revision.restoredFrom, original.id);
   assert.equal(revision.parentId, saved.id);
@@ -55,9 +55,9 @@ test('records direct saves and restores exact snapshots as distinct author revis
   assert.equal(node.source, poem);
   assert.deepEqual(await readFile(file), Buffer.from(poem));
   assert.equal((await readdir(reopened.editorial.snapshots)).length, 2, 'repeat content is stored once');
-  await assert.rejects(reopened.restoreRevision(id, saved.id, { baseHash: original.hash, baseRevisionId: original.id }), { code: 'STALE_SOURCE' });
+  await assert.rejects(reopened.restoreRevision(id, saved.id, await approveRestore(reopened, id, saved.id, { baseHash: original.hash, baseRevisionId: original.id }), 'local'), { code: 'STALE_SOURCE' });
   const current = await reopened.listRevisions(id);
-  assert.equal((await reopened.restoreRevision(id, original.id, baseOf(current))).revision, null);
+  assert.equal((await reopened.restoreRevision(id, original.id, await approveRestore(reopened, id, original.id, baseOf(current)), 'local')).revision, null);
   assert.equal((await reopened.listRevisions(id)).entries.length, 3, 'a no-op creates no revision');
 });
 
@@ -68,7 +68,7 @@ test('one concurrent save wins and an intervening save prevents stale restore or
   assert.equal(both[1].reason.code, 'STALE_SOURCE');
   const before = await store.listRevisions(id);
   await store.updateNode(id, newest, before.currentHash);
-  await assert.rejects(store.restoreRevision(id, before.entries[1].id, baseOf(before)), { code: 'STALE_SOURCE' });
+  await assert.rejects(store.restoreRevision(id, before.entries[1].id, await approveRestore(store, id, before.entries[1].id, baseOf(before)), 'local'), { code: 'STALE_SOURCE' });
   await assert.rejects(store.recordEditorialDecision(id, { ...baseOf(before), reason: 'Outdated reading.' }), { code: 'STALE_SOURCE' });
   assert.equal((await store.listEditorialDecisions(id)).entries.length, 0);
   assert.equal(await readFile(file, 'utf8'), newest);
@@ -83,7 +83,7 @@ test('a verified historical snapshot can restore a preexisting source above the 
   const history = await store.listRevisions(id);
   const original = history.entries[1];
   assert.equal(original.hash, sourceHash(long));
-  await store.restoreRevision(id, original.id, baseOf(history));
+  await store.restoreRevision(id, original.id, await approveRestore(store, id, original.id, baseOf(history)), 'local');
   assert.deepEqual(await readFile(file), Buffer.from(long));
 });
 
@@ -179,7 +179,7 @@ test('an unsettled legacy acceptance cannot undo a later intentional restore of 
   await store.updateNode(id, newest, sourceHash(poem));
   assert.equal((await store.contract(changeSet.id)).applying, undefined);
   const current = await store.listRevisions(id);
-  const { revision } = await store.restoreRevision(id, historical.id, baseOf(current));
+  const { revision } = await store.restoreRevision(id, historical.id, await approveRestore(store, id, historical.id, baseOf(current)), 'local');
   assert.equal(revision.restoredFrom, historical.id);
   const reopened = new ProjectStore(root);
   await reopened.initialize();
@@ -193,7 +193,7 @@ test('a damaged snapshot or journal fails closed and leaves source bytes in plac
   const listing = await store.listRevisions(id);
   const original = listing.entries[1];
   await writeFile(path.join(store.editorial.snapshots, `${original.hash}.md`), 'Damaged snapshot');
-  await assert.rejects(store.restoreRevision(id, original.id, baseOf(listing)), { code: 'EDITORIAL_UNAVAILABLE' });
+  await assert.rejects(store.restoreRevision(id, original.id, await approveRestore(store, id, original.id, baseOf(listing)), 'local'), { code: 'EDITORIAL_UNAVAILABLE' });
   assert.equal(await readFile(file, 'utf8'), later);
   await writeFile(store.editorial.file, '{');
   await assert.rejects(store.updateNode(id, newest, sourceHash(later)), { code: 'EDITORIAL_UNAVAILABLE' });
@@ -225,6 +225,6 @@ test('linked snapshot directories cannot be used to read or restore historical s
   await rename(store.editorial.snapshots, destination);
   await symlink(destination, store.editorial.snapshots, process.platform === 'win32' ? 'junction' : 'dir');
   await assert.rejects(store.readRevision(id, earlier), { code: 'EDITORIAL_UNAVAILABLE' });
-  await assert.rejects(store.restoreRevision(id, earlier, baseOf(listing)), { code: 'EDITORIAL_UNAVAILABLE' });
+  await assert.rejects(store.restoreRevision(id, earlier, await approveRestore(store, id, earlier, baseOf(listing)), 'local'), { code: 'EDITORIAL_UNAVAILABLE' });
   assert.deepEqual(await readFile(file), Buffer.from(later));
 });
