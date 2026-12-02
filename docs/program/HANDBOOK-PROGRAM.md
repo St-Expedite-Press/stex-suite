@@ -221,6 +221,14 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
     H1.3 consumer needs it in hosted mode; local mode works today.
   - H0.7: the candidate stays Igor `173a101`, and the suite pin stays
     `37368dc`.
+- **2026-12-02, checkpoint merged:**
+  - The owner authorized pushing and merging this checkpoint. Before the
+    push, a scan of every line the 20 commits added found no handbook file
+    and no new deployment detail.
+  - Suite PR 35 merged `program/handbook-mvp` (`5693d33`) into `main` as
+    `1631740`, with a merge commit that keeps the history. CI was green on the pull request head `5693d33` (gate, and the full test job with private Igor verification) and green on `main` at `1631740`.
+  - Not deployed. The Igor pin stays `37368dc`. The Igor branches
+    (`e8a5d4c`, `ddcc4c5`, candidate `173a101`) stay local.
 - **Remaining gates:**
   - live-model verification of the workflow;
   - the owner's acceptance of H1.2's first slice;
