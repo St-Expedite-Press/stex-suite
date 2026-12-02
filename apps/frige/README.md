@@ -165,6 +165,9 @@ engine also retains its older one-page local-book format:
 
 For a manuscript vault (`?book=<id>`, under `books/`), a proof typesets the
 book in table-of-contents order through the selected scope.
+If LuaLaTeX exceeds the 30-second limit, Frige waits for the killed compiler
+to close before removing its temporary output. The last successful proof
+stays available.
 
 - Each source line is a verse line: its break and leading indentation are
   kept, wrapped lines hang, and blank lines separate stanzas. `*x*`/`_x_`

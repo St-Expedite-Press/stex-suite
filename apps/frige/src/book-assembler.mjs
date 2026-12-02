@@ -239,22 +239,29 @@ export function paginationFromCompiler({ marks, log, units, pageOffset = 0 }) {
 /** Invokes the compiler in the disposable or configured build directory. */
 function runLuaLaTex(directory) {
   return new Promise((resolve) => {
-    let output = ''; let settled = false;
-    /** Completes a compiler invocation once and settles its captured output. */
-    const finish = (result) => { if (!settled) { settled = true; resolve(result); } };
+    let output = '';
+    let launchError = null;
+    let timedOut = false;
     const child = spawn('lualatex', ['-interaction=nonstopmode', '-halt-on-error', '-no-shell-escape', '-output-directory', directory, 'document.tex'], { cwd: directory, windowsHide: true });
     child.stdout.on('data', (chunk) => { output += chunk; }); child.stderr.on('data', (chunk) => { output += chunk; });
-    child.on('error', (error) => finish({ ok: false, error: 'LuaLaTeX is unavailable. Install TeX Live or MiKTeX and ensure lualatex is on PATH.', log: `${output}\n${error.message}` }));
-    const timer = setTimeout(() => { child.kill('SIGKILL'); finish({ ok: false, error: 'LuaLaTeX exceeded the 30-second build limit.', log: output }); }, 30_000);
-    child.on('close', async (code) => {
+    child.once('error', (error) => { launchError = error; });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }, 30_000);
+    child.once('close', async (code) => {
       clearTimeout(timer);
-      if (settled) return;
-      if (code !== 0) return finish({ ok: false, error: 'LuaLaTeX could not build this book.', log: output });
+      // The compiler may still hold the build directory when kill() returns on Windows.
+      if (timedOut) return resolve({ ok: false, error: 'LuaLaTeX exceeded the 30-second build limit.', log: output });
+      if (launchError) return resolve({ ok: false, error: 'LuaLaTeX is unavailable. Install TeX Live or MiKTeX and ensure lualatex is on PATH.', log: `${output}\n${launchError.message}` });
+      if (code !== 0) return resolve({ ok: false, error: 'LuaLaTeX could not build this book.', log: output });
       try {
         const pdf = await readFile(path.join(directory, 'document.pdf'));
-        finish({ ok: true, log: output, pdfSha256: createHash('sha256').update(pdf).digest('hex') });
+        resolve({ ok: true, log: output, pdfSha256: createHash('sha256').update(pdf).digest('hex') });
       } catch {
-        finish({ ok: false, error: 'LuaLaTeX exited without producing a PDF.', log: output });
+        resolve({ ok: false, error: 'LuaLaTeX exited without producing a PDF.', log: output });
       }
     });
   });
@@ -280,5 +287,5 @@ export async function buildBook(store, { scopeId = 'book', mode = 'prefix' } = {
     // A verified book-order proof is the reference for later isolated page numbering.
     if (manifest.mode === 'prefix' && manifest.pagination.verified) await store.saveReferenceMap(manifest);
     return { ok: true, log: result.log, pageMap: manifest, targetScope: assembled.scope, includedNodeIds: assembled.includedNodeIds, sourceHashes: assembled.sourceHashes };
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  } finally { await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 }
