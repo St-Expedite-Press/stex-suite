@@ -767,3 +767,44 @@ Frige resolves books-directory settings in this order: `STEX_FRIGE_BOOKS_DIR`,
 `TEXGRAPH_BOOKS_DIR`, legacy `STEX_BOOKS_DIR`, its default books folder.
 Pantheon ignores all such paths. Existing compatibility clients need no body
 changes; new workspace code should not adopt this historical API.
+## Signed-in book handoff and editorial evidence
+
+Pantheon's `/frige/?conversation=<id>` resolves the signed-in Igor
+conversation against the live Suite directory. The browser reads
+`GET /frige/api/stex/book-session/v1/<id>`
+(`stex.workspace.book-session.v1`) for the current book ID and title.
+Pantheon first reads Igor's `GET /igor/api/directory/v1/sessions/<id>`
+(`stex.igor.book-session.v1`) under the Igor session cookie. Frige then
+answers `GET /frige/api/stex/book-session/v1/projects/<book>`
+(`stex.frige.book-session.v1`) under its verified platform actor and book
+unlock. A missing binding or access returns a refusal. A password-locked
+book returns `PROJECT_LOCKED` with the ID needed to prompt for the unlock.
+The workstation sends both IDs with its publishing requests. Pantheon
+checks their association and Frige checks its own book access on each call.
+
+In the workstation, the author applies the reviewed hashes and can record
+their reason with `POST /frige/api/stex/publishing/v1/nodes/<node>/decisions?book=<book>`.
+The confirmation supplies `contractId`, `baseHash`, `baseRevisionId`
+(nullable), and `reason`. Frige requires the same verified actor who applied
+the contract, rereads the current source, and returns the decision with the
+exact journal `revisionId`. This confirmation does not write manuscript text.
+
+The platform Knowledge service mediates a private owner read through
+`POST /api/knowledge/v1/editorial/resolve` with exactly `{ "project": "<Frige ref>" }`.
+It calls the `/evidence` suffix of Frige's book-session project route under the
+verified actor and that book's unlock. The versioned reply
+[`stex.frige.editorial-evidence.v1`](editorial-evidence.v1.schema.json) contains the project and either
+`evidence: null` or the latest intact decision confirmed by that actor.
+Evidence includes the decision and contract IDs, piece and revision IDs,
+before and after hashes, timestamp, reason, title, bounded before/after
+excerpts, and `stex://frige/revision/<revisionId>` as the citation.
+Frige verifies the stored revision digest before disclosing the excerpts.
+The platforms retain no separate copy of the decision or source.
+
+The composed Igor renderer posts `{ idempotencyKey, content }` to
+`POST /frige/api/stex/book-session/v1/<id>/messages` so the browser sends
+the Frige unlock cookie. Pantheon obtains the evidence before it relays
+the turn to Igor. The private relay uses the signed-in Igor session and
+`STEX_IGOR_BOOK_SESSION_SECRET` between Pantheon and Igor. Igor checks the
+binding again and supplies the record as untrusted context for one turn.
+Absent or unavailable Knowledge leaves an authorized conversation usable.

@@ -638,7 +638,13 @@ async function vaultApi(request, response, url, store) {
     const [, node, resource, revision, restore] = editorial;
     const before = url.searchParams.get('before');
     if (resource === 'decisions') {
-      if (request.method === 'POST') return json(response, 201, await store.recordEditorialDecision(node, await body(request)));
+      if (request.method === 'POST') {
+        const payload = await body(request);
+        if (!Object.hasOwn(payload, 'contractId')) return json(response, 201, await store.recordEditorialDecision(node, payload));
+        if (!request.actor?.verified) return json(response, 401, { code: 'ACTOR_REQUIRED', error: 'Sign in to confirm this edit.' });
+        if (typeof payload.contractId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(payload.contractId)) return json(response, 400, { code: 'INVALID_REQUEST', error: 'Choose an applied edit.' });
+        return json(response, 201, await store.confirmAppliedEdit(node, payload, request.actor.id));
+      }
       return json(response, 200, await store.listEditorialDecisions(node, before));
     }
     // A restore replaces canonical text: explicit Apply bound to the reviewed revision and the admitted actor (D-038, H2.4).
@@ -737,6 +743,21 @@ http.createServer(async (request, response) => {
     const actor = resolveActor(request.headers);
     request.actor = actor;
     if (actorRefused(request.method, actor)) return json(response, 401, { error: 'A signed-in person is required to change this.', code: 'ACTOR_REQUIRED' });
+    const bookSession = /^\/api\/stex\/book-session\/v1\/projects\/([a-z0-9][a-z0-9-]{0,62})(\/evidence)?$/.exec(url.pathname);
+    if (bookSession) {
+      if (request.method !== 'GET') return json(response, 405, { error: 'Method not allowed.' });
+      if (!actor?.verified) return json(response, 401, { error: 'Sign in to open this book.', code: 'ACTOR_REQUIRED' });
+      const id = bookSession[1];
+      await projectAccess.assertUnlocked('book', id, request.headers);
+      const store = await contextStoreFor(id, url);
+      if (bookSession[2]) return json(response, 200, {
+        schemaVersion: 'stex.frige.editorial-evidence.v1',
+        project: { application: 'frige', id, reference: `stex://frige/project/${id}` },
+        evidence: await store.latestConfirmedEdit(actor.id),
+      });
+      const { book } = await store.graph();
+      return json(response, 200, { schemaVersion: 'stex.frige.book-session.v1', id, title: book.title });
+    }
     if (url.pathname.startsWith('/api/stex/context/v1/')) {
       // Server-to-server readers carry no unlock cookie, so a protected project is unavailable to them.
       const contextId = /^\/api\/stex\/context\/v1\/projects\/([a-z0-9][a-z0-9-]{0,62})(?:\/|$)/.exec(url.pathname)?.[1];

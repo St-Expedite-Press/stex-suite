@@ -667,6 +667,9 @@ documentation is.
 Use the [gate evidence skill](.agents/skills/stex-gate-evidence/SKILL.md) to
 record check outcomes from an existing gate report. Confirm the report still
 matches the tested checkout before making current verification claims.
+For the signed-in editorial workflow, use the skill's paired browser
+procedure to retain the Frige receipt, cited revision and downloaded proof
+with the report for both tested checkouts.
 These development skills and their commands are maintained in the Suite
 checkout. Their use follows the existing development authorization.
 

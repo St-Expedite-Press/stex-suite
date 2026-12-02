@@ -52,6 +52,14 @@ export const sourceHash = (value) => createHash('sha256').update(value, 'utf8').
  */
 const textIntact = (change) => typeof change.before === 'string' && typeof change.source === 'string'
   && sourceHash(change.before) === change.baseHash && sourceHash(change.source) === change.afterHash;
+
+function editExcerpts(before, after) {
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  const contextStart = Math.max(0, start - 320);
+  const excerpt = (source) => source.slice(contextStart, contextStart + 1600).toWellFormed();
+  return { before: excerpt(before), after: excerpt(after) };
+}
 /**
  * The receipt of a committed piece-history restore (H2.4), read from its journal revision.
  * @param {string} nodeId
@@ -903,6 +911,43 @@ export class ProjectStore {
       return this.editorial.decision(journal, current, payload);
     });
   }
+
+  /** Link the admitted author's confirmation to the accepted contract and exact source revision. */
+  confirmAppliedEdit(id, payload, actor) {
+    return this.exclusive(async () => {
+      const journal = await this.#editorialState();
+      const current = await this.#readWritableSource(id, { editorial: true });
+      const contract = await this.contract(payload.contractId);
+      const change = contract?.changes.find((entry) => entry.nodeId === id && entry.kind !== LAYOUT_CHANGE);
+      if (change?.status !== 'accepted' || !textIntact(change) || change.decidedBy?.via !== 'author' ||
+          change.decidedBy.actor !== actor || change.afterHash !== current.hash) {
+        throw Object.assign(new Error('The applied change is unavailable at this revision.'), { code: 'APPLIED_EDIT_NOT_FOUND', status: 404 });
+      }
+      return this.editorial.decision(journal, current, payload, { actor, contractId: contract.id });
+    });
+  }
+
+  /** Return the latest intact evidence explicitly confirmed by this actor, without creating a revision. */
+  latestConfirmedEdit(actor) {
+    return this.exclusive(async () => {
+      const journal = await this.#editorialState();
+      const candidates = Object.entries(journal.pieces).flatMap(([nodeId, piece]) => piece.decisions
+        .filter((decision) => decision.contractId && decision.provenance.actor === actor)
+        .map((decision) => ({ nodeId, decision })));
+      candidates.sort((left, right) => right.decision.at.localeCompare(left.decision.at));
+      for (const { nodeId, decision } of candidates) {
+        const contract = await this.contract(decision.contractId);
+        const change = contract?.changes.find((entry) => entry.nodeId === nodeId && entry.kind !== LAYOUT_CHANGE);
+        if (!change || !['accepted', 'reverted'].includes(change.status) || change.decidedBy?.actor !== actor || !textIntact(change)) continue;
+        const revision = await this.editorial.revision(journal, nodeId, decision.revisionId);
+        if (revision.hash !== change.afterHash || sourceHash(revision.source) !== revision.hash) continue;
+        return { decisionId: decision.id, contractId: contract.id, nodeId, revisionId: revision.id, revisionHash: revision.hash,
+          beforeHash: change.baseHash, citation: `stex://frige/revision/${revision.id}`, at: decision.at, reason: decision.reason,
+          title: String(change.title || '').slice(0, 256).toWellFormed(), ...editExcerpts(change.before, revision.source) };
+      }
+      return null;
+    });
+  }
   /**
    * The ids a scope is known by: its current id, and for a section every id it
    * had before. Records written under any of them belong to the same scope.
@@ -1271,7 +1316,7 @@ export class ProjectStore {
       for (const nodeId of pieces) {
         const title = graph.nodes.find((node) => node.id === nodeId)?.title ?? nodeId;
         for (const decision of journal?.pieces?.[nodeId]?.decisions ?? []) {
-          if (decision.at >= opened) editorial.push({ at: decision.at, line: clipItem(`Editorial decision on “${title}”: ${decision.reason}`) });
+          if (!decision.contractId && decision.at >= opened) editorial.push({ at: decision.at, line: clipItem(`Editorial decision on “${title}”: ${decision.reason}`) });
         }
       }
       editorial.sort((left, right) => left.at.localeCompare(right.at));

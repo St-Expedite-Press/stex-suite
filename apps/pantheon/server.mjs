@@ -13,6 +13,7 @@ import { ACTOR_RECEIVERS, actorHeaders, actorSecret, stripActorHeaders } from '.
 import { knowledgeApi } from './src/knowledge-api.mjs';
 import { knowledgeRelay } from './src/knowledge-relay.mjs';
 import { isWorkspacePath, workspaceRelay } from './src/workspace-relay.mjs';
+import { openBookSession, resolveBookBinding, sendBookMessage } from './src/book-session.mjs';
 import { createHostedGate, createIgorSessionCheck, hostedConfig, HostedRefusal, withoutIgorSession } from './src/hosted.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
@@ -49,6 +50,8 @@ const platformTarget = localProxyTarget(process.env.STEX_PLATFORM_URL, 'http://1
 // session Igor confirms. An invalid public origin stops startup.
 const hosted = hostedConfig(process.env);
 const pickerEnabled = process.env.STEX_PANTHEON_PICKER === '1';
+const bookSessionSecret = process.env.STEX_IGOR_BOOK_SESSION_SECRET || '';
+if (bookSessionSecret && bookSessionSecret.length < 32) throw new Error('STEX_IGOR_BOOK_SESSION_SECRET must be at least 32 characters.');
 // Igor already supports same-app sign-in redirects. This fixed path returns to the picker.
 const pickerSignInReturn = '/igor/picker';
 // The hosted gate admits a loopback probe without a session on a native host only. Bound to
@@ -148,6 +151,7 @@ function designSystemFile(pathname) {
 http.createServer(async (request, response) => {
   // The actor headers are Pantheon's alone to set: drop any a client sent, in every mode, before routing.
   stripActorHeaders(request.headers);
+  delete request.headers['x-stex-igor-book-session-token'];
   // Container probes: liveness only, no data, no session, nothing proxied.
   if (containerMode && request.url === '/healthz' && request.method === 'GET') { send(response, 200, { status: 'ok' }); return; }
   let user = null;
@@ -163,6 +167,47 @@ http.createServer(async (request, response) => {
   // Set only on requests proxied to an engine (never Igor), only for an admitted signed-in user, only with the secret.
   const actor = hosted ? actorHeaders(user, platformActorSecret) : null;
   try {
+    const bookSession = /^\/frige\/api\/stex\/book-session\/v1\/([a-z0-9]{12})(\/messages)?$/.exec(url.pathname);
+    if (bookSession) {
+      if (!pickerEnabled || !actor) return send(response, 404, { error: 'Book session not found.' });
+      if (bookSession[2]) {
+        if (request.method !== 'POST') return send(response, 405, { error: 'Method not allowed.' });
+        const origin = request.headers.origin;
+        if ((origin && origin !== hosted.publicOrigin && !(isLoopbackHost(request.headers.host) && origin === `http://${request.headers.host}`)) ||
+            (request.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(request.headers['sec-fetch-site']))) {
+          return send(response, 403, { error: 'Send messages from this workspace.' });
+        }
+        if (!/^application\/json\s*(;|$)/i.test(request.headers['content-type'] || '')) return send(response, 415, { error: 'Send a JSON message.' });
+        let bytes = 0;
+        const parts = [];
+        for await (const part of request) {
+          bytes += part.length;
+          if (bytes > 16_384) return send(response, 413, { error: 'The message is too large.' });
+          parts.push(part);
+        }
+        let message;
+        try { message = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { return send(response, 400, { error: 'Send a JSON message.' }); }
+        if (!message || Object.keys(message).length !== 2 || typeof message.idempotencyKey !== 'string' || typeof message.content !== 'string') {
+          return send(response, 400, { error: 'Send a message and its submission key.' });
+        }
+        const { status, body } = await sendBookMessage(proxyTargets, platformTarget, bookSessionSecret, request.headers.cookie, actor, bookSession[1], message);
+        return send(response, status, body);
+      }
+      if (request.method !== 'GET') return send(response, 405, { error: 'Method not allowed.' });
+      const { status, body } = await openBookSession(proxyTargets, request.headers.cookie, actor, bookSession[1]);
+      return send(response, status, body);
+    }
+    if (url.pathname === '/api/knowledge/v1/editorial/resolve' || url.pathname.startsWith('/frige/api/stex/book-session/v1/projects/')) {
+      return send(response, 404, { error: 'Not found.' });
+    }
+    if (url.pathname.startsWith('/frige/api/stex/publishing/v1/') && url.searchParams.has('conversation')) {
+      const id = url.searchParams.get('conversation');
+      if (!pickerEnabled || !actor || /^[a-z0-9]{12}$/.exec(id)?.[0] !== id) return send(response, 404, { error: 'Book session not found.' });
+      const binding = await resolveBookBinding(proxyTargets, request.headers.cookie, actor, id);
+      if (binding.status !== 200) return send(response, binding.status, binding.body);
+      if (url.searchParams.get('book') !== binding.body.id || url.searchParams.has('project')) return send(response, 404, { error: 'Book session not found.' });
+      url.searchParams.delete('conversation');
+    }
     if (url.pathname === '/api/knowledge/v1' || url.pathname.startsWith('/api/knowledge/v1/')) return await knowledgeRoute(request, response, url, { user: hosted ? user : null, actor });
     // Workspace reads, plus exactly two same-origin writes, carry the admitted actor (D-028).
     if (isWorkspacePath(url.pathname)) return await workspaceRoute(request, response, url, { actor });
@@ -193,7 +238,7 @@ http.createServer(async (request, response) => {
     }
     if (url.pathname === '/frige') { response.writeHead(308, { location: `/frige/${url.search}` }); response.end(); return; }
     if (url.pathname === '/frige/' && ['GET', 'HEAD'].includes(request.method)) {
-      const workstation = Boolean(url.searchParams.get('book') || url.searchParams.get('project'));
+      const workstation = Boolean(url.searchParams.get('book') || url.searchParams.get('project') || url.searchParams.has('conversation'));
       return sendPage(response, publishingPage(publishingTemplates[workstation ? 'workstation' : 'library'], workstation));
     }
     if (url.pathname.startsWith('/frige/') && publishingAssets.has(url.pathname.slice('/frige/'.length))) {

@@ -45,6 +45,7 @@ corepack pnpm verify:platform       # real dev:alpha and disposable Next.js work
 corepack pnpm verify:splash         # browser checks; need Chrome or Edge
 corepack pnpm verify:home
 corepack pnpm verify:igor           # handoff into Igor; needs `corepack pnpm build:igor`
+node scripts/verify/verify-project-directory.mjs --igor-root <checkout> --editorial-out <directory>
 corepack pnpm verify:knowledge      # disposable knowledge lifecycle and four Chrome viewports
 ```
 
@@ -172,6 +173,7 @@ and `report.json` to the system temp folder, or to `--out <dir>`.
 | `STEX_PLATFORM_URL` | Python platform API origin for `/api/platform/v1/projects` (loopback HTTP only; default `http://127.0.0.1:4340`). Only listed read-only paths are forwarded, with no browser headers. Only a `200` JSON answer is relayed; any other status, redirect, compressed or over-4 MB body, timeout (5 s) or connection failure answers `502` |
 | `STEX_KNOWLEDGE_DATA_DIR` | Opt-in knowledge metadata journal directory; unset means disabled. Use an ignored path such as `services/knowledge/.local-data` resolved from the repository root |
 | `STEX_PANTHEON_PICKER` | Set to `1` to preview the project and conversation picker on Home |
+| `STEX_IGOR_BOOK_SESSION_SECRET` | Separate shared secret for the opt-in book conversation relay. Set the same value in Pantheon and Igor, with at least 32 characters. The hosted gate and platform actor secret are also required. |
 | `STEX_PANTHEON_PUBLIC_ORIGIN` | Hosted mode (see below); unset means local only |
 | `STEX_PANTHEON_DEFERRED` | Comma-separated studio ids this host shows as deferred and never proxies (for example `seaxneat`); Igor cannot be deferred |
 
