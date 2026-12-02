@@ -81,10 +81,10 @@ export function mountManuscript(root, ctx) {
     else if (mine.grant) {
       kind = 'active';
       const since = Date.parse(mine.grant.createdAt);
-      nodes = [el('p', { class: 'ws-meta', role: 'status' }, `Igor may read and revise this book${Number.isNaN(since) ? '' : ` (granted ${new Date(since).toLocaleDateString()})`}. Every change can be undone.`), act("Revoke Igor's access", 'revoke', () => current.frige?.revoke(book), true)];
+      nodes = [el('p', { class: 'ws-meta', role: 'status' }, `Igor may read this book and propose revisions${Number.isNaN(since) ? '' : ` (granted ${new Date(since).toLocaleDateString()})`}. Nothing changes until you apply it, and every change can be undone.`), act("Revoke Igor's access", 'revoke', () => current.frige?.revoke(book), true)];
     } else {
       kind = 'none';
-      nodes = [el('p', { class: 'ws-meta', role: 'status' }, 'Igor cannot read or change this book. A grant lets Igor see the section you open and apply revisions you can undo; you can revoke it at any time.'), act('Let Igor read and revise this book', 'grant', () => current.frige?.grant(book))];
+      nodes = [el('p', { class: 'ws-meta', role: 'status' }, 'Igor cannot read or change this book. A grant lets Igor see the section you open and propose revisions. Nothing changes until you apply it, and you can revoke the grant at any time.'), act('Let Igor read and propose revisions', 'grant', () => current.frige?.grant(book))];
     }
     if (mine?.busy) nodes.push(el('p', { class: 'ws-meta', role: 'status' }, 'Working…'));
     else if (mine?.status === 'ready' && mine.code) nodes.push(el('p', { class: 'ws-meta', role: 'alert' }, `Not changed: ${mine.code}`));
