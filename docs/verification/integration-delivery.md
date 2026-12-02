@@ -101,15 +101,10 @@ fixture isolation.
 
 ## Scope still open
 
-Current candidate evidence covers password accounts. The signed-in book
-session still needs to carry into the Frige editorial workspace under an
-owner-validated source selection. The full MVP needs the conversational
-association decision loop and mediated Knowledge reads before tool selection.
-A fresh-conversation recall must resolve the confirmed
-editorial decision and its exact revision through Frige with current consent
-and access. Frige's existing history reads are scoped to its own browser
-session and book unlock. A service read needs an owner-authorized projection
-with provenance, and the resulting evidence must exclude inaccessible books.
+The [signed-in editorial follow-up](signed-in-editorial.md) records the
+local browser handoff and owner-verified recall under a separate clean pair.
+The handbook program tracks the remaining general knowledge, tooling and
+workspace milestones.
 
 The private live-model harness at `173a101` refused missing settings (exit 2)
 and completed a plan-only dry run with placeholders (exit 0). The plan used
