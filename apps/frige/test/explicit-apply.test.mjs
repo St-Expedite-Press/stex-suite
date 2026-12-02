@@ -6,7 +6,7 @@
  * book, the target piece, its exact base revision and the hash of the exact
  * proposed text, and that neither an Igor reply nor a standing grant can change
  * manuscript bytes before that Apply. Each test names the regression id it
- * implements (R1-R4, R8-R11) and the path from the H2.3 map it covers
+ * implements (R1-R4, R8-R13, and R10b) and the path from the H2.3 map it covers
  * (A1 Igor revise under a grant, A2 the automatic relay, A3 Igor revert under
  * a grant, B1 workstation acceptance, B2 author rollback). R5 and R6 cover
  * the import paths, which exist only on the unmerged house-style branch, and
@@ -238,13 +238,13 @@ test('R10: crash recovery can settle an interrupted Apply, never authorize a new
 });
 
 /** Starts Frige on `port` with one synthetic book, disposable state and fake inference. */
-async function startFrige(context, port) {
+async function startFrige(context, port, extra = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'stex-frige-apply-'));
   const booksDirectory = path.join(directory, 'books');
   const root = await writeBook(booksDirectory, 'fixture-book');
   const child = spawn(process.execPath, ['server.mjs'], { cwd: appDirectory, env: {
     ...process.env, STEX_FRIGE_PORT: String(port), STEX_FRIGE_PROJECT_DIR: directory, STEX_FRIGE_BOOKS_DIR: booksDirectory, STEX_FRIGE_BASE_PATH: '/frige',
-    STEX_FRIGE_SHELL_URL: '/', STEX_FRIGE_INFERENCE_MODE: 'fake', STEX_PLATFORM_ACTOR_SECRET: '', STEX_FRIGE_ACCESS_FILE: '',
+    STEX_FRIGE_SHELL_URL: '/', STEX_FRIGE_INFERENCE_MODE: 'fake', STEX_PLATFORM_ACTOR_SECRET: '', STEX_FRIGE_ACCESS_FILE: '', ...extra,
   } });
   context.after(async () => { const exited = new Promise((resolve) => child.once('exit', resolve)); child.kill(); await exited; await rm(directory, { recursive: true, force: true }); });
   await new Promise((resolve, reject) => {
@@ -290,4 +290,115 @@ test('R8, R11 (A1-A3, B1, B2 over HTTP): receiving an Igor reply or holding a gr
   const rolledBack = await post(`/contracts/${contract.id}/revert`, { expected });
   assert.equal(rolledBack.status, 200); assert.deepEqual(rolledBack.body.changes[0].revertedBy, { actor: LOCAL_ACTOR.id, via: 'author' });
   assert.deepEqual(await manuscriptBytes(root), original, 'the exact original bytes are back');
+});
+
+/** Reads, edits and rewrites a stored contract file, as a corrupted or forged state directory would. */
+async function tamper(root, contractId, edit) {
+  const file = path.join(root, '.texgraph', 'contracts', `${contractId}.json`);
+  const record = JSON.parse(await readFile(file, 'utf8'));
+  edit(record);
+  await writeFile(file, JSON.stringify(record));
+}
+
+test('R12 (review finding 1): a stored change whose text no longer matches its reviewed hashes is never written', async (context) => {
+  const { root, store, first } = await syntheticBook(context);
+  await grant(store);
+  const [proposed] = (await runOperations(store, batch([revise(first, sourceHash(FIRST))]), ADA)).results;
+  const reviewed = await store.contract(proposed.contract);
+  const approval = approvalFor(reviewed);
+  const before = await manuscriptBytes(root);
+  // The proposed text is swapped after review, its afterHash left as the reviewed one.
+  await tamper(root, reviewed.id, (record) => { record.changes[0].source = 'TAMPERED\n'; });
+  await assert.rejects(store.decideChanges(first, reviewed.id, { nodeId: first, decision: 'accept', approval }), { code: 'CONTRACT_INTEGRITY' });
+  assert.deepEqual(await manuscriptBytes(root), before, 'the tampered text was not written');
+  assert.equal((await store.contract(reviewed.id)).changes[0].status, 'pending');
+
+  // A genuine change is applied, then its recorded earlier text is swapped: the rollback refuses.
+  await tamper(root, reviewed.id, (record) => { record.changes[0].source = reviewed.changes[0].source; });
+  await store.decideChanges(first, reviewed.id, { nodeId: first, decision: 'accept', approval });
+  const applied = await manuscriptBytes(root);
+  await tamper(root, reviewed.id, (record) => { record.changes[0].before = 'TAMPERED BASE\n'; });
+  await assert.rejects(store.revertChanges(reviewed.id, { approval: { actor: 'ada', expected: expectedOf(reviewed.changes) } }), { code: 'CONTRACT_INTEGRITY' });
+  assert.deepEqual(await manuscriptBytes(root), applied, 'the tampered base was not restored');
+});
+
+test('R10b (review finding 2): a genuine interrupted Apply is reconciled exactly once, and its approval cannot be replayed', async (context) => {
+  const { root, store, first, firstFile } = await syntheticBook(context);
+  await grant(store);
+  const [proposed] = (await runOperations(store, batch([revise(first, sourceHash(FIRST))]), ADA)).results;
+  const record = await store.contract(proposed.contract);
+  const approval = approvalFor(record);
+  const before = await manuscriptBytes(root);
+
+  // A real stop: the author's Apply records its intent and writes the piece, then the process dies
+  // before it can save the outcome. The derived refresh that follows the write never returns.
+  const refresh = store.refreshGraph.bind(store);
+  store.refreshGraph = async (...args) => ((await readFile(firstFile, 'utf8')) === EDITED ? new Promise(() => {}) : refresh(...args));
+  void store.decideChanges(first, record.id, { nodeId: first, decision: 'accept', approval });
+  const deadline = Date.now() + 10_000;
+  while ((await readFile(firstFile, 'utf8')) !== EDITED) {
+    assert.ok(Date.now() < deadline, 'the interrupted Apply never reached the file');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const crashed = JSON.parse(await readFile(path.join(root, '.texgraph', 'contracts', `${record.id}.json`), 'utf8'));
+  assert.ok(crashed.applying, 'the stop left the intent on disk');
+  assert.equal(crashed.changes[0].status, 'pending');
+
+  /** A fresh process on the same book: recovery runs on start. */
+  const restart = async () => { const next = new ProjectStore(root); await next.initialize(); await next.contracts(); return next; };
+  const decidedTurns = async (next) => (await next.turns(first)).filter((turn) => turn.kind === 'changes-decided' && turn.changeSetId === record.id).length;
+
+  const once = await restart();
+  assert.deepEqual(await manuscriptBytes(root), before, 'reconciled: the interrupted write is taken back');
+  const settled = await once.contract(record.id);
+  assert.equal(settled.changes[0].status, 'failed'); assert.equal('applying' in settled, false);
+  assert.equal(await decidedTurns(once), 1, 'the outcome is recorded once');
+
+  const twice = await restart();
+  assert.deepEqual(await manuscriptBytes(root), before, 'a second restart changes nothing');
+  assert.deepEqual(await twice.contract(record.id), settled, 'and leaves the record as it was');
+  assert.equal(await decidedTurns(twice), 1, 'and records nothing again');
+  await assert.rejects(twice.decideChanges(first, record.id, { nodeId: first, decision: 'accept', approval }), /No pending change/, 'the old approval cannot be replayed');
+  assert.deepEqual(await manuscriptBytes(root), before);
+
+  // A forged marker on an unapplied proposal whose piece happens to hold the proposed text: recovery
+  // only ever restores the recorded base, never writes or accepts the proposal.
+  const [again] = (await runOperations(twice, batch([revise(first, sourceHash(FIRST))]), ADA)).results;
+  await writeFile(firstFile, EDITED);
+  await tamper(root, again.contract, (forged) => { forged.applying = { startedAt: '2026-01-01T00:00:00.000Z', nodeIds: [first] }; });
+  const third = await restart();
+  assert.equal(await readFile(firstFile, 'utf8'), FIRST, 'only the recorded base was written');
+  assert.notEqual((await third.contract(again.contract)).changes[0].status, 'accepted');
+});
+
+test('R13 (review finding 4): in hosted mode Apply needs a verified actor, and the actor in a body is ignored', async (context) => {
+  const SECRET = 's'.repeat(40);
+  const { base, root, book } = await startFrige(context, 4487, { STEX_PLATFORM_ACTOR_SECRET: SECRET });
+  const verified = { 'x-stex-actor': 'ada', 'x-stex-actor-role': 'member', 'x-stex-platform-token': SECRET };
+  const post = async (route, body, headers = {}) => { const response = await fetch(`${base}${route}${book}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }); return { status: response.status, body: await response.json() }; };
+  const first = (await (await fetch(`${base}/project/graph${book}`)).json()).readingOrder[0];
+  assert.equal((await post('/project/grants', { operations: ['read-source', 'revise-source'], idempotencyKey: 'key-hosted-apply' }, verified)).status, 201);
+  const proposed = (await post('/igor/operations', batch([revise(first, sourceHash(FIRST))]), verified)).body.results[0];
+  assert.equal(proposed.status, 'pending');
+  const contract = await (await fetch(`${base}/contracts/${proposed.contract}${book}`)).json();
+  const expected = expectedOf(contract.changes);
+  const original = await manuscriptBytes(root);
+
+  const decide = (headers, extra = {}) => post(`/scopes/${first}/changes/decide`, { changeSetId: contract.id, nodeId: first, decision: 'accept', expected, ...extra }, headers);
+  for (const headers of [{}, { ...verified, 'x-stex-platform-token': 'f'.repeat(40) }, { 'x-stex-actor': 'mallory', 'x-stex-actor-role': 'owner' }]) {
+    const refused = await decide(headers);
+    assert.deepEqual([refused.status, refused.body.code], [401, 'ACTOR_REQUIRED']);
+  }
+  assert.equal((await decide(verified, { expected: [{ ...expected[0], actor: 'mallory' }] })).body.code, 'INVALID_APPROVAL', 'an actor inside the reviewed changes is malformed');
+  assert.deepEqual(await manuscriptBytes(root), original, 'no refused Apply wrote');
+
+  const applied = await decide(verified, { actor: 'mallory', approval: { actor: 'mallory' } });
+  assert.equal(applied.status, 200);
+  assert.deepEqual(applied.body.changes[0].decidedBy, { actor: 'ada', via: 'author' }, 'the verified actor is recorded, not the body\'s');
+
+  assert.deepEqual([(await post(`/contracts/${contract.id}/revert`, { expected })).status], [401], 'an unsigned rollback is refused');
+  const rolledBack = await post(`/contracts/${contract.id}/revert`, { expected, actor: 'mallory' }, verified);
+  assert.equal(rolledBack.status, 200);
+  assert.deepEqual(rolledBack.body.changes[0].revertedBy, { actor: 'ada', via: 'author' });
+  assert.deepEqual(await manuscriptBytes(root), original);
 });

@@ -42,6 +42,18 @@ const NODE_ID = /^[a-z][a-z0-9-]{5,80}$/;
 /** Computes the exact source revision digest. */
 
 export const sourceHash = (value) => createHash('sha256').update(value, 'utf8').digest('hex');
+
+/**
+ * True when a stored text change still carries exactly the bytes its hashes name: `before` hashes to
+ * `baseHash` and `source` to `afterHash`. An approval names those hashes (D-038), so a record whose
+ * text no longer matches them must never be written, in either direction.
+ * @param {{ before: string, source: string, baseHash: string, afterHash: string }} change
+ * @returns {boolean}
+ */
+const textIntact = (change) => typeof change.before === 'string' && typeof change.source === 'string'
+  && sourceHash(change.before) === change.baseHash && sourceHash(change.source) === change.afterHash;
+/** The refusal for a stored change whose text does not match its recorded hashes. Nothing is written. */
+const integrityError = (change) => codedError(`The stored change to “${change.title || change.nodeId}” does not match the text that was reviewed, so it was not written. Ask for the change again.`, 'CONTRACT_INTEGRITY');
 /** Generates a stable identifier for a manuscript source node. */
 const nodeIdFor = (relativePath) => `node-${sourceHash(relativePath.replaceAll('\\', '/').toLowerCase()).slice(0, 20)}`;
 
@@ -562,11 +574,12 @@ export class ProjectStore {
     const outcomes = [];
     for (const [index, change] of pending.entries()) {
       let restored = false;
-      if (held[index] === change.afterHash) { await this.#writeNode(change.nodeId, change.before, change.afterHash); restored = true; }
+      // Only the exact recorded base is ever restored; recovery never writes proposed text (D-038).
+      if (held[index] === change.afterHash && typeof change.before === 'string' && sourceHash(change.before) === change.baseHash) { await this.#writeNode(change.nodeId, change.before, change.afterHash); restored = true; }
       change.status = 'failed'; change.decidedAt = at;
       change.error = restored
-        ? 'The acceptance was interrupted before it finished; this piece was restored to its earlier text. Accept again to apply it.'
-        : 'The acceptance was interrupted before it finished; this piece does not hold the proposed text, so it was left as it is. Accept again to apply it.';
+        ? 'The acceptance was interrupted before it finished; this piece was restored to its earlier text. Ask for the change again and apply the new proposal.'
+        : 'The acceptance was interrupted before it finished; this piece does not hold the proposed text, so it was left as it is. Ask for the change again and apply the new proposal.';
       outcomes.push(change);
     }
     delete record.applying;
@@ -1751,7 +1764,7 @@ export class ProjectStore {
    *   a rollback may always restore.
    * @throws `STALE_SOURCE` when the profile changed since, or the target is gone.
    */
-  async #writeLayout(change, override, expectedHash, { requireTarget = false } = {}) {
+  async #writeLayout(change, override, expectedHash, { requireTarget = false, resultHash = null } = {}) {
     const current = await this.design();
     if (designHash(current) !== expectedHash) throw codedError('The publication profile changed after this suggestion, so it was not applied.', 'STALE_SOURCE');
     if (requireTarget) {
@@ -1764,6 +1777,8 @@ export class ProjectStore {
     if (override) next[field][change.target] = override; else delete next[field][change.target];
     const { design, errors } = validateDesign(next);
     if (!design) throw codedError(errors.join(' '), 'INVALID_DESIGN');
+    // The profile about to be written must be exactly the one the approval named (D-038).
+    if (resultHash && designHash(design) !== resultHash) throw integrityError(change);
     await writeAtomic(path.join(this.stateDirectory, 'design.json'), `${JSON.stringify(design, null, 2)}\n`);
   }
 
@@ -1844,7 +1859,7 @@ export class ProjectStore {
       else if (targets[0].kind === LAYOUT_CHANGE) {
         // A layout contract holds one change.
         const [change] = targets; change.decidedAt = at;
-        try { await this.#writeLayout(change, change.after, change.baseHash, { requireTarget: true }); change.status = 'accepted'; change.decidedBy = decidedBy; }
+        try { await this.#writeLayout(change, change.after, change.baseHash, { requireTarget: true, resultHash: change.afterHash }); change.status = 'accepted'; change.decidedBy = decidedBy; }
         catch (error) { change.status = error.code === 'STALE_SOURCE' ? 'stale' : 'failed'; change.error = error.message; }
       } else {
         await this.#loadEditorial();
@@ -1892,6 +1907,8 @@ export class ProjectStore {
     const graph = await this.graph();
     // The whole book's conversation may change any piece and the table of contents.
     const inScope = !scope ? new Set() : scope.kind === 'book' ? new Set([...graph.readingOrder, graph.book.tableOfContentsNodeId]) : new Set(scope.nodeIds);
+    // The approval named these hashes; the stored text must still be exactly that text (D-038).
+    for (const change of targets) if (!textIntact(change)) throw integrityError(change);
     const stale = [];
     for (const change of targets) {
       const node = await this.#nodeOrMissing(change.nodeId);
@@ -2012,6 +2029,7 @@ export class ProjectStore {
     if (!targets.length) throw codedError('This contract has no accepted change to roll back.', 'NOTHING_TO_REVERT');
     // Explicit Apply on the reviewed rollback, before any piece is read or written.
     const revertedBy = assertApproved(targets, approval);
+    for (const change of targets) if (change.kind !== LAYOUT_CHANGE && !textIntact(change)) throw integrityError(change);
 
     // Check every piece before writing any, so a rollback of several pieces is
     // not left half done because one of them was edited afterwards. A layout
@@ -2030,7 +2048,7 @@ export class ProjectStore {
     const reverted = [];
     try {
       for (const change of targets) {
-        if (change.kind === LAYOUT_CHANGE) await this.#writeLayout(change, change.before, change.afterHash);
+        if (change.kind === LAYOUT_CHANGE) await this.#writeLayout(change, change.before, change.afterHash, { resultHash: change.baseHash });
         else await this.#writeNode(change.nodeId, change.before, change.afterHash);
         change.status = 'reverted'; change.revertedAt = revertedAt; change.revertedBy = revertedBy;
         reverted.push(change);

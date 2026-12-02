@@ -228,12 +228,12 @@ test('R7 (A2, D-038): an arriving reply only queues a pending proposal; Pantheon
     assert.ok(calls.length, `${route} is called by an author click`);
     assert.ok(calls.every((line) => /applyBody|expected/.test(line)), `${route} names the reviewed change`);
   }
-  assert.equal(describeFrigeResult({ op: 'revise', status: 'pending' }).text, 'Revision: waiting for your review in Frige');
-  assert.equal(describeFrigeResult({ op: 'revert', status: 'pending', code: 'APPLY_REQUIRED' }).text, 'Undo: waiting for your review in Frige');
+  assert.equal(describeFrigeResult({ op: 'revise', status: 'pending' }).text, 'Revision: waiting for your Apply in the revision view');
+  assert.equal(describeFrigeResult({ op: 'revert', status: 'pending', code: 'APPLY_REQUIRED' }).text, 'Undo: waiting for your Apply in the revision view');
 });
 
 test('each Frige result gets an honest line', () => {
-  assert.deepEqual(describeFrigeResult({ op: 'revise', status: 'pending' }), { state: 'pending', text: 'Revision: waiting for your review in Frige' });
+  assert.deepEqual(describeFrigeResult({ op: 'revise', status: 'pending' }), { state: 'pending', text: 'Revision: waiting for your Apply in the revision view' });
   assert.equal(describeFrigeResult({ op: 'revise', status: 'accepted' }).text, 'Revision: accepted');
   assert.equal(describeFrigeResult({ op: 'proof', status: 'built' }).text, 'Proof: built');
   assert.equal(describeFrigeResult({ op: 'revert', status: 'reverted' }).text, 'Undo: reverted');

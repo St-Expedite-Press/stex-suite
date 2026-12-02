@@ -419,6 +419,7 @@ owns the record. A change of piece, base, text or set needs a fresh review.
 | --- | --- |
 | `expected` absent, or not equal to the changes Frige would write | `409 REVIEW_REQUIRED`. Nothing is written |
 | `expected` present but malformed | `400 INVALID_APPROVAL` |
+| The stored change no longer carries the text its hashes name (`before` must hash to `baseHash` and `source` to `afterHash`; for layout, the profile about to be written must hash to the approved one) | `409 CONTRACT_INTEGRITY`. Nothing is written, and the author needs a fresh proposal |
 | No admitted actor | `401 ACTOR_REQUIRED` |
 | The base moved after review (the piece no longer holds `baseHash`) | Acceptance marks the change `stale` and writes nothing. A rollback answers `409 STALE_SOURCE` |
 | An unknown contract | Still `404`, checked before the approval |
@@ -428,8 +429,11 @@ acceptance, and `revertedBy: {actor, via: "author"}` on rollback. Rejecting
 writes no manuscript text and needs no `expected`.
 
 **Recovery.** Recovery after a stop only settles an Apply that was already
-in progress. It restores earlier bytes, or records the outcome, and it never
-writes proposed text the author did not apply. Replaying an Igor operation
+in progress, once. It restores the exact recorded base (only when the piece
+holds the proposed text and the base still matches `baseHash`), or records
+the outcome as `failed`. It never writes proposed text, never accepts, and a
+later restart changes nothing. The author's earlier Apply cannot be replayed:
+the author needs a fresh proposal. Replaying an Igor operation
 id with the same body returns its recorded results; a different body under
 the same id is `409 OPERATION_CONFLICT`.
 

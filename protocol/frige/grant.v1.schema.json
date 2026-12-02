@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "stex.frige.grant.v1",
   "title": "Frige standing grant",
-  "description": "An author's recorded, revocable permission for Igor to read a book's source and apply recoverable revisions without a per-edit click (D-033 class B, D-034 milestone 3). Frige owns and enforces it. A grant never reaches beyond its book and operations, never applies a simulated proposal, and leaves stale-write refusal, atomic acceptance and undo unchanged.",
+  "description": "An author's recorded, revocable permission for Igor to read a book's source (read-source) and to prepare revisions and undos (revise-source) (D-034 milestone 3). Since D-038 a grant never accepts or rolls back anything: only the author's explicit Apply on the reviewed diff writes manuscript text. Frige owns and enforces it. A grant never reaches beyond its book and operations, never applies a simulated proposal, and leaves stale-write refusal, atomic acceptance and undo unchanged.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "id", "book", "grantee", "operations", "createdAt", "createdBy", "revokedAt", "revokedBy"],

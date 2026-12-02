@@ -461,7 +461,8 @@ export function describeFrigeResult(result) {
   const name = { revise: 'Revision', proof: 'Proof', revert: 'Undo' }[result?.op] || 'Operation';
   switch (result?.status) {
     case 'accepted': return { state: 'accepted', text: `${name}: accepted` };
-    case 'pending': return { state: 'pending', text: `${name}: waiting for your review in Frige` };
+    // Since D-038 nothing Igor sends is applied: the author applies (or undoes) in the revision view.
+    case 'pending': return { state: 'pending', text: `${name}: waiting for your Apply in the revision view` };
     case 'built': return { state: 'built', text: `${name}: built` };
     case 'reverted': return { state: 'reverted', text: `${name}: reverted` };
     case 'refused': return { state: 'refused', text: `${name}: refused ${result.code || 'UNKNOWN'}` };
