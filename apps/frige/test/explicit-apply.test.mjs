@@ -6,7 +6,7 @@
  * book, the target piece, its exact base revision and the hash of the exact
  * proposed text, and that neither an Igor reply nor a standing grant can change
  * manuscript bytes before that Apply. Each test names the regression id it
- * implements (R1-R4, R8-R13 and R10b for H2.3; R14-R22 for H2.4, piece-history restore) and the
+ * implements (R1-R4, R8-R13 and R10b for H2.3; R14-R23 for H2.4, piece-history restore) and the
  * path from the H2.3 map it covers
  * (A1 Igor revise under a grant, A2 the automatic relay, A3 Igor revert under
  * a grant, B1 workstation acceptance, B2 author rollback). R5 and R6 cover
@@ -593,4 +593,35 @@ test('R22 (H2.4 review finding 5): concurrent restores on one base apply once', 
   assert.equal((await store.listRevisions(first)).entries.length, revisions, 'one restore in all');
   assert.equal(await readFile(firstFile, 'utf8'), FIRST);
   void root;
+});
+
+test('R23 (H2.4 acceptance): a restore interrupted before its write reached disk has no receipt to replay; on an unchanged base the retry applies the same reviewed diff once, and on a moved base it needs a fresh review', async (context) => {
+  for (const moved of [false, true]) {
+    const { root, store, first, firstFile } = await syntheticBook(context, moved ? 'fixture-moved' : 'fixture-still');
+    const { baseline, base } = await withHistory(store, first);
+    const saved = `${FIRST}A later line.\n`;
+    const body = { ...base, afterHash: baseline.hash, operationId: moved ? 'restore-cut-moved1' : 'restore-cut-still1' };
+    // The journal records the intent, then the process stops before the source write.
+    const prepare = store.editorial.prepare.bind(store.editorial);
+    store.editorial.prepare = async (...args) => { await prepare(...args); throw Object.assign(new Error('simulated stop'), { code: 'SIMULATED_STOP' }); };
+    await assert.rejects(store.restoreRevision(first, baseline.id, body, 'ada'), { code: 'SIMULATED_STOP' });
+    assert.equal(await readFile(firstFile, 'utf8'), saved, 'the write never reached disk');
+
+    const restarted = new ProjectStore(root); await restarted.initialize();
+    if (moved) await restarted.updateNode(first, `${saved}Another line.\n`, sourceHash(saved));
+    const before = (await restarted.listRevisions(first)).entries.length;
+    if (moved) {
+      await assert.rejects(restarted.restoreRevision(first, baseline.id, structuredClone(body), 'ada'), { code: 'STALE_SOURCE' });
+      assert.equal(await readFile(firstFile, 'utf8'), `${saved}Another line.\n`, 'the later save survives; the author must review again');
+      assert.equal((await restarted.listRevisions(first)).entries.length, before, 'no revision recorded');
+    } else {
+      const retry = await restarted.restoreRevision(first, baseline.id, structuredClone(body), 'ada');
+      assert.equal(retry.replayed, false, 'nothing committed, so there is no receipt to replay');
+      assert.equal(retry.receipt.operationId, body.operationId);
+      assert.equal(await readFile(firstFile, 'utf8'), FIRST, 'the reviewed text, once');
+      assert.equal((await restarted.listRevisions(first)).entries.length, before + 1, 'exactly one new revision');
+      const again = await restarted.restoreRevision(first, baseline.id, structuredClone(body), 'ada');
+      assert.equal(again.replayed, true, 'once committed, the receipt replays');
+    }
+  }
 });

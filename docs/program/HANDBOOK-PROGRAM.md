@@ -128,14 +128,14 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 | H0.4 | Canonical delegation roles; thin `.claude/agents/` and `.codex/agents/`; `test:instructions` covers both | — | H0.1 | READY |
 | H0.5 | Workspace template, `.vscode/` tasks, `doctor` and `bootstrap`, synthetic `up` and `down` | MVP-104 | H0.1 | READY |
 | H0.6 | Reconcile the Igor charter (two MVP profiles, Python, sibling checkout) | MVP-1, MVP-100 | H0.1. **Blocked:** `stex-igor/AGENTS.md` and `hermes/AGENTS.md` carry the owner's uncommitted edits | BLOCKED |
-| H1.1 | Wire contracts: decision, association, retrieval, selection, job, receipt event, with fixtures. Suite `53d7376`: eight schemas under `protocol/{igor,hermes,knowledge}/` with synthetic fixtures, checked with their cross-record rules by `backend/tests/test_mvp_contracts.py`. Specified only: nothing produces or consumes them yet. Separate file scope from the H2.4 review fixes | §4, §6, §8 | H0.3 | REVIEW |
-| H1.2 | Suite projects: aliases, resource links, discovery and resolve, idempotent creation | MVP-13, MVP-14 | H1.1 | BLOCKED |
-| H1.3 | Python Igor backend scaffold with Node parity fixtures. Separate Igor worktree from `37368dc`; does not need the uncommitted edits | MVP-100 | H1.1 | BLOCKED |
+| H1.1 | Wire contracts: decision, association, retrieval, selection, job, receipt event, with fixtures. Suite `53d7376`: eight schemas under `protocol/{igor,hermes,knowledge}/` with synthetic fixtures, checked with their cross-record rules by `backend/tests/test_mvp_contracts.py`. Specified only: nothing produces or consumes them yet. Runtime conformance stays open (backlog BL-3) | §4, §6, §8 | H0.3 | ACCEPTED (owner, 2026-12-01, as the initial wire specification) |
+| H1.2 | Suite projects: aliases, resource links, discovery and resolve, idempotent creation. First slice: list the actor's accessible projects, resolve an exact name or alias, return a choice when ambiguous; unknown and inaccessible look the same | MVP-13, MVP-14 | H1.1 (accepted) | IN PROGRESS |
+| H1.3 | Python Igor backend scaffold with Node parity fixtures. Separate Igor worktree from `37368dc`; does not need the uncommitted edits. Its first consumer boundary is the H1.2 resolve endpoint | MVP-100 | H1.1 (accepted), H1.2 first slice | BLOCKED |
 | H1.4 | Picker landing; splash unchanged | MVP-10, MVP-94 | H1.2 | BLOCKED |
 | H2.1 | Durable association, decisions and continuation | MVP-50, MVP-51, Job | H1.3 | BLOCKED |
 | H2.2 | Decision cards, active project, switch control | MVP-50–MVP-53 | H2.1, H1.4 | BLOCKED |
 | H2.3 | Explicit Apply for A1–A3 and B1–B2. Suite `ac8f96a`, `bc050cc`, `7d6f6e1` and `84355db`; Igor skills `e8a5d4c`. Two independent review rounds (ACCEPT WITH FIXES, then ACCEPT). The browser run used a scripted gateway with real LuaLaTeX ([evidence](../verification/h2.3-apply-path-map.md#independent-review-round-2-2026-12-01)). Live-model verification is open. The Igor pin does not move | MVP-40–MVP-46 | — | ACCEPTED (owner, 2026-12-01, A1–A3 and B1–B2 only) |
-| H2.4 | Piece-history restore as an explicit, revision-bound Apply, with a receipt, idempotent retry and Historical proofs. Suite `7ccdd5b`, tested at `b488a51`. R14 and R17–R19 fail before; R15 and R16 are coverage. The browser run used a scripted gateway with real LuaLaTeX ([evidence](../verification/h2.4-history-restore.md)). Independent review: round 1 ACCEPT WITH FIXES, fixed in `f5a9f9b` (R20 fails before; R21 and R22 are coverage), and round 2 ACCEPT. Two items stay open: a safe `STALE_SOURCE` on one retry path (Low) and operation-id uniqueness (Info). Browser run re-passed at `f5a9f9b` | MVP-45 | H2.3 | REVIEW (independent review passed; waiting for the owner's acceptance) |
+| H2.4 | Piece-history restore as an explicit, revision-bound Apply, with a receipt, idempotent retry and Historical proofs. Suite `7ccdd5b`, tested at `b488a51`. R14 and R17–R19 fail before; R15 and R16 are coverage. The browser run used a scripted gateway with real LuaLaTeX ([evidence](../verification/h2.4-history-restore.md)). Independent review: round 1 ACCEPT WITH FIXES, fixed in `f5a9f9b` (R20 fails before; R21 and R22 are coverage), and round 2 ACCEPT. Two items stay open: a safe `STALE_SOURCE` on one retry path (Low) and operation-id uniqueness (Info). Browser run re-passed at `f5a9f9b` | MVP-45 | H2.3 | ACCEPTED (owner, 2026-12-01, at `f5a9f9b`; findings 4 and 6 in the backlog) |
 | H2.5 | House-style branch: put imports A4 and A5 under staged review and Apply (R5, R6), paired with the Igor validator change, before that branch merges | MVP-40 | H2.3; the owner's hand-off of the uncommitted Igor edits | BLOCKED |
 | H0.7 | Public and private split, with the direction approved by the owner (local only). The rollout ledger and live verifier are in private stex-igor (Igor `ddcc4c5`). Public reports keep verdicts and pointers. The suite launcher `scripts/verify/editorial-live.mjs` (`b488a51`) refuses with fix steps on a public checkout, and the paired invocation was proven with Igor `ddcc4c5` (dry run, no network). History kept. **Release candidate (not pinned):** Igor `173a101` (`program/release-candidate`), a merge of `e8a5d4c` and `ddcc4c5` from `37368dc`, is the commit the suite would pin. Against that exact pair: Igor tests 248 pass (2 skipped); the paired dry run refuses with fix steps without VM settings and exits 0 with placeholder settings; a public checkout without the private module refuses with fix steps; `test:stex-igor-sync` passes. The paid live verifier was not run. **Gate before release:** the owner authorizes the pin move to `173a101`, then the paired invocation is re-proven at that pin | — | The owner's release decision and the pin move | REVIEW |
 | H3.1 | Suite graph reads: discover, search, traverse, resolve | MVP-21, MVP-73 | H1.2 | BLOCKED |
@@ -153,16 +153,21 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 | H8.1 | Move and delete manifest; retire superseded Node routes and documents | — | H4–H7 | BLOCKED |
 | H9 | Staging, restore rehearsal, Python cutover (needs the owner's authorization) | §12 | H1–H8 | BLOCKED |
 
+## Backlog
+
+| Id | Item | From |
+| --- | --- | --- |
+| BL-1 | A restore retry after a write that never reached disk can be `STALE_SOURCE` even with no intervening save. Safe (nothing is written); the author reviews again | H2.4 review finding 4 |
+| BL-2 | Journal validation does not enforce unique operation ids per piece | H2.4 review finding 6 |
+| BL-3 | H1.1 runtime conformance. When the first producer and consumer are wired, verify two boundaries. (a) Authority comes only from the authenticated context, while durable records (`job.v1`, `event.v1`, a decision's `selection`) keep the verified actor reference for receipts and audit. (b) Manuscript excerpts reach an authorized turn where the workflow needs them, through the owner's hydration of `selection.v1` `contextSelectors` and Knowledge's resolve call, while durable job and ingestion records carry references and digests only. As specified, no H1.1 schema or test blocks either. If wiring shows one does, change the contract and its fixtures together | H1.1 acceptance |
+
 ## Open questions for the owner
 
-1. **H2.4:** the independent review accepted it after one round of fixes
-   (`f5a9f9b`). Accept, or name further fixes.
-2. **H0.7:** the pin move is deferred to a release the owner authorizes.
-   The candidate is Igor `173a101`, proven against the exact pair; it is
-   not pinned.
-3. **H1.1:** accept the eight contracts, or name changes, before H1.2,
-   H1.3, H4.1 and H4.3 build on them.
-4. **Merge order (decided 2026-12-01):** H2.3 lands on the clean line first.
+1. **H0.7:** the pin stays at `37368dc` until the owner authorizes a
+   coordinated release. The candidate is Igor `173a101`. At release,
+   re-run the public fallback and the private dry run against the exact
+   pinned pair; the paid live-model run stays open.
+2. **Merge order (decided 2026-12-01):** H2.3 lands on the clean line first.
    `feat/tools-import-house-style` stays unmerged until A4 and A5 use the
    same staged review and Apply, with the matching Igor changes committed
    and tested as a pair (H2.5).

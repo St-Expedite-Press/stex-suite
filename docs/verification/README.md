@@ -8,7 +8,7 @@ then use a report here to inspect the command output and limits behind it.
 
 | Area | Report | Current limit |
 | --- | --- | --- |
-| Piece-history restore as explicit Apply (handbook program H2.4) | [Restore evidence](h2.4-history-restore.md) | Local branch only. Store, HTTP and hosted tests with a real LuaLaTeX proof, and a browser run with a scripted gateway and real LuaLaTeX; independent review ACCEPT after one round of fixes; owner acceptance and live-model verification open |
+| Piece-history restore as explicit Apply (handbook program H2.4) | [Restore evidence](h2.4-history-restore.md) | Local branch only. Store, HTTP and hosted tests with a real LuaLaTeX proof, and a browser run with a scripted gateway and real LuaLaTeX; independent review ACCEPT after one round of fixes; accepted by the owner at `f5a9f9b`; live-model verification open |
 | Explicit Apply (handbook program H2.3) | [Apply path map, implementation and evidence](h2.3-apply-path-map.md) | Local branch only. Byte-level store and HTTP tests and a browser run with the stub gateway; the live-model verifier is updated but not run; piece-history restore and the branch's imports are not yet covered |
 | Next-wave reconciliation | [Baseline and hosted release checks](next-wave-a-reconciliation.md) | Public signed-out checks and exact VM revisions verified. Signed-in production workflows and live model calls remain unverified. |
 | Hosted Pantheon and Frige behind Igor sign-in | [Hosted Pantheon evidence](hosted-pantheon.md) | Suite PR 13, stex-igor PR 6; hand-installed build of `main` (no CI deploy); Seaxneat and the platform API not hosted; no live model turn |
