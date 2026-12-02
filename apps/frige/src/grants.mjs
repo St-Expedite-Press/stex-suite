@@ -2,7 +2,8 @@
  * Frige standing grants (`stex.frige.grant.v1`, D-034).
  *
  * Purpose: keep an author's recorded, revocable permission for Igor to read a
- * book's source and apply recoverable revisions without a click per edit.
+ * book's source and to prepare revisions and undos. Since D-038 a grant never
+ * accepts or rolls back: only the author's explicit Apply does.
  *
  * Ownership: Frige owns the grant and enforces it; Pantheon and Igor never
  * write this state. A grant reaches no further than its book and operations.

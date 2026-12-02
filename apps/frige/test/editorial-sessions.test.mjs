@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { ProjectStore } from '../src/project-store-vault.mjs';
 import { openProjectAccess } from '../src/project-access.mjs';
 import { requestScopeTurn } from '../src/inference-client.mjs';
+import { approve, approveRevert } from './approval.mjs';
 import {
   LIFECYCLES, MAX_OFFERED_SUMMARIES, SUMMARY_BUDGET_BYTES, TRANSITIONS, newEntry, normalizeIndex, selectSessionSummaries, validateSummary,
 } from '../src/editorial-sessions.mjs';
@@ -265,7 +266,7 @@ test('a draft is built from Frige’s own records for that conversation only, an
   await sleep(8);
   const elsewhere = await propose(store, first, `${FIRST}\nFrom B.\n`, b.id);
   const accepted = await propose(store, first, `${FIRST}\nAccepted line.\n`, a.id, { references: [{ id: 'ref-1', name: 'Notes.md' }] });
-  await store.decideChanges(first, accepted.id, { decision: 'accept' });
+  await store.decideChanges(first, accepted.id, await approve(store, first, accepted.id, { decision: 'accept' }));
   const rejected = await propose(store, first, `${FIRST}\nAccepted line.\nRejected line.\n`, a.id);
   await store.decideChanges(first, rejected.id, { decision: 'reject' });
   const pending = await propose(store, first, `${FIRST}\nAccepted line.\nPending line.\n`, a.id);

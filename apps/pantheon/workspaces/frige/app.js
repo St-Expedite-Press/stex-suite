@@ -1041,6 +1041,14 @@ async function submitTurn(payload, retry = null) {
 
 // Accepting writes the manuscript, refreshes the workspace from it, and typesets
 // the scope again so the change is visible on the page.
+/**
+ * The reviewed changes an explicit Apply names (D-038): which piece, from which exact base, to which exact text.
+ * Frige refuses the Apply (`REVIEW_REQUIRED`) unless these are exactly the changes it would write.
+ * @param {Array<{ nodeId?: string | null, baseHash: string, afterHash: string }>} changes
+ * @returns {Array<{ nodeId: string | null, baseHash: string, afterHash: string }>}
+ */
+const reviewedChanges = (changes) => changes.map((change) => ({ nodeId: change.nodeId ?? null, baseHash: change.baseHash, afterHash: change.afterHash }));
+
 /** Sends the author's decision on a pending editorial change. */
 async function decide(nodeId, decision) {
   const scope = state.scope; const changeSet = state.changeSet;
@@ -1054,7 +1062,9 @@ async function decide(nodeId, decision) {
   if (thread !== threadFor() || state.changeSet !== changeSet || state.sourceVersion !== version) return;
   $('#turns').querySelectorAll('.changes button').forEach((button) => { button.disabled = true; });
   try {
-    const decided = await request(`/api/scopes/${scope.id}/changes/decide`, { method: 'POST', body: JSON.stringify({ changeSetId: changeSet.id, nodeId, decision }) });
+    // Explicit Apply (D-038): an acceptance names exactly the changes on screen, from their base, to their text.
+    const expected = decision === 'accept' ? reviewedChanges(changeSet.changes.filter((change) => change.status === 'pending' && (!nodeId || change.nodeId === nodeId))) : undefined;
+    const decided = await request(`/api/scopes/${scope.id}/changes/decide`, { method: 'POST', body: JSON.stringify({ changeSetId: changeSet.id, nodeId, decision, ...(expected ? { expected } : {}) }) });
     const accepted = (change) => change.status === 'accepted' && (!nodeId || change.nodeId === nodeId);
     // Reload the open page only when its own change was written; a stale one leaves the author's text alone.
     const openAccepted = touchesOpen && decided.changes.some((change) => change.nodeId === original.id && accepted(change));
@@ -1099,7 +1109,10 @@ async function revert(contractId, nodeId, { layout = false } = {}) {
   if (thread !== threadFor() || state.sourceVersion !== version) return;
   $('#turns').querySelectorAll('.decision-revert').forEach((button) => { button.disabled = true; });
   try {
-    await request(`/api/contracts/${contractId}/revert`, { method: 'POST', body: JSON.stringify({ nodeId }) });
+    // A rollback replaces canonical text, so it is explicit Apply on the accepted changes this history lists (D-038).
+    const listed = state.contracts?.get(contractId);
+    const expected = reviewedChanges((listed?.changes || []).filter((change) => change.status === 'accepted' && (!nodeId || change.nodeId === nodeId)));
+    await request(`/api/contracts/${contractId}/revert`, { method: 'POST', body: JSON.stringify({ nodeId, expected }) });
     state.graph = await request('/api/project/graph');
     if (layout) await refreshDesign();
     if (touchesOpen) await reloadChangedSource(original, version);

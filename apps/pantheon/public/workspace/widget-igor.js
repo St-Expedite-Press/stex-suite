@@ -18,7 +18,9 @@
  * and stops on destroy. Only a reply this widget saw arrive (pending, then complete) is submitted
  * automatically, once (the `handled` set; stored verdicts where localStorage works). A historical
  * reply with no verdict here, for example on another device, is never replayed on its own: it
- * offers an explicit Apply, because the owner remembers only recent operation ids.
+ * offers an explicit button, because the owner remembers only recent operation ids. Book changes
+ * are only ever staged for review: Frige accepts none of them without the author's explicit Apply
+ * in the revision view (D-038), so the button for them says "Send for review", not "Apply".
  */
 import { el, link, preserveFocus, showState } from './dom.js';
 import { describeFrigeResult, frigeBatch, frigeBookId, frigeResultsChanged, igorBatch, selectFrigeSubmissions, selectSubmissions } from './model.js';
@@ -126,10 +128,12 @@ export function mountIgor(root, ctx) {
     const settled = (kind) => (kind === 'workspace' ? verdicts.has(message.id) || unsent.has(message.id) || handled.has(message.id) : frigeVerdicts.has(message.id) || frigeUnsent.has(message.id) || frigeHandled.has(message.id));
     const pending = (hasWorkspace && !settled('workspace')) || (hasFrige && !settled('frige'));
     if (!arrived.has(message.id) && pending) {
-      const apply = el('button', { class: 'ws-button', type: 'button', 'data-focus-key': `apply:${message.id}` }, 'Apply');
+      // Layout operations are applied; book changes are only staged for the author's review (D-038).
+      const label = hasFrige ? (hasWorkspace ? 'Apply layout, send changes for review' : 'Send for review') : 'Apply';
+      const apply = el('button', { class: 'ws-button', type: 'button', 'data-focus-key': `apply:${message.id}` }, label);
       apply.addEventListener('click', () => { submitMessage(message); });
       const what = hasWorkspace && hasFrige ? 'workspace and book changes' : hasFrige ? 'changes to the book' : 'a workspace change';
-      return [el('p', { class: 'ws-verdict', 'data-ok': 'false', 'data-pending-apply': 'true' }, `Igor proposed ${what} that were not applied here. `, apply, simulated)];
+      return [el('p', { class: 'ws-verdict', 'data-ok': 'false', 'data-pending-apply': 'true' }, `Igor proposed ${what} that were not ${hasFrige ? 'sent for review' : 'applied'} here. `, apply, simulated)];
     }
     const lines = [];
     if (hasWorkspace) {

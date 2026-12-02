@@ -8,6 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { mutateAttachments, readAttachmentManifest } from '../src/attachment-manifest.mjs';
+import { expectedOf } from '../src/change-contract.mjs';
 
 const appDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -274,7 +275,9 @@ test('publishing v1 carries a change contract from proposal through acceptance, 
   assert.equal(proposed.context.hierarchyConfirmed, false, 'with no gateway, the record says it is what Frige sent');
   assert.ok((await readFile(file)).equals(original), 'the proposal is inert');
 
-  const accepted = await call(`/scopes/${nodeId}/changes/decide${book}`, { method: 'POST', payload: { changeSetId: proposed.id, nodeId, decision: 'accept' } });
+  // Explicit Apply (D-038): the decision names the reviewed changes, which the server checks before writing.
+  const reviewed = (changes, status, node = nodeId) => expectedOf(changes.filter((change) => change.status === status && (!node || change.nodeId === node)));
+  const accepted = await call(`/scopes/${nodeId}/changes/decide${book}`, { method: 'POST', payload: { changeSetId: proposed.id, nodeId, decision: 'accept', expected: reviewed(proposed.changes, 'pending') } });
   assert.equal(accepted.status, 200); assert.equal(accepted.body.changes[0].status, 'accepted');
   assert.match(await readFile(file, 'utf8'), /A synthetic closing line\./);
 
@@ -284,7 +287,7 @@ test('publishing v1 carries a change contract from proposal through acceptance, 
   const full = await call(`/contracts/${proposed.id}${book}`);
   assert.equal(full.status, 200); assert.equal(full.body.changes[0].before, node.source);
 
-  const reverted = await call(`/contracts/${proposed.id}/revert${book}`, { method: 'POST', payload: {} });
+  const reverted = await call(`/contracts/${proposed.id}/revert${book}`, { method: 'POST', payload: { expected: reviewed(full.body.changes, 'accepted', null) } });
   assert.equal(reverted.status, 200); assert.equal(reverted.body.changes[0].status, 'reverted');
   assert.ok((await readFile(file)).equals(original), 'rollback restores the exact bytes');
   assert.equal((await call(`/nodes/${nodeId}${book}`)).body.hash, node.hash);
@@ -294,17 +297,19 @@ test('publishing v1 carries a change contract from proposal through acceptance, 
 
   // A piece edited after acceptance: the rollback is refused over HTTP and the edit survives.
   const second = (await call(`/scopes/${nodeId}/turn${book}`, { method: 'POST', payload: { message: 'Simulate change: Another closing line.' } })).body.changeSet;
-  await call(`/scopes/${nodeId}/changes/decide${book}`, { method: 'POST', payload: { changeSetId: second.id, nodeId, decision: 'accept' } });
+  await call(`/scopes/${nodeId}/changes/decide${book}`, { method: 'POST', payload: { changeSetId: second.id, nodeId, decision: 'accept', expected: reviewed(second.changes, 'pending') } });
   const afterAccept = (await call(`/nodes/${nodeId}${book}`)).body;
   const byHand = `${afterAccept.source}Edited by hand.\n`;
   assert.equal((await call(`/nodes/${nodeId}${book}`, { method: 'PUT', payload: { source: byHand, baseHash: afterAccept.hash } })).status, 200);
-  const refused = await call(`/contracts/${second.id}/revert${book}`, { method: 'POST', payload: {} });
+  const secondAccepted = reviewed((await call(`/contracts/${second.id}${book}`)).body.changes, 'accepted', null);
+  const refused = await call(`/contracts/${second.id}/revert${book}`, { method: 'POST', payload: { expected: secondAccepted } });
   assert.equal(refused.status, 409); assert.equal(refused.body.code, 'STALE_SOURCE');
   assert.doesNotMatch(refused.body.error, /[A-Za-z]:\\|\/tmp\//, 'the refusal names the piece, not a path');
   assert.equal(await readFile(file, 'utf8'), byHand);
-  // A body of `null` is a request with no piece named, not a server error.
+  // A body of `null` names no reviewed change: a refusal that asks for review, not a server error, and nothing is written.
   const nullBody = await fetch(`${prefix}/contracts/${second.id}/revert${book}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: 'null' });
-  assert.equal(nullBody.status, 409); assert.equal((await nullBody.json()).code, 'STALE_SOURCE');
+  assert.equal(nullBody.status, 409); assert.equal((await nullBody.json()).code, 'REVIEW_REQUIRED');
+  assert.equal(await readFile(file, 'utf8'), byHand);
   // The unversioned compatibility path reaches the same operations and the same refusals.
   const unversioned = await fetch(`http://127.0.0.1:4417/frige/api/contracts/${second.id}${book}`);
   assert.equal(unversioned.status, 200); assert.equal((await unversioned.json()).id, second.id);
@@ -345,7 +350,7 @@ test('a passage turn is checked against the current source, recorded with the me
   assert.deepEqual({ ...recorded, start: undefined, end: undefined }, { nodeId, relativePath: saved.relativePath, title: saved.title, baseHash: saved.hash, action: 'revise', start: undefined, end: undefined, startLine: 4, endLine: 4, text });
   assert.equal(source.slice(recorded.start, recorded.end), text, 'offsets name the canonical bytes, past the CRLFs before them');
   assert.equal(revise.body.changeSet.origin.userTurnId, revise.body.userTurn.id, 'the contract leads back to the passage');
-  await call(`/scopes/${nodeId}/changes/decide${book}`, { method: 'POST', payload: { changeSetId: revise.body.changeSet.id, nodeId, decision: 'accept' } });
+  await call(`/scopes/${nodeId}/changes/decide${book}`, { method: 'POST', payload: { changeSetId: revise.body.changeSet.id, nodeId, decision: 'accept', expected: expectedOf(revise.body.changeSet.changes.filter((change) => change.status === 'pending')) } });
   assert.equal(await readFile(file, 'utf8'), source.replace(text, `${text} — simulated revision`), 'only the passage changed; CRLFs and the other lines are untouched');
 
   // The piece has changed, so the old selection is stale: refused, and nothing is recorded.

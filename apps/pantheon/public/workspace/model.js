@@ -366,10 +366,11 @@ export function latestContractFor(list, node) {
  * @returns {string}
  */
 export function decisionText(change) {
+  // A grant decided changes only before D-038; since then every acceptance and undo is the author's Apply.
   const grant = change?.decidedBy?.via === 'grant';
   if (change?.status === 'accepted') return grant ? 'Applied by Igor under your grant' : 'Accepted by you';
-  if (change?.status === 'reverted') return grant ? 'Undone by Igor under your grant' : 'Undone by you';
-  if (change?.status === 'pending') return 'Waiting for your review in Frige';
+  if (change?.status === 'reverted') return change?.revertedBy?.via === 'author' || !grant ? 'Undone by you' : 'Undone by Igor under your grant';
+  if (change?.status === 'pending') return 'Waiting for your review: Apply writes it';
   if (change?.status === 'rejected') return 'Declined';
   if (change?.status === 'stale') return 'Not applied: the text changed after it was proposed';
   if (change?.status === 'superseded') return 'Replaced by a newer proposal';

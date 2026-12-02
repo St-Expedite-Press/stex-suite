@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { ProjectStore, sourceHash } from '../src/project-store-vault.mjs';
+import { approve, approveRevert } from './approval.mjs';
 
 const poem = '\uFEFF# Poem\r\n\r\n   Where the light fell\n we waited.\r\n\r\nThe river held';
 const later = poem.replace('held', 'paused');
@@ -149,7 +150,7 @@ test('a prior journal intent is reconciled before a legacy proposal can advance 
   store.editorial.settle = settle;
   const { sources } = await store.scopeContext(id);
   const { changeSet } = await store.createChangeSet(id, { changes: [{ nodeId: id, source: newest }] }, sources);
-  const decided = await store.decideChanges(id, changeSet.id, { decision: 'accept' });
+  const decided = await store.decideChanges(id, changeSet.id, await approve(store, id, changeSet.id, { decision: 'accept' }));
   assert.equal(decided.changes[0].status, 'accepted');
   const revision = await store.listRevisions(id);
   assert.equal(revision.entries[0].hash, sourceHash(later));
@@ -169,7 +170,7 @@ test('an unsettled legacy acceptance cannot undo a later intentional restore of 
     return read(nodeId);
   };
   try {
-    const ambiguous = await store.decideChanges(id, changeSet.id, { decision: 'accept' });
+    const ambiguous = await store.decideChanges(id, changeSet.id, await approve(store, id, changeSet.id, { decision: 'accept' }));
     assert.ok(ambiguous.applying);
   } finally {
     store.node = read;

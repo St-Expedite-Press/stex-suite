@@ -23,7 +23,7 @@ import { readAttachmentManifest } from './attachment-manifest.mjs';
 import { LOCAL_ACTOR } from './actor.mjs';
 import { GrantStore } from './grants.mjs';
 import { CLOSED_LIFECYCLES, MAIN_CONVERSATION, MAX_CONVERSATIONS, MAX_LIST_ITEMS, MAX_REVISIONS, RESUMING_LIFECYCLES, clipItem, isConversationId, latestRevision, newEntry, normalizeIndex, selectSessionSummaries, sessionError, transition, validateReason, validateSummary, validateTitle } from './editorial-sessions.mjs';
-import { CONTRACT_SCHEMA_VERSION, LAYOUT_CHANGE, applyEdits, buildChange, changedOnlyWithin, buildContract, conflictsWith, hasPending, isContractId, isContractRecord, proofFor, proofStrength, sameTextIgnoringLineEndings, summarizeContract, supersede } from './change-contract.mjs';
+import { CONTRACT_SCHEMA_VERSION, LAYOUT_CHANGE, applyEdits, assertApproved, buildChange, changedOnlyWithin, buildContract, conflictsWith, hasPending, isContractId, isContractRecord, proofFor, proofStrength, sameTextIgnoringLineEndings, summarizeContract, supersede } from './change-contract.mjs';
 
 const MAX_SOURCE = 400_000;
 /** Most contracts a history listing returns; the journal itself is not truncated. */
@@ -40,18 +40,6 @@ const MAX_APPROVED_CONTRACTS = 8;
 const SCOPE_SOURCE_BUDGET = 60_000;
 const NODE_ID = /^[a-z][a-z0-9-]{5,80}$/;
 /** Computes the exact source revision digest. */
-/**
- * The authority a standing grant lends to one decision (D-034). Built by the operations route from
- * a verified actor and an active grant; never taken from a request body.
- *
- * @typedef {object} GrantAuthority
- * @property {string} actor  The verified actor id (`local` in local mode).
- * @property {string} grantId
- * @property {() => Promise<void>} assertActive  Throws `GRANT_REVOKED` unless the grant is still active and covers `revise-source`.
- */
-
-/** The `decidedBy` record a change carries when a grant decided it. */
-const decidedByOf = (via) => ({ actor: via.actor, via: 'grant', grantId: via.grantId });
 
 export const sourceHash = (value) => createHash('sha256').update(value, 'utf8').digest('hex');
 /** Generates a stable identifier for a manuscript source node. */
@@ -806,32 +794,6 @@ export class ProjectStore {
     const node = await this.#writeNode(current.id, source, current.hash, { prepared: true });
     await this.editorial.settle(journal, node.hash);
     return { node, revision };
-  }
-
-  /**
-   * Writes one piece on behalf of a standing grant and records the editorial
-   * revision with grant provenance (`{role: 'grant', actor, grantId, contractId}`),
-   * so history names who acted and under which grant. Runs inside the store lock.
-   * Stale bases are refused exactly as for any other write. A revert is recorded
-   * as a restore of the earlier revision when the journal still holds one.
-   *
-   * @param {string} id  Piece id.
-   * @param {string} source  The text to write.
-   * @param {string} baseHash  The hash the piece must still have.
-   * @param {GrantAuthority} via  The grant under which the write happens.
-   * @param {string} contractId  The change contract being accepted or reverted.
-   * @param {boolean} [restore]  True for a revert.
-   * @returns {Promise<object>}  The saved piece.
-   * @throws `STALE_SOURCE` when the piece moved; `EDITORIAL_UNAVAILABLE` when history cannot be recorded.
-   */
-  async #writeGranted(id, source, baseHash, via, contractId, restore = false) {
-    validateSourceWrite(source, baseHash);
-    const journal = await this.#loadEditorial();
-    const current = await this.#readWritableSource(id, { baseHash, editorial: true });
-    const target = sourceHash(source);
-    const restoredFrom = restore ? journal.pieces[id]?.revisions.findLast((revision) => revision.hash === target)?.id : undefined;
-    const provenance = { role: 'grant', actor: via.actor, grantId: via.grantId, contractId };
-    return (await this.#commitRevision(journal, current, source, restoredFrom, provenance)).node;
   }
 
   /** Reads metadata for the current piece and its historical revisions. */
@@ -1846,18 +1808,25 @@ export class ProjectStore {
    *
    * @param {string} scopeId
    * @param {string} changeSetId  Must be the scope's current contract.
-   * @param {{ nodeId?: string | null, decision: 'accept' | 'reject' }} choice  `nodeId` limits the decision to one piece.
+   * Accepting is explicit Apply (D-038): `choice.approval` must name exactly
+   * the changes this decision would write (see `assertApproved`), and its
+   * actor is recorded as `decidedBy`. No other authority, a standing grant
+   * included, can accept. Rejecting writes no manuscript text and needs no
+   * approval.
+   *
+   * @param {string} scopeId
+   * @param {string} changeSetId  Must be the scope's current contract.
+   * @param {{ nodeId?: string | null, decision: 'accept' | 'reject', approval?: import('./change-contract.mjs').Approval | null }} choice
+   *   `nodeId` limits the decision to one piece; `approval` is required to accept.
    * @returns {Promise<import('./change-contract.mjs').ChangeContract>}
-   * @throws When the contract is no longer the scope's current one, or nothing is pending.
+   * @throws When the contract is no longer the scope's current one, or nothing is pending;
+   *   `409 REVIEW_REQUIRED` when an acceptance is not approved for exactly these changes.
    */
   decideChanges(scopeId, changeSetId, choice) { return this.exclusive(() => this.#decideChanges(scopeId, changeSetId, choice)); }
-  // `choice.via` (a GrantAuthority) is set only by Frige's own operations route, never read from a request body.
 
   /** Applies approved changes under the serialized revision transaction. */
-  async #decideChanges(scopeId, changeSetId, { nodeId = null, decision, via = null }) {
+  async #decideChanges(scopeId, changeSetId, { nodeId = null, decision, approval = null }) {
     if (!['accept', 'reject'].includes(decision)) throw new Error('Decision must be accept or reject.');
-    // A grant is checked again here, inside the lock, so a revoke that landed since the caller looked is honoured.
-    if (via) await via.assertActive();
     await this.#settleLegacyWrites();
     const record = await this.changeSet(scopeId);
     if (!record || record.id !== changeSetId) throw new Error('This change set is no longer current.');
@@ -1865,6 +1834,9 @@ export class ProjectStore {
     if (record.applying) await this.#settleInterrupted(record);
     const targets = record.changes.filter((change) => change.status === 'pending' && (!nodeId || change.nodeId === nodeId));
     if (!targets.length) throw new Error('No pending change matches.');
+    // Explicit Apply, checked inside the lock against the record about to be written: nothing is
+    // written unless the author approved exactly these pieces, from these bases, to this text.
+    const decidedBy = decision === 'accept' ? assertApproved(targets, approval) : null;
     let decided = targets;
     try {
       const at = new Date().toISOString();
@@ -1872,11 +1844,11 @@ export class ProjectStore {
       else if (targets[0].kind === LAYOUT_CHANGE) {
         // A layout contract holds one change.
         const [change] = targets; change.decidedAt = at;
-        try { await this.#writeLayout(change, change.after, change.baseHash, { requireTarget: true }); change.status = 'accepted'; }
+        try { await this.#writeLayout(change, change.after, change.baseHash, { requireTarget: true }); change.status = 'accepted'; change.decidedBy = decidedBy; }
         catch (error) { change.status = error.code === 'STALE_SOURCE' ? 'stale' : 'failed'; change.error = error.message; }
       } else {
         await this.#loadEditorial();
-        decided = await this.#acceptText(record, targets, at, via);
+        decided = await this.#acceptText(record, targets, at, decidedBy);
       }
     } finally {
       // A proof recorded before this decision did not typeset a piece accepted now.
@@ -1909,11 +1881,11 @@ export class ProjectStore {
    * @param {import('./change-contract.mjs').ChangeContract} record  Mutated in place; the caller saves it.
    * @param {import('./change-contract.mjs').ContractChange[]} targets  Pending text changes to accept together.
    * @param {string} at  ISO timestamp of the decision.
-   * @param {GrantAuthority | null} [via]  Set when a standing grant accepts: writes then go through the editorial journal with grant provenance and accepted changes carry `decidedBy`.
+   * @param {{ actor: string, via: 'author' }} decidedBy  The approving author, recorded on each accepted change.
    * @returns {Promise<import('./change-contract.mjs').ContractChange[]>}  The changes whose status this decided.
    * @throws A read error during the first check, or a failure to record the intent; nothing was written then.
    */
-  async #acceptText(record, targets, at, via = null) {
+  async #acceptText(record, targets, at, decidedBy) {
     // 1. Check every piece first; one that changed since the proposal, or that is
     // no longer part of the conversation's scope, stops all writes.
     const scope = await this.scope(record.scopeId).catch((error) => { if (error.code === 'SCOPE_NOT_FOUND') return null; throw error; });
@@ -1953,8 +1925,7 @@ export class ProjectStore {
     let failure = null; let failedIndex = -1;
     for (const [index, change] of targets.entries()) {
       try {
-        if (via) await this.#writeGranted(change.nodeId, change.source, change.baseHash, via, record.id);
-        else await this.#writeNode(change.nodeId, change.source, change.baseHash);
+        await this.#writeNode(change.nodeId, change.source, change.baseHash);
       } catch (error) {
         failure = error; failedIndex = index;
         break;
@@ -1978,11 +1949,11 @@ export class ProjectStore {
       try { hash = (await this.#nodeOrMissing(change.nodeId))?.hash ?? null; }
       catch { settled = false; continue; } // Unreadable: leave it pending under `applying` for recovery.
       change.decidedAt = at;
-      if (!failure && hash === change.afterHash) { change.status = 'accepted'; if (via) change.decidedBy = decidedByOf(via); continue; }
+      if (!failure && hash === change.afterHash) { change.status = 'accepted'; change.decidedBy = decidedBy; continue; }
       if (hash === change.afterHash) {
         // Never claim less than what reached the manuscript: it is accepted, and rollback can undo it.
         change.status = 'accepted';
-        if (via) change.decidedBy = decidedByOf(via);
+        change.decidedBy = decidedBy;
         change.error = `Another piece of this change could not be written, and this one could not be restored: ${failure.message}`;
       } else if (hash === change.baseHash) {
         change.status = 'failed';
@@ -2023,28 +1994,24 @@ export class ProjectStore {
    * equals the contract's base hash.
    *
    * @param {string} contractId
-   * @param {{ nodeId?: string | null, via?: GrantAuthority | null }} [options]  `nodeId` limits the rollback to one piece;
-   *   `via` (set only by Frige's operations route) reverts under a standing grant, journaling the restore with grant provenance.
+   * @param {{ nodeId?: string | null, approval?: import('./change-contract.mjs').Approval | null }} [options]  `nodeId` limits the
+   *   rollback to one piece. A rollback replaces canonical text, so it is explicit Apply (D-038): `approval` must name exactly
+   *   the accepted changes being rolled back, and its actor is recorded as `revertedBy`.
    * @returns {Promise<import('./change-contract.mjs').ChangeContract>}
-   * @throws `CONTRACT_NOT_FOUND`, `NOTHING_TO_REVERT`, or `STALE_SOURCE` when a piece changed after acceptance.
+   * @throws `CONTRACT_NOT_FOUND`, `NOTHING_TO_REVERT`, `REVIEW_REQUIRED` without a matching approval, or `STALE_SOURCE` when a piece changed after acceptance.
    */
   revertChanges(contractId, options = {}) { return this.exclusive(() => this.#revertChanges(contractId, options)); }
 
   /** Restores exact prior content when the current revision still permits rollback. */
-  async #revertChanges(contractId, { nodeId = null, via = null } = {}) {
-    // Checked inside the lock: a grant revoked since the caller looked no longer reverts anything.
-    if (via) await via.assertActive();
+  async #revertChanges(contractId, { nodeId = null, approval = null } = {}) {
     await this.#settleLegacyWrites();
     const record = await this.contract(contractId);
     if (!record) throw codedError('Change contract not found.', 'CONTRACT_NOT_FOUND');
     if (record.applying) await this.#settleInterrupted(record);
     const targets = record.changes.filter((change) => change.status === 'accepted' && (!nodeId || change.nodeId === nodeId));
     if (!targets.length) throw codedError('This contract has no accepted change to roll back.', 'NOTHING_TO_REVERT');
-    // Under a grant, Igor may undo only what a grant applied: never a layout change, and never a change
-    // the author accepted by hand. The author can still revert anything from the workstation.
-    if (via && targets.some((change) => change.kind === LAYOUT_CHANGE || change.decidedBy?.via !== 'grant')) {
-      throw codedError('Under a grant, only a change that a grant applied can be reverted.', 'OUTSIDE_GRANT');
-    }
+    // Explicit Apply on the reviewed rollback, before any piece is read or written.
+    const revertedBy = assertApproved(targets, approval);
 
     // Check every piece before writing any, so a rollback of several pieces is
     // not left half done because one of them was edited afterwards. A layout
@@ -2064,10 +2031,8 @@ export class ProjectStore {
     try {
       for (const change of targets) {
         if (change.kind === LAYOUT_CHANGE) await this.#writeLayout(change, change.before, change.afterHash);
-        else if (via) await this.#writeGranted(change.nodeId, change.before, change.afterHash, via, record.id, true);
         else await this.#writeNode(change.nodeId, change.before, change.afterHash);
-        change.status = 'reverted'; change.revertedAt = revertedAt;
-        if (via) change.decidedBy = decidedByOf(via);
+        change.status = 'reverted'; change.revertedAt = revertedAt; change.revertedBy = revertedBy;
         reverted.push(change);
       }
     } catch (error) {

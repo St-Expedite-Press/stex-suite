@@ -1,13 +1,16 @@
 /**
  * Widget `frige.revision`: the latest change on the focused manuscript piece, with its before and
- * after text, who decided it, and Undo.
+ * after text, who decided it, Apply for a pending change and Undo for an accepted one.
  *
  * Purpose: compare a change contract's `before` and `source` (Frige's line diff, shared with the
- * Frige workstation) and let the author undo an accepted change.
- * Ownership: Frige owns contracts and the revert. This widget reads
- * `GET /project/contracts?node=` and `GET /contracts/<id>`, and Undo is the author's own click on
- * `POST /contracts/<id>/revert`, made with the author's authority and never a grant's. It publishes
- * `{book, contract, node, status}` as the shared "lastChange" for Igor's context.
+ * Frige workstation), let the author apply a pending change, and undo an accepted one.
+ * Ownership: Frige owns contracts, acceptance and the revert. This widget reads
+ * `GET /project/contracts?node=` and `GET /contracts/<id>`. Apply and Undo are the author's own
+ * clicks, each an explicit Apply (D-038) naming exactly the change on screen (piece, base hash,
+ * proposed-text hash): `POST /scopes/<scope>/changes/decide` and `POST /contracts/<id>/revert`.
+ * Frige refuses either with `409 REVIEW_REQUIRED` if the change is no longer the one shown, and a
+ * standing grant never stands in for these clicks. It publishes `{book, contract, node, status}`
+ * as the shared "lastChange" for Igor's context.
  * Security boundary: manuscript text is placed only with textContent in white-space: pre-wrap
  * cells; nothing is parsed as markup.
  * Failure behaviour: loading, empty, unavailable, error and locked-project states are honest;
@@ -29,8 +32,31 @@ const MAX_DIFF_ROWS = 600;
 export function undoRefusal(error) {
   if (error.code === 'STALE_SOURCE') return 'Not undone: the text has changed since this change (STALE_SOURCE). Nothing was written.';
   if (error.code === 'NOTHING_TO_REVERT') return 'Not undone: there is nothing left to undo (NOTHING_TO_REVERT).';
+  if (error.code === 'REVIEW_REQUIRED') return 'Not undone: this change is no longer the one shown here (REVIEW_REQUIRED). Review it again, then undo.';
   return error.status === 0 || error.status >= 500 ? 'Not undone: Frige is not available right now.' : `Not undone: ${error.code || 'ERROR'}.`;
 }
+
+/**
+ * Plain-language refusal for an Apply.
+ * @param {{ code?: string, status?: number, message?: string }} error
+ * @returns {string}
+ */
+export function applyRefusal(error) {
+  if (error.code === 'REVIEW_REQUIRED') return 'Not applied: this change is no longer the one shown here (REVIEW_REQUIRED). Review it again, then apply.';
+  if (error.code === 'STALE_SOURCE') return 'Not applied: the text has changed since this change was proposed (STALE_SOURCE). Nothing was written.';
+  return error.status === 0 || error.status >= 500 ? 'Not applied: Frige is not available right now.' : `Not applied: ${error.code || 'ERROR'}. Nothing was written.`;
+}
+
+/**
+ * The explicit Apply a widget sends for one displayed change (D-038).
+ * @param {{ id: string }} contract
+ * @param {{ nodeId?: string | null, baseHash: string, afterHash: string }} change
+ * @returns {{ changeSetId: string, nodeId: string | null, decision: 'accept', expected: Array<{ nodeId: string | null, baseHash: string, afterHash: string }> }}
+ */
+export const applyBody = (contract, change) => ({
+  changeSetId: contract.id, nodeId: change.nodeId ?? null, decision: 'accept',
+  expected: [{ nodeId: change.nodeId ?? null, baseHash: change.baseHash, afterHash: change.afterHash }],
+});
 
 /**
  * Builds the inert diff list of a change.
@@ -97,10 +123,28 @@ export function mountRevision(root, ctx) {
     const undo = el('button', { class: 'ws-button', type: 'button', 'data-action': 'undo', 'data-focus-key': 'undo', disabled: status === 'accepted' ? null : '', 'aria-label': 'Undo this change' }, 'Undo');
     const text = el('p', { class: 'ws-meta ws-revision__result', role: 'status' }, result);
     paintResult = () => { text.textContent = result; };
+    // A pending change is applied only by this explicit click on the diff below (D-038).
+    const apply = status === 'pending'
+      ? el('button', { class: 'ws-button', type: 'button', 'data-action': 'apply', 'data-focus-key': 'apply', 'aria-label': 'Apply this change to the manuscript' }, 'Apply')
+      : null;
+    apply?.addEventListener('click', async () => {
+      apply.disabled = true; result = 'Applying…'; paintResult();
+      try {
+        const decided = await frige(`/scopes/${encodeURIComponent(contract.scopeId)}/changes/decide`, book, { method: 'POST', body: applyBody(contract, change) });
+        const outcome = changeForNode(decided, node);
+        if (outcome?.status === 'accepted') result = 'Applied. The manuscript now holds the text shown.';
+        else { result = applyRefusal({ code: outcome?.status === 'stale' ? 'STALE_SOURCE' : 'NOT_APPLIED', status: 409 }); apply.disabled = false; }
+        paintResult();
+        current.shared?.refresh(['manuscript', 'revision', 'proof']);
+      } catch (error) { result = applyRefusal(error); apply.disabled = false; paintResult(); }
+    });
     undo.addEventListener('click', async () => {
       undo.disabled = true; result = 'Undoing…'; paintResult();
       try {
-        await frige(`/contracts/${encodeURIComponent(contract.id)}/revert`, book, { method: 'POST', body: { nodeId: node } });
+        // Explicit Apply on the rollback shown here (D-038): this piece, from the accepted text, back to its base.
+        const expected = contract.changes.filter((entry) => entry.status === 'accepted' && entry.nodeId === node)
+          .map((entry) => ({ nodeId: entry.nodeId ?? null, baseHash: entry.baseHash, afterHash: entry.afterHash }));
+        await frige(`/contracts/${encodeURIComponent(contract.id)}/revert`, book, { method: 'POST', body: { nodeId: node, expected } });
         result = 'Undone. The text is back to what it was before this change.';
         current.shared?.refresh(['manuscript', 'revision', 'proof']);
       } catch (error) { result = undoRefusal(error); undo.disabled = false; paintResult(); }
@@ -113,7 +157,7 @@ export function mountRevision(root, ctx) {
       typeof change.before === 'string' && typeof change.source === 'string'
         ? renderDiff(change.before, change.source)
         : el('p', { class: 'ws-state', 'data-state': 'empty', role: 'status' }, 'This change has no text comparison.'),
-      el('div', { class: 'ws-revision__actions' }, undo), text));
+      el('div', { class: 'ws-revision__actions' }, ...(apply ? [apply] : []), undo), text));
   }
 
   /** Reports a failure with the right state. */

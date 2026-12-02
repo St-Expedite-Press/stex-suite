@@ -36,13 +36,17 @@ Never report a tool result, test, review or remote action that did not occur.
   normalize, reformat, rename, reorder or delete it to simplify an
   implementation. Tests use synthetic fixtures or temporary copies, never a
   real manuscript that is changed and restored.
-- An editorial change to literary text needs explicit author authorization
-  for that operation. Under D-033 and D-034, the author's recorded standing
-  grant (`stex.frige.grant.v1`) is that authorization for revisions Igor
-  proposes. It is limited to the granting author's own requests, to
-  non-simulated replies and to stale-checked anchored edits, and it keeps
-  one-step undo. A grant never covers layout or the table of contents. If a
-  typographic fix would need authorization, propose it.
+- An editorial change to literary text needs the author's explicit Apply
+  for that operation (D-038). Apply is bound to the actor, the book, the
+  piece, its exact base hash and the hash of the exact proposed text, and
+  any change needs a fresh review. The store's `decideChanges` and
+  `revertChanges` refuse to accept or roll back without it
+  (`409 REVIEW_REQUIRED`). A standing grant (`stex.frige.grant.v1`) only
+  lets Igor prepare: read the focused source and prepare an undo. It never
+  accepts, never rolls back, and never covers layout or the table of
+  contents. Recovery may settle an Apply already in progress, never
+  authorize a new edit. If a typographic fix would need authorization,
+  propose it.
 - Ask first before deleting canonical material or user data, destructive
   repository operations, infrastructure with ongoing cost, public deployment,
   changes to credentials or permissions, or replacing a cross-application

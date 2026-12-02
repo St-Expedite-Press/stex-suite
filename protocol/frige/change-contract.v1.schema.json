@@ -431,13 +431,62 @@
                 "maxLength": 40
               },
               "decidedBy": {
-                "description": "Additive (D-034): set when a standing grant accepted or reverted the change. The editorial journal holds the matching revision.",
+                "description": "Who accepted the change: the author's explicit Apply (D-038), or a standing grant on records written before D-038.",
+                "oneOf": [
+                  {
+                    "description": "D-038: the signed-in author's explicit Apply, bound to the reviewed changes. `actor` is the admitted (in hosted mode, verified) actor.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "actor",
+                      "via"
+                    ],
+                    "properties": {
+                      "actor": {
+                        "type": "string",
+                        "pattern": "^[!-~]{1,128}$"
+                      },
+                      "via": {
+                        "const": "author"
+                      }
+                    }
+                  },
+                  {
+                    "description": "Historical (D-034): a standing grant accepted or reverted the change. No longer written after D-038; kept so earlier records stay valid.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "actor",
+                      "via",
+                      "grantId"
+                    ],
+                    "properties": {
+                      "actor": {
+                        "type": "string",
+                        "pattern": "^[!-~]{1,128}$"
+                      },
+                      "via": {
+                        "const": "grant"
+                      },
+                      "grantId": {
+                        "type": "string",
+                        "pattern": "^grant_[A-Za-z0-9_-]{8,40}$"
+                      }
+                    }
+                  }
+                ]
+              },
+              "revertedAt": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "revertedBy": {
+                "description": "D-038: the author whose explicit Apply rolled the change back.",
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
                   "actor",
-                  "via",
-                  "grantId"
+                  "via"
                 ],
                 "properties": {
                   "actor": {
@@ -445,17 +494,9 @@
                     "pattern": "^[!-~]{1,128}$"
                   },
                   "via": {
-                    "const": "grant"
-                  },
-                  "grantId": {
-                    "type": "string",
-                    "pattern": "^grant_[A-Za-z0-9_-]{8,40}$"
+                    "const": "author"
                   }
                 }
-              },
-              "revertedAt": {
-                "type": "string",
-                "maxLength": 40
               },
               "supersededBy": {
                 "type": "string",
@@ -592,9 +633,73 @@
                 "type": "string",
                 "maxLength": 40
               },
+              "decidedBy": {
+                "description": "Who accepted the change: the author's explicit Apply (D-038), or a standing grant on records written before D-038.",
+                "oneOf": [
+                  {
+                    "description": "D-038: the signed-in author's explicit Apply, bound to the reviewed changes. `actor` is the admitted (in hosted mode, verified) actor.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "actor",
+                      "via"
+                    ],
+                    "properties": {
+                      "actor": {
+                        "type": "string",
+                        "pattern": "^[!-~]{1,128}$"
+                      },
+                      "via": {
+                        "const": "author"
+                      }
+                    }
+                  },
+                  {
+                    "description": "Historical (D-034): a standing grant accepted or reverted the change. No longer written after D-038; kept so earlier records stay valid.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "actor",
+                      "via",
+                      "grantId"
+                    ],
+                    "properties": {
+                      "actor": {
+                        "type": "string",
+                        "pattern": "^[!-~]{1,128}$"
+                      },
+                      "via": {
+                        "const": "grant"
+                      },
+                      "grantId": {
+                        "type": "string",
+                        "pattern": "^grant_[A-Za-z0-9_-]{8,40}$"
+                      }
+                    }
+                  }
+                ]
+              },
               "revertedAt": {
                 "type": "string",
                 "maxLength": 40
+              },
+              "revertedBy": {
+                "description": "D-038: the author whose explicit Apply rolled the change back.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "actor",
+                  "via"
+                ],
+                "properties": {
+                  "actor": {
+                    "type": "string",
+                    "pattern": "^[!-~]{1,128}$"
+                  },
+                  "via": {
+                    "const": "author"
+                  }
+                }
               },
               "supersededBy": {
                 "type": "string",

@@ -339,10 +339,12 @@ The contract is the whole record of one proposed change:
 - **Approval and rollback terms,** and the proof that typeset the accepted
   text once one is built.
 
-**Standing grants (D-034).** An author can let Igor read the book and
-apply revisions without a click per edit. The grant control sits on the
-Pantheon workspace's manuscript widget, and the grant can be revoked at any
-time.
+**Standing grants (D-034, D-038).** An author can let Igor read the book
+and prepare work: revisions arrive as pending proposals, and undos are
+prepared. Since D-038 nothing Igor sends is applied without the author's
+explicit Apply on the reviewed diff, which happens in the workstation or the
+workspace's revision widget. The grant control sits on the Pantheon
+workspace's manuscript widget, and the grant can be revoked at any time.
 - **Storage.** Grants live in `.texgraph/grants/`: the append-only
   `journal.jsonl`, a derived `index.json`, and the `operations.json`
   idempotency ledger. An unreadable grant store fails closed with
@@ -350,10 +352,10 @@ time.
 - **How Igor's edits arrive.** Igor's proposals come through
   `POST /api/stex/publishing/v1/igor/operations`. Each becomes an ordinary
   change contract.
-- **Acceptance.** With an active `revise-source` grant and a non-simulated
-  reply, Frige accepts the contract at once through the same atomic path.
-  The change records `decidedBy`, and the editorial journal records a
-  revision with provenance role `grant`. Undo stays one step.
+- **Acceptance.** Only the author's explicit Apply accepts. It names the
+  reviewed changes, `{nodeId, baseHash, afterHash}`, and the change records
+  `decidedBy: {actor, via: "author"}`. A grant prepares and never accepts.
+  Undo stays one step, and the rollback is an Apply too.
 - The [protocol](../../protocol/frige/README.md) has the routes and codes.
 - **Rollback is one-way once a grant has written.** An editorial journal
   that holds a revision with provenance role `grant` fails validation in a
@@ -362,6 +364,9 @@ time.
   back past this release, restore the affected books' `.texgraph/` from
   the pre-release backup (losing later changes), or keep this Frige. Grant
   records and `operations.json` are simply ignored by an older Frige.
+  Since D-038 no grant writes a journal revision. The additive
+  `decidedBy: {actor, via: "author"}` and `revertedBy` fields are read by an
+  older Frige, which checks only a change's required fields.
 
 Each contract is one file in `.texgraph/contracts/` and is kept after it is
 decided. `.texgraph/proposals/<scope>.json` only points at the scope's current

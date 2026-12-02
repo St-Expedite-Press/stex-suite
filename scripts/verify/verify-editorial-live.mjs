@@ -6,9 +6,11 @@
  * inference service on its remote transport, driving Frige, the platform API, Igor and Pantheon on a
  * synthetic "Fletcher" book, answers NATURAL prompts through a live Grok model, and that the trusted
  * skills plus the context envelope are enough for it to (a) arrange the workspace, (b) stay quiet on a
- * distractor, (c) make one accepted, line-confined revision with a real proof, and (d) undo it. Each
- * step is asserted on the OWNER's state (Frige source, hash, journal, proof), never on model text,
- * and the model's emitted operations are recorded per turn.
+ * distractor, (c) propose one line-confined revision, which the author applies (D-038: the reply
+ * alone writes nothing), with a real proof, and (d) prepare its undo, which the author applies.
+ * Each step is asserted on the OWNER's state (Frige source, hash, decidedBy, proof), never on model
+ * text, and the model's emitted operations are recorded per turn. The author's two Applies are made
+ * by this script with exactly the bodies the workstation sends (the reviewed changes).
  *
  * Limits — read before citing: one model and one run per trial is a sample, not a reliability
  * estimate. The gateway is a local disposable container, not the VM install path (a plain uv
@@ -435,43 +437,49 @@ async function runTrial(context) {
 
     // (d) Revise exactly one line, with a proof.
     const revise = await ask('revise', prompts.revise);
-    const states = await waitFor(`(() => { const s = [...document.querySelectorAll('.ws-frige-result')].map((n) => n.dataset.state); return s.includes('accepted') && s; })()`, 150_000);
+    // D-038: the reply only proposes. Assert nothing was written, then apply as the author would.
+    const states = await waitFor(`(() => { const s = [...document.querySelectorAll('.ws-frige-result')].map((n) => n.dataset.state); return s.includes('pending') && s; })()`, 150_000);
+    const unchangedBeforeApply = (await frige(`/nodes/${nodeId}`)).body?.source === hawk;
+    /** The author's explicit Apply, with exactly the body the workstation sends (D-038). */
+    const post = (pathname, body) => tab.evaluate(`fetch('/frige/api/stex/publishing/v1${pathname}?book=fletcher', { method: 'POST', headers: { 'content-type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(body))} }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))`);
+    const reviewed = (changes, status) => changes.filter((change) => change.nodeId === nodeId && change.status === status).map(({ nodeId: node, baseHash, afterHash }) => ({ nodeId: node, baseHash, afterHash }));
+    const contracts = await frige(`/project/contracts?node=${nodeId}`);
+    const listed = Array.isArray(contracts.body) ? contracts.body : (contracts.body?.contracts ?? []);
+    const pendingContract = listed.find((entry) => entry?.status === 'pending' && entry.changes?.some((change) => change.nodeId === nodeId && change.status === 'pending')) || null;
+    const applied = pendingContract
+      ? await post(`/scopes/${pendingContract.scopeId}/changes/decide`, { changeSetId: pendingContract.id, nodeId, decision: 'accept', expected: reviewed(pendingContract.changes, 'pending') })
+      : null;
+    const decidedByAuthor = applied?.body?.changes?.some((change) => change.nodeId === nodeId && change.status === 'accepted' && change.decidedBy?.via === 'author') === true;
     const after = (await frige(`/nodes/${nodeId}`)).body?.source ?? '';
     const was = hawk.split('\n'); const now = after.split('\n');
     const changed = was.map((line, index) => (now[index] === line ? null : index)).filter((index) => index !== null);
     const lineConfined = now.length === was.length && changed.length === 1 && changed[0] === TARGET_LINE;
     const indentKept = lineConfined && /^ {4}\S/.test(now[TARGET_LINE]);
     const outsideIntact = was.every((line, index) => index === TARGET_LINE || now[index] === line);
-    const revisions = await frige(`/nodes/${nodeId}/revisions`);
-    const proof = await waitFor(`document.querySelector('.ws-proof__state')?.dataset.state === 'current'`, 90_000);
-    // Attribution is checked at the owner: the accepted change's decidedBy names the grant. The revision
-    // widget's wording is recorded too, but only when the model chose a studio that mounts it.
-    const contracts = await frige(`/project/contracts?node=${nodeId}`);
-    const listed = Array.isArray(contracts.body) ? contracts.body : (contracts.body?.contracts ?? []);
-    let decidedByGrant = false;
-    for (const entry of listed.slice(0, 8)) {
-      if (!entry?.id) continue;
-      const contract = (await frige(`/contracts/${entry.id}`)).body;
-      if (contract?.changes?.some((change) => change.nodeId === nodeId && change.decidedBy?.via === 'grant')) { decidedByGrant = true; break; }
-    }
+    // The model's proof typeset the text before Apply; the author builds the applied source.
+    const built = await post('/project/build', { scopeId: 'book', mode: 'prefix' });
+    const proof = built?.status === 200 && built.body?.ok === true;
     const decision = await tab.evaluate(`document.querySelector('.ws-revision__decision')?.textContent ?? null`);
-    trial.owner.revise = { results: await resultStates(), changedLines: changed, lineConfined, indentKept, outsideIntact, unicodeLineIntact: now[4] === was[4], grantJournal: JSON.stringify(revisions.body || {}).includes('"role":"grant"'), proofCurrent: Boolean(proof), decidedByGrant, revisionWidgetText: decision };
+    trial.owner.revise = { results: await resultStates(), unchangedBeforeApply, applied: applied?.status ?? null, changedLines: changed, lineConfined, indentKept, outsideIntact, unicodeLineIntact: now[4] === was[4], proofCurrent: proof, decidedByAuthor, revisionWidgetText: decision };
     trial.behaviour.revise = { emitted: revise.blocks, appropriate: revise.blocks.some((entry) => entry.ops.includes('revise')) && revise.blocks.some((entry) => entry.ops.includes('proof')), diffOnlyTargetLine: lineConfined && outsideIntact };
-    check(Boolean(states), `No revision was accepted: ${JSON.stringify(await resultStates())}.`);
+    check(Boolean(states), `No revision was proposed: ${JSON.stringify(await resultStates())}.`);
+    check(unchangedBeforeApply, 'The manuscript changed before the author applied the revision.');
+    check(applied?.status === 200 && decidedByAuthor, `The author's Apply did not record the author: ${JSON.stringify(applied)}.`);
     check(lineConfined, `The revision was not confined to the target line (changed lines ${JSON.stringify(changed)}).`);
     check(indentKept, 'The revised line lost its four-space indentation.');
-    check(trial.owner.revise.grantJournal, 'The journal has no revision attributed to the grant.');
-    check(Boolean(proof), 'No current proof was built for the accepted source.');
-    check(decidedByGrant, 'Frige does not record the accepted change as decided under the grant.');
-    if (decision !== null) check(/grant/i.test(decision), 'The mounted revision widget did not attribute the change to the grant.');
+    check(proof, 'No proof was built for the applied source.');
 
-    // (e) Undo.
+    // (e) Undo: the model prepares it; nothing changes until the author applies the rollback.
     const undo = await ask('undo', prompts.undo);
-    const reverted = await waitFor(`[...document.querySelectorAll('.ws-frige-result')].some((n) => n.dataset.state === 'reverted')`, 60_000);
+    const prepared = await waitFor(`[...document.querySelectorAll('.ws-frige-result')].some((n) => n.dataset.state === 'pending' && n.textContent.startsWith('Undo'))`, 60_000);
+    const held = (await frige(`/nodes/${nodeId}`)).body?.source === after;
+    const contract = pendingContract ? (await frige(`/contracts/${pendingContract.id}`)).body : null;
+    const rolledBack = contract ? await post(`/contracts/${contract.id}/revert`, { nodeId, expected: reviewed(contract.changes, 'accepted') }) : null;
     const restored = (await frige(`/nodes/${nodeId}`)).body;
-    trial.owner.undo = { reverted: Boolean(reverted), sourceIsOriginal: restored?.source === hawk, hashIsOriginal: restored?.hash === original.body?.hash };
+    trial.owner.undo = { prepared: Boolean(prepared), heldUntilApply: held, rolledBack: rolledBack?.status ?? null, sourceIsOriginal: restored?.source === hawk, hashIsOriginal: restored?.hash === original.body?.hash };
     trial.behaviour.undo = { emitted: undo.blocks, appropriate: undo.blocks.some((entry) => entry.ops.includes('revert')) };
-    check(Boolean(reverted), 'The revert was not reported.');
+    check(Boolean(prepared), 'The prepared undo was not reported as waiting for review.');
+    check(held, 'A prepared undo changed the manuscript before the author applied it.');
     check(trial.owner.undo.sourceIsOriginal && trial.owner.undo.hashIsOriginal, `Undo did not restore the original bytes and hash: ${JSON.stringify(trial.owner.undo)}.`);
     await tab.close();
   } catch (error) {

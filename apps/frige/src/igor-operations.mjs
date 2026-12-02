@@ -4,13 +4,22 @@
  * Purpose: run the batch of operations Igor proposed in a reply (`revise`,
  * `proof`, `revert`) against one book, relayed by Pantheon's workspace page.
  *
- * Ownership: Frige. This module only sequences the store's own paths: a revise
- * creates an ordinary change contract through `createChangeSet` (the path a
- * scope turn uses) and accepts it through `decideChanges` only when an active
- * standing grant holds `revise-source` and the origin is not simulated. Stale
- * refusal, atomic acceptance, recovery, undo and the serialized write queue are
- * the store's and are unchanged. No operation touches layout or the table of
- * contents, and none touches grants (an author creates those in the interface).
+ * Ownership: Frige. This module only sequences the store's own paths, and it
+ * never changes manuscript text (D-038, explicit Apply):
+ *   - `revise` creates an ordinary change contract through `createChangeSet`
+ *     (the path a scope turn uses) and returns it `pending`. Only the signed-in
+ *     author's explicit Apply on the reviewed diff accepts it, through
+ *     `POST /scopes/<scope>/changes/decide`. A standing grant does not accept.
+ *   - `revert` needs the requesting author's active `revise-source` grant and a
+ *     real (not simulated) reply to *prepare* an undo: it checks that the
+ *     contract can still be rolled back and returns it `pending` with code
+ *     `APPLY_REQUIRED`. Only the author's explicit Apply on that rollback
+ *     (`POST /contracts/<id>/revert` with the reviewed changes) restores text.
+ *   - `proof` builds the book; it writes no manuscript text.
+ * The store's `decideChanges` and `revertChanges` refuse any acceptance or
+ * rollback without an author approval, so no path here can reach them with
+ * authority. No operation touches layout or the table of contents, and none
+ * touches grants (an author creates those in the interface).
  *
  * Failure behaviour: the first refusal stops the batch and the rest are
  * `skipped`. A malformed batch is `400 INVALID_OPERATIONS` before anything runs.
@@ -129,8 +138,8 @@ const refused = (op, code, message, extra = {}) => ({ op, status: 'refused', cod
 /** Turns an error from a store path into a refusal, keeping its stable code. */
 const refusal = (op, error) => refused(op, typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]*$/.test(error.code) ? error.code : 'OPERATION_FAILED', error?.message || 'The operation failed.');
 
-/** `revise`: propose through the contract path, and accept only under an active revise-source grant for a real (not simulated) reply. */
-async function revise(store, operation, { origin, actor, request }) {
+/** `revise`: proposes through the contract path and returns the contract pending for the author's explicit Apply (D-038). */
+async function revise(store, operation, { origin, request }) {
   const graph = await store.graph();
   const node = graph.nodes.find((entry) => entry.id === operation.node);
   if (!node) return refused('revise', 'NODE_NOT_FOUND', 'No such piece in this book.', { node: operation.node });
@@ -144,19 +153,7 @@ async function revise(store, operation, { origin, actor, request }) {
   const { changeSet, dropped } = await store.createChangeSet(operation.node, { commentary: 'Proposed by Igor.', changes: [{ nodeId: operation.node, edits: operation.edits, summary: 'Igor’s revision.' }] }, context.sources, provenance);
   if (!changeSet) return refused('revise', 'EDITS_UNRESOLVED', dropped[0]?.reason || 'The edits did not resolve.', { node: operation.node });
   const proposed = changeSet.changes[0];
-  const pending = (code) => ({ op: 'revise', status: 'pending', ...(code ? { code } : {}), contract: changeSet.id, node: operation.node, afterHash: proposed.afterHash });
-  const via = origin.simulated ? null : await store.grants.authority('revise-source', actor.id);
-  if (!via) return pending();
-  try {
-    const decided = await store.decideChanges(operation.node, changeSet.id, { nodeId: operation.node, decision: 'accept', via });
-    const change = decided.changes.find((entry) => entry.nodeId === operation.node);
-    if (change?.status === 'accepted') return { op: 'revise', status: 'accepted', contract: changeSet.id, node: operation.node, afterHash: change.afterHash, grant: via.grantId };
-    return refused('revise', change?.status === 'stale' ? 'STALE_SOURCE' : 'ACCEPT_FAILED', change?.error || 'The change was not applied.', { contract: changeSet.id, node: operation.node });
-  } catch (error) {
-    // A grant revoked in the moment before acceptance leaves the contract pending for the author.
-    if (error?.code === 'GRANT_REVOKED') return pending('GRANT_REVOKED');
-    throw error;
-  }
+  return { op: 'revise', status: 'pending', contract: changeSet.id, node: operation.node, afterHash: proposed.afterHash };
 }
 
 /** `proof`: builds the whole book with the real compiler and records the build like `POST /project/build`. */
@@ -166,19 +163,26 @@ async function proof(store) {
   return build.ok ? { op: 'proof', status: 'built', build } : refused('proof', 'BUILD_FAILED', 'The proof did not build.', { build });
 }
 
-/** `revert`: undoes an accepted contract through the existing revert path, under an active revise-source grant, for a real reply. */
+/**
+ * `revert`: prepares an undo for the author's review. It needs the requesting author's active
+ * revise-source grant and a real reply, checks that the contract can still be rolled back, and
+ * returns it pending (`APPLY_REQUIRED`). It writes nothing: only the author's explicit Apply on the
+ * rollback restores text (D-038).
+ */
 async function revert(store, operation, { origin, actor }) {
   if (origin.simulated) return refused('revert', 'SIMULATED_REFUSED', 'A simulated reply cannot revert a change.', { contract: operation.contract });
   const via = await store.grants.authority('revise-source', actor.id);
-  if (!via) return refused('revert', 'GRANT_REQUIRED', 'Reverting needs an active revise-source grant.', { contract: operation.contract });
-  try {
-    const record = await store.revertChanges(operation.contract, { via });
-    const change = record.changes.find((entry) => entry.status === 'reverted' && entry.decidedBy?.grantId === via.grantId) || record.changes.find((entry) => entry.status === 'reverted');
-    return { op: 'revert', status: 'reverted', contract: record.id, ...(change ? { node: change.nodeId, afterHash: change.baseHash } : {}), grant: via.grantId };
-  } catch (error) {
-    if (error?.code === 'GRANT_REVOKED') return refused('revert', 'GRANT_REQUIRED', 'The grant was revoked before the revert.', { contract: operation.contract });
-    throw error;
+  if (!via) return refused('revert', 'GRANT_REQUIRED', 'Preparing an undo needs an active revise-source grant.', { contract: operation.contract });
+  const record = await store.contract(operation.contract);
+  if (!record) return refused('revert', 'CONTRACT_NOT_FOUND', 'No such change contract in this book.', { contract: operation.contract });
+  const accepted = record.changes.filter((change) => change.status === 'accepted' && change.kind !== 'set-layout');
+  if (!accepted.length) return refused('revert', 'NOTHING_TO_REVERT', 'This contract has no accepted text change to undo.', { contract: record.id });
+  // An undo that would overwrite a later edit is refused now, as the rollback itself would refuse it.
+  for (const change of accepted) {
+    const node = await store.node(change.nodeId).catch(() => null);
+    if (node?.hash !== change.afterHash) return refused('revert', 'STALE_SOURCE', 'This piece changed after the change was accepted.', { contract: record.id, node: change.nodeId });
   }
+  return { op: 'revert', status: 'pending', code: 'APPLY_REQUIRED', contract: record.id, node: accepted[0].nodeId, grant: via.grantId };
 }
 
 /**
@@ -196,7 +200,7 @@ async function execute(store, batch, actor) {
     if (stopped) { results.push({ op: operation.op, status: 'skipped' }); continue; }
     let result;
     try {
-      if (operation.op === 'revise') result = await revise(store, operation, { origin: batch.origin, actor, request: `Igor revised a piece (${batch.operationId}).` });
+      if (operation.op === 'revise') result = await revise(store, operation, { origin: batch.origin, request: `Igor revised a piece (${batch.operationId}).` });
       else if (operation.op === 'proof') result = await proof(store);
       else result = await revert(store, operation, { origin: batch.origin, actor });
     } catch (error) { result = refusal(operation.op, error); }

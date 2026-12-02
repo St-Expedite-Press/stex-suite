@@ -8,10 +8,12 @@
  *   2. The author grants Igor read and revise on the book (Frige standing grant).
  *   3. Igor's turn receives the focused passage in its context envelope and the trusted STEX
  *      skills in its instructions, and is offered no tools.
- *   4. Igor's reply revises the passage and asks for a proof (stex-frige): Frige accepts it under
- *      the grant (decidedBy, a journal revision with role grant), the revision widget shows the
- *      diff, and the proof is built by real LuaLaTeX for the accepted source.
- *   5. Igor undoes the change: the source returns to the original bytes and hash.
+ *   4. Igor's reply revises the passage and asks for a proof (stex-frige). Under D-038 the revise
+ *      is only a pending proposal: the manuscript bytes are unchanged until the author clicks
+ *      Apply on the diff in the revision widget, which Frige records as `decidedBy` the author.
+ *      The author then builds a proof, by real LuaLaTeX, of the applied source.
+ *   5. Igor's undo is only prepared (pending, APPLY_REQUIRED) and writes nothing; the author's
+ *      Undo in the revision widget returns the source to the original bytes and hash.
  *   6. After the author revokes the grant, the passage is withheld from Igor and a revise is left
  *      pending, never applied.
  *
@@ -191,31 +193,50 @@ async function main() {
     check(Boolean(passage) && passage.source === hawk, 'Igor\'s turn did not receive the passage under the read grant.');
     check(revise?.skills === true, 'Igor\'s turn did not carry the trusted STEX skills.');
     check(!revise?.tools || (Array.isArray(revise.tools) && revise.tools.length === 0), 'Igor\'s turn was offered tools.');
-    const states = await waitFor(`(() => { const s = [...document.querySelectorAll('.ws-frige-result')].map((n) => n.dataset.state); return s.includes('accepted') && s.includes('built') && s; })()`, 150_000);
+    const states = await waitFor(`(() => { const s = [...document.querySelectorAll('.ws-frige-result')].map((n) => n.dataset.state); return s.includes('pending') && s.includes('built') && s; })()`, 150_000);
     report.flows.revise.results = states || await results();
-    check(Boolean(states), `The revise and proof did not both succeed: ${JSON.stringify(report.flows.revise.results)}`);
+    check(Boolean(states), `The revise was not staged for review and the proof not built: ${JSON.stringify(report.flows.revise.results)}`);
     if (passage) {
+      // D-038: receiving the reply under a grant changed nothing; the author's Apply does.
+      const before = await frige(`/nodes/${passage.node}`);
+      report.flows.revise.unchangedBeforeApply = before.body?.source === hawk && before.body?.hash === passage.hash;
+      check(report.flows.revise.unchangedBeforeApply, 'The manuscript changed before the author applied the revision.');
+      const offered = await waitFor(`Boolean(document.querySelector('.ws-revision [data-action=apply]') && document.querySelector('.ws-diff__row[data-type=add]') && document.querySelector('.ws-diff__row[data-type=del]'))`);
+      check(Boolean(offered), 'The revision widget did not offer Apply on the pending diff.');
+      await tab.evaluate(`document.querySelector('.ws-revision [data-action=apply]').click()`);
+      check(Boolean(await waitFor(`(document.querySelector('.ws-revision__result')?.textContent || '').startsWith('Applied')`, 30_000)), 'The author\'s Apply did not succeed.');
       const after = await frige(`/nodes/${passage.node}`);
-      const revisions = await frige(`/nodes/${passage.node}/revisions`);
-      const grantRevision = JSON.stringify(revisions.body || {}).includes('"role":"grant"');
       report.flows.revise.applied = after.body?.source === hawk.replace('the hawk turned once', 'the hawk wheeled once');
-      report.flows.revise.journal = grantRevision;
-      check(report.flows.revise.applied, 'Frige does not hold the revised source.');
-      check(grantRevision, 'The editorial journal has no revision attributed to the grant.');
-      const diff = await waitFor(`document.querySelector('.ws-diff__row[data-type=add]') && document.querySelector('.ws-diff__row[data-type=del]') && document.querySelector('.ws-revision__decision')?.textContent`);
-      report.flows.revise.decision = diff;
-      check(/grant/i.test(String(diff)), 'The revision widget did not show the diff attributed to the grant.');
-      const proof = await waitFor(`document.querySelector('.ws-proof__state')?.dataset.state === 'current'`, 30_000);
-      check(Boolean(proof), 'The proof was not shown as current for the accepted source.');
+      check(report.flows.revise.applied, 'Frige does not hold the revised source after Apply.');
+      const listed = await frige(`/project/contracts?node=${passage.node}`);
+      const latest = Array.isArray(listed.body) ? listed.body.at(-1) : null;
+      const contract = latest ? await frige(`/contracts/${latest.id}`) : null;
+      report.flows.revise.decidedBy = contract?.body?.changes?.find((change) => change.nodeId === passage.node)?.decidedBy || null;
+      check(report.flows.revise.decidedBy?.via === 'author', `Frige does not record the author's Apply: ${JSON.stringify(report.flows.revise.decidedBy)}`);
+      const decision = await waitFor(`document.querySelector('.ws-revision__decision')?.textContent === 'Accepted by you' && document.querySelector('.ws-revision__decision').textContent`);
+      report.flows.revise.decision = decision;
+      check(Boolean(decision), 'The revision widget did not show the change as accepted by the author.');
+      // Igor's proof typeset the text before Apply; the author builds the applied source.
+      await waitFor(`Boolean(document.querySelector('.ws-proof [data-action=build]:not([disabled])'))`, 30_000);
+      await tab.evaluate(`document.querySelector('.ws-proof [data-action=build]').click()`);
+      const proof = await waitFor(`document.querySelector('.ws-proof__state')?.dataset.state === 'current'`, 180_000);
+      check(Boolean(proof), 'The proof was not shown as current for the applied source.');
     }
 
-    // 5. Igor undoes the change; the source returns to the original bytes and hash.
+    // 5. Igor's undo is only prepared; the author's Undo restores the original bytes.
     const undo = await ask('Undo that change, please.');
     check(Boolean(undo?.envelope?.lastChange?.contract), 'Igor\'s turn did not receive the latest change to undo.');
-    check(Boolean(await waitFor(`[...document.querySelectorAll('.ws-frige-result')].some((n) => n.dataset.state === 'reverted')`, 30_000)), 'The revert was not reported.');
+    const prepared = await waitFor(`[...document.querySelectorAll('.ws-frige-result')].some((n) => n.dataset.state === 'pending' && n.textContent.startsWith('Undo'))`, 30_000);
+    check(Boolean(prepared), 'Igor\'s undo was not reported as waiting for review.');
     if (passage) {
+      const held = await frige(`/nodes/${passage.node}`);
+      report.flows.undo = { preparedOnly: held.body?.source === hawk.replace('the hawk turned once', 'the hawk wheeled once') };
+      check(report.flows.undo.preparedOnly, 'A prepared undo changed the manuscript before the author applied it.');
+      await waitFor(`Boolean(document.querySelector('.ws-revision [data-action=undo]:not([disabled])'))`);
+      await tab.evaluate(`document.querySelector('.ws-revision [data-action=undo]').click()`);
+      check(Boolean(await waitFor(`(document.querySelector('.ws-revision__result')?.textContent || '').startsWith('Undone')`, 30_000)), 'The author\'s Undo did not succeed.');
       const restored = await frige(`/nodes/${passage.node}`);
-      report.flows.undo = { source: restored.body?.source === hawk, hash: restored.body?.hash === passage.hash };
+      Object.assign(report.flows.undo, { source: restored.body?.source === hawk, hash: restored.body?.hash === passage.hash });
       check(report.flows.undo.source && report.flows.undo.hash, `Undo did not restore the canonical source: ${JSON.stringify(report.flows.undo)}`);
     }
 

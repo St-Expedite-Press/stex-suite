@@ -16,7 +16,7 @@
       "minItems": 1,
       "uniqueItems": true,
       "items": { "enum": ["read-source", "revise-source"] },
-      "description": "revise-source also covers reverting a change Igor applied under the grant."
+      "description": "revise-source lets Igor prepare an undo for the author's review. Since D-038 no grant operation accepts or rolls back; the author's explicit Apply does."
     },
     "createdAt": { "type": "string", "format": "date-time" },
     "createdBy": { "type": "string", "pattern": "^[\\x21-\\x7e]{1,128}$", "description": "The verified D-028 actor, or `local` in local single-user mode." },

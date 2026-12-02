@@ -17,6 +17,7 @@ import { ProjectStore, sourceHash } from '../src/project-store-vault.mjs';
 import { buildBook } from '../src/book-assembler.mjs';
 import { CHANGE_CONTRACT, MAX_EDITS_PER_CHANGE, applyEdits, changedOnlyWithin, conflictsWith, isContractId, lineStats, proofFor, resolvePassage } from '../src/change-contract.mjs';
 import { designHash } from '../src/design-settings.mjs';
+import { approve, approveRevert } from './approval.mjs';
 
 const hasLuaLaTeX = spawnSync('lualatex', ['--version'], { windowsHide: true }).status === 0;
 
@@ -153,7 +154,7 @@ test('a newer proposal supersedes an undecided one, which stays readable in the 
   assert.equal(kept.status, 'resolved'); assert.equal(kept.changes[0].status, 'superseded'); assert.equal(kept.changes[0].supersededBy, later.id);
   assert.equal(kept.changes[0].source, `${FIRST}\nEarlier.\n`, 'the superseded text is not erased');
   assert.equal((await store.changeSet(first)).id, later.id);
-  await assert.rejects(() => store.decideChanges(first, earlier.id, { decision: 'accept' }), /no longer current/);
+  await assert.rejects(async () => store.decideChanges(first, earlier.id, await approve(store, first, earlier.id, { decision: 'accept' })), /no longer current/);
   const note = (await store.turns(first)).at(-1);
   assert.equal(note.kind, 'changes-decided'); assert.equal(note.changeSetId, earlier.id); assert.equal(note.decisions[0].status, 'superseded');
 
@@ -172,7 +173,7 @@ test('rejecting a contract leaves the manuscript byte-identical and records the 
   assert.equal(decided.status, 'resolved'); assert.equal(decided.changes[0].status, 'rejected');
   assert.ok((await readFile(firstFile)).equals(bytes));
   assert.equal((await store.contract(contract.id)).changes[0].status, 'rejected');
-  await assert.rejects(() => store.revertChanges(contract.id), { code: 'NOTHING_TO_REVERT' });
+  await assert.rejects(async () => store.revertChanges(contract.id, await approveRevert(store, contract.id, {})), { code: 'NOTHING_TO_REVERT' });
 });
 
 test('rolling back an accepted change restores the exact prior bytes, hash and identity', async (context) => {
@@ -184,7 +185,7 @@ test('rolling back an accepted change restores the exact prior bytes, hash and i
   const buildOf = (hash) => ({ ok: true, targetScope: scope, sourceHashes: { [first]: hash }, pageMap: { schemaVersion: 3, mode: 'prefix', pagination: { verified: true } }, log: '' });
 
   assert.deepEqual((await store.recordBuild(buildOf(contract.changes[0].afterHash))).provedContracts, [], 'a pending contract has nothing to prove');
-  await store.decideChanges(first, contract.id, { decision: 'accept' });
+  await store.decideChanges(first, contract.id, await approve(store, first, contract.id, { decision: 'accept' }));
   assert.match(await readFile(firstFile, 'utf8'), /Accepted\./);
   assert.deepEqual((await store.recordBuild(buildOf(before.hash))).provedContracts, [], 'a build of the earlier text does not prove the contract');
   const build = await store.recordBuild(buildOf(contract.changes[0].afterHash));
@@ -193,29 +194,29 @@ test('rolling back an accepted change restores the exact prior bytes, hash and i
   assert.equal(proved.proof.completedAt, build.completedAt); assert.equal(proved.proof.paginationVerified, true);
   assert.deepEqual(proved.proof.sourceHashes, { [first]: contract.changes[0].afterHash });
 
-  const reverted = await store.revertChanges(contract.id);
+  const reverted = await store.revertChanges(contract.id, await approveRevert(store, contract.id, {}));
   assert.equal(reverted.changes[0].status, 'reverted'); assert.ok(reverted.changes[0].revertedAt); assert.equal(reverted.proof, null);
   assert.ok((await readFile(firstFile)).equals(original), 'the prior bytes are restored exactly');
   const after = await store.node(first);
   assert.equal(after.id, first, 'the piece keeps its identity'); assert.equal(after.hash, before.hash);
   const note = (await store.turns(first)).at(-1);
   assert.equal(note.kind, 'changes-reverted'); assert.deepEqual(note.decisions.map((entry) => entry.status), ['reverted']);
-  await assert.rejects(() => store.revertChanges(contract.id), { code: 'NOTHING_TO_REVERT' });
+  await assert.rejects(async () => store.revertChanges(contract.id, await approveRevert(store, contract.id, {})), { code: 'NOTHING_TO_REVERT' });
 });
 
 test('a rollback is refused, and writes nothing, when the piece changed after acceptance', async (context) => {
   const { store, first, firstFile } = await syntheticBook(context);
   const contract = await propose(store, first, `${FIRST}\nAccepted.\n`);
-  await store.decideChanges(first, contract.id, { decision: 'accept' });
+  await store.decideChanges(first, contract.id, await approve(store, first, contract.id, { decision: 'accept' }));
   const accepted = await store.node(first);
   const byHand = `${FIRST}\nAccepted.\n\nEdited by hand afterwards.\n`;
   await store.updateNode(first, byHand, accepted.hash);
 
-  await assert.rejects(() => store.revertChanges(contract.id), { code: 'STALE_SOURCE' });
+  await assert.rejects(async () => store.revertChanges(contract.id, await approveRevert(store, contract.id, {})), { code: 'STALE_SOURCE' });
   assert.equal(await readFile(firstFile, 'utf8'), byHand, 'the later edit is not overwritten');
   assert.equal((await store.contract(contract.id)).changes[0].status, 'accepted', 'the contract still records what happened');
-  await assert.rejects(() => store.revertChanges(randomUUID()), { code: 'CONTRACT_NOT_FOUND' });
-  await assert.rejects(() => store.revertChanges('../../manuscript/01/First'), { code: 'CONTRACT_NOT_FOUND' });
+  await assert.rejects(async () => store.revertChanges(randomUUID(), await approveRevert(store, randomUUID(), {})), { code: 'CONTRACT_NOT_FOUND' });
+  await assert.rejects(async () => store.revertChanges('../../manuscript/01/First', await approveRevert(store, '../../manuscript/01/First', {})), { code: 'CONTRACT_NOT_FOUND' });
 });
 
 test('a save without a base hash is refused', async (context) => {
@@ -249,8 +250,8 @@ test('a contract records undecided changes to the same piece from another conver
   assert.deepEqual(inSection.conflicts, [{ contractId: inPiece.id, scopeId: first, nodeId: first, target: first }]);
   assert.equal((await store.contract(inPiece.id)).changes[0].status, 'pending', 'another conversation does not supersede this one');
   // Whichever is accepted first makes the other stale; neither overwrites.
-  await store.decideChanges(section.id, inSection.id, { decision: 'accept' });
-  const late = await store.decideChanges(first, inPiece.id, { decision: 'accept' });
+  await store.decideChanges(section.id, inSection.id, await approve(store, section.id, inSection.id, { decision: 'accept' }));
+  const late = await store.decideChanges(first, inPiece.id, await approve(store, first, inPiece.id, { decision: 'accept' }));
   assert.equal(late.changes[0].status, 'stale');
   assert.match((await store.node(first)).source, /From the section conversation/);
 });
@@ -264,12 +265,12 @@ test('a change set from before contracts is still decidable and joins the histor
 
   assert.equal((await store.changeSet(first)).id, legacy.id);
   assert.deepEqual(await store.contracts(), [], 'it is not in the history until it is decided');
-  await store.decideChanges(first, legacy.id, { decision: 'accept' });
+  await store.decideChanges(first, legacy.id, await approve(store, first, legacy.id, { decision: 'accept' }));
   assert.equal(await readFile(firstFile, 'utf8'), source);
   assert.deepEqual(JSON.parse(await readFile(pointerFile, 'utf8')), { schemaVersion: 3, contractId: legacy.id });
   const [listed] = await store.contracts();
   assert.equal(listed.id, legacy.id); assert.equal(listed.schemaVersion, 2); assert.equal(listed.changes[0].status, 'accepted');
-  await store.revertChanges(legacy.id);
+  await store.revertChanges(legacy.id, await approveRevert(store, legacy.id, {}));
   assert.equal(await readFile(firstFile, 'utf8'), FIRST);
 });
 
@@ -283,7 +284,7 @@ test('a damaged contract file does not hide the rest of the history', async (con
 test('a real LuaLaTeX proof of an accepted change is recorded on its contract', { skip: !hasLuaLaTeX && 'lualatex is not on PATH' }, async (context) => {
   const { store, first } = await syntheticBook(context);
   const contract = await propose(store, first, `${FIRST}\nTypeset after acceptance.\n`);
-  await store.decideChanges(first, contract.id, { decision: 'accept' });
+  await store.decideChanges(first, contract.id, await approve(store, first, contract.id, { decision: 'accept' }));
   const build = await store.recordBuild(await buildBook(store, { scopeId: first, mode: 'prefix' }));
   assert.equal(build.ok, true, build.error || build.log);
   assert.deepEqual(build.provedContracts, [contract.id]);
@@ -320,12 +321,12 @@ const buildRecord = (scope, sourceHashes, pageMap = { schemaVersion: 3, mode: 'p
 test('a proof recorded before a further piece is accepted is cleared, not kept for the new piece', async (context) => {
   const { store, first, second, section, contract } = await twoPieceContract(context);
   const [changeFirst, changeSecond] = contract.changes;
-  await store.decideChanges(section.id, contract.id, { nodeId: first, decision: 'accept' });
+  await store.decideChanges(section.id, contract.id, await approve(store, section.id, contract.id, { nodeId: first, decision: 'accept' }));
   const partial = await store.recordBuild(buildRecord(section, { [first]: changeFirst.afterHash, [second]: changeSecond.baseHash }));
   assert.deepEqual(partial.provedContracts, [contract.id]);
   assert.deepEqual((await store.contract(contract.id)).proof.sourceHashes, { [first]: changeFirst.afterHash });
 
-  await store.decideChanges(section.id, contract.id, { nodeId: second, decision: 'accept' });
+  await store.decideChanges(section.id, contract.id, await approve(store, section.id, contract.id, { nodeId: second, decision: 'accept' }));
   assert.equal((await store.contract(contract.id)).proof, null, 'the earlier proof never typeset the second piece');
   const stale = await store.recordBuild(buildRecord(section, { [first]: changeFirst.afterHash, [second]: changeSecond.baseHash }));
   assert.deepEqual(stale.provedContracts, [], 'a build of the old second piece proves nothing');
@@ -336,7 +337,7 @@ test('a proof recorded before a further piece is accepted is cleared, not kept f
 test('a contract keeps its strongest proof: a piece typeset alone never displaces a verified book-order proof', async (context) => {
   const { store, first } = await syntheticBook(context);
   const contract = await propose(store, first, `${FIRST}\nAccepted.\n`);
-  await store.decideChanges(first, contract.id, { decision: 'accept' });
+  await store.decideChanges(first, contract.id, await approve(store, first, contract.id, { decision: 'accept' }));
   const scope = await store.scope(first); const hashes = { [first]: contract.changes[0].afterHash };
   const alone = { schemaVersion: 3, mode: 'isolated', pagination: { verified: false } };
 
@@ -359,19 +360,19 @@ test('a contract keeps its strongest proof: a piece typeset alone never displace
 
 test('a rollback can be limited to one piece, and one edited piece refuses the whole rollback', async (context) => {
   const { root, store, first, second, section, contract } = await twoPieceContract(context);
-  await store.decideChanges(section.id, contract.id, { decision: 'accept' });
+  await store.decideChanges(section.id, contract.id, await approve(store, section.id, contract.id, { decision: 'accept' }));
   const secondFile = path.join(root, 'manuscript', '01', 'Second.md'); const firstFile = path.join(root, 'manuscript', '01', 'First.md');
 
-  const one = await store.revertChanges(contract.id, { nodeId: second });
+  const one = await store.revertChanges(contract.id, await approveRevert(store, contract.id, { nodeId: second }));
   assert.deepEqual(one.changes.map((change) => change.status), ['accepted', 'reverted']);
   assert.equal(await readFile(secondFile, 'utf8'), SECOND); assert.match(await readFile(firstFile, 'utf8'), /First revised/);
 
   // Accept again through a fresh contract, then edit one of the two pieces by hand.
   const { sources } = await store.scopeContext(section.id);
   const { changeSet: both } = await store.createChangeSet(section.id, { changes: [{ nodeId: first, source: `${FIRST}\nFirst again.\n` }, { nodeId: second, source: `${SECOND}\nSecond again.\n` }] }, sources);
-  await store.decideChanges(section.id, both.id, { decision: 'accept' });
+  await store.decideChanges(section.id, both.id, await approve(store, section.id, both.id, { decision: 'accept' }));
   const edited = await store.node(second); await store.updateNode(second, `${edited.source}\nBy hand.\n`, edited.hash);
-  await assert.rejects(() => store.revertChanges(both.id), { code: 'STALE_SOURCE' });
+  await assert.rejects(async () => store.revertChanges(both.id, await approveRevert(store, both.id, {})), { code: 'STALE_SOURCE' });
   assert.match(await readFile(firstFile, 'utf8'), /First again/, 'the unedited piece is not rolled back either');
   assert.deepEqual((await store.contract(both.id)).changes.map((change) => change.status), ['accepted', 'accepted']);
 });
@@ -385,7 +386,7 @@ test('a piece that is not valid UTF-8 is never overwritten, by a save, an accept
   const node = await store.node(first);
   await assert.rejects(() => store.updateNode(first, `${node.source}More.\n`, node.hash), { code: 'SOURCE_NOT_UTF8' });
   const contract = await propose(store, first, `${node.source}Proposed.\n`);
-  const decided = await store.decideChanges(first, contract.id, { decision: 'accept' });
+  const decided = await store.decideChanges(first, contract.id, await approve(store, first, contract.id, { decision: 'accept' }));
   assert.equal(decided.changes[0].status, 'failed'); assert.match(decided.changes[0].error, /not valid UTF-8/);
   assert.ok((await readFile(firstFile)).equals(latin1), 'the original bytes are untouched');
 });
@@ -397,9 +398,9 @@ test('a byte-order mark, Windows line endings and a missing final newline surviv
   await store.refreshGraph();
   const node = await store.node(first);
   const contract = await propose(store, first, `${node.source}\nAdded.\n`);
-  await store.decideChanges(first, contract.id, { decision: 'accept' });
+  await store.decideChanges(first, contract.id, await approve(store, first, contract.id, { decision: 'accept' }));
   assert.match(await readFile(firstFile, 'utf8'), /Added\.\r\n$/, 'the proposal is written in the file\'s own line endings');
-  await store.revertChanges(contract.id);
+  await store.revertChanges(contract.id, await approveRevert(store, contract.id, {}));
   assert.ok((await readFile(firstFile)).equals(original));
 });
 
@@ -446,19 +447,19 @@ test('unusable contract files are treated as absent and never reach the manuscri
   const { root, store, first, firstFile } = await syntheticBook(context);
   const contracts = path.join(root, '.texgraph', 'contracts'); const pointer = path.join(root, '.texgraph', 'proposals', `${first}.json`);
   const good = await propose(store, first, `${FIRST}\nGood.\n`);
-  await store.decideChanges(first, good.id, { decision: 'accept' });
+  await store.decideChanges(first, good.id, await approve(store, first, good.id, { decision: 'accept' }));
   const accepted = await readFile(firstFile, 'utf8');
 
   // A record stored under another id: a rollback must not write its text.
   const forgedId = randomUUID();
   await writeFile(path.join(contracts, `${forgedId}.json`), JSON.stringify({ ...(await store.contract(good.id)), changes: [{ ...(await store.contract(good.id)).changes[0], before: 'FORGED\n' }] }));
   assert.equal(await store.contract(forgedId), null);
-  await assert.rejects(() => store.revertChanges(forgedId), { code: 'CONTRACT_NOT_FOUND' });
+  await assert.rejects(async () => store.revertChanges(forgedId, await approveRevert(store, forgedId, {})), { code: 'CONTRACT_NOT_FOUND' });
   // Parsable records with unusable changes.
   await writeFile(path.join(contracts, `${randomUUID()}.json`), JSON.stringify({ id: 'x', scopeId: first, changes: [null] }));
   const shapeless = randomUUID();
   await writeFile(path.join(contracts, `${shapeless}.json`), JSON.stringify({ id: shapeless, scopeId: first }));
-  await assert.rejects(() => store.revertChanges(shapeless), { code: 'CONTRACT_NOT_FOUND' });
+  await assert.rejects(async () => store.revertChanges(shapeless, await approveRevert(store, shapeless, {})), { code: 'CONTRACT_NOT_FOUND' });
   assert.equal(await readFile(firstFile, 'utf8'), accepted);
   assert.deepEqual((await store.contracts()).map((entry) => entry.id), [good.id], 'the usable history is still listed');
 
@@ -483,13 +484,13 @@ test('a change that did not write is never accepted, so its rollback cannot undo
   await store.updateNode(first, byHand, original.hash);
   const { sources } = await store.scopeContext(section.id);
   const { changeSet: x } = await store.createChangeSet(section.id, { changes: [{ nodeId: first, source: target }] }, sources);
-  await store.decideChanges(section.id, x.id, { decision: 'accept' });
+  await store.decideChanges(section.id, x.id, await approve(store, section.id, x.id, { decision: 'accept' }));
   // Y's text is already there, but Y did not write it: Y is stale and cannot be rolled back.
-  const decided = await store.decideChanges(first, y.id, { decision: 'accept' });
+  const decided = await store.decideChanges(first, y.id, await approve(store, first, y.id, { decision: 'accept' }));
   assert.equal(decided.changes[0].status, 'stale');
-  await assert.rejects(() => store.revertChanges(y.id), { code: 'NOTHING_TO_REVERT' });
+  await assert.rejects(async () => store.revertChanges(y.id, await approveRevert(store, y.id, {})), { code: 'NOTHING_TO_REVERT' });
   // X wrote it, and rolling X back restores the hand edit, not the original.
-  await store.revertChanges(x.id);
+  await store.revertChanges(x.id, await approveRevert(store, x.id, {}));
   assert.equal(await readFile(firstFile, 'utf8'), byHand);
 });
 
@@ -563,11 +564,11 @@ test('every state of a stored contract conforms to the published schema, and the
   const conforms = async (label) => assert.deepEqual(violations(schema, await store.contract(contract.id)), [], label);
 
   await conforms('pending, with provenance defaults');
-  await store.decideChanges(section.id, contract.id, { nodeId: first, decision: 'accept' });
+  await store.decideChanges(section.id, contract.id, await approve(store, section.id, contract.id, { nodeId: first, decision: 'accept' }));
   await store.recordBuild(buildRecord(section, { [first]: contract.changes[0].afterHash }));
   await conforms('partly accepted, with a proof');
   await store.decideChanges(section.id, contract.id, { nodeId: second, decision: 'reject' });
-  await store.revertChanges(contract.id);
+  await store.revertChanges(contract.id, await approveRevert(store, contract.id, {}));
   await conforms('resolved: one rolled back, one rejected');
   const superseded = await propose(store, first, `${FIRST}\nEarlier.\n`, { request: 'Ask.', userTurnId: 'turn-1', model: 'stex/test', transport: 'fake', references: [{ id: 'ref-1', name: 'Notes.md' }], withheld: [{ nodeId: second, title: 'Second' }], designHash: 'design-1' });
   await propose(store, first, `${FIRST}\nLater.\n`);
@@ -623,7 +624,7 @@ test('a piece conversation proposes its own layout as a contract, accepted and r
   assert.deepEqual(violations(SCHEMA, contract), [], 'a layout contract conforms to the schema');
   assert.deepEqual(await store.design(), original, 'a proposal changes nothing');
 
-  await store.decideChanges(first, contract.id, { decision: 'accept' });
+  await store.decideChanges(first, contract.id, await approve(store, first, contract.id, { decision: 'accept' }));
   const applied = await store.design();
   assert.deepEqual(applied.nodes, { [first]: { fontSize: '15pt', leading: '18pt' } }); assert.equal(designHash(applied), change.afterHash);
   const scope = await store.scope(first);
@@ -635,7 +636,7 @@ test('a piece conversation proposes its own layout as a contract, accepted and r
   assert.deepEqual((await build(change.afterHash, {})).provedContracts, [], 'a build that did not typeset the piece proves nothing, whatever its profile');
   assert.deepEqual((await build(change.afterHash)).provedContracts, [contract.id]);
 
-  const reverted = await store.revertChanges(contract.id);
+  const reverted = await store.revertChanges(contract.id, await approveRevert(store, contract.id, {}));
   assert.equal(reverted.changes[0].status, 'reverted'); assert.equal(reverted.proof, null);
   assert.deepEqual(await store.design(), original); assert.equal(designHash(await store.design()), change.baseHash);
   assert.deepEqual(violations(SCHEMA, await store.contract(contract.id)), []);
@@ -656,7 +657,7 @@ test('a section conversation proposes the section override; rejecting it leaves 
   // Clearing is a change too.
   const { changeSet: clearing } = await proposeLayout(store, section.id, { clear: true });
   assert.equal(clearing.changes[0].after, null);
-  await store.decideChanges(section.id, clearing.id, { decision: 'accept' });
+  await store.decideChanges(section.id, clearing.id, await approve(store, section.id, clearing.id, { decision: 'accept' }));
   assert.equal((await store.design()).sections, undefined);
 });
 
@@ -664,14 +665,14 @@ test('a layout change is refused, never applied, against a profile that changed 
   const { store, first } = await syntheticBook(context);
   const { changeSet: stale } = await proposeLayout(store, first, { set: { opensRecto: true } });
   await store.saveDesign({ folios: true });
-  const decided = await store.decideChanges(first, stale.id, { decision: 'accept' });
+  const decided = await store.decideChanges(first, stale.id, await approve(store, first, stale.id, { decision: 'accept' }));
   assert.equal(decided.changes[0].status, 'stale'); assert.equal((await store.design()).nodes, undefined);
 
   const { changeSet: accepted } = await proposeLayout(store, first, { set: { opensRecto: true } });
-  await store.decideChanges(first, accepted.id, { decision: 'accept' });
+  await store.decideChanges(first, accepted.id, await approve(store, first, accepted.id, { decision: 'accept' }));
   await store.saveDesign({ folios: false });
   const changed = await store.design();
-  await assert.rejects(() => store.revertChanges(accepted.id), { code: 'STALE_SOURCE' });
+  await assert.rejects(async () => store.revertChanges(accepted.id, await approveRevert(store, accepted.id, {})), { code: 'STALE_SOURCE' });
   assert.deepEqual(await store.design(), changed, 'the later profile change is not overwritten');
 });
 
@@ -702,7 +703,7 @@ test('a section layout change is proved only by a build of all its pieces, and i
   const [change] = contract.changes;
   assert.deepEqual(change.pieces, section.nodeIds);
   assert.deepEqual([change.inherited.opensRecto, change.inherited.headText], [false, section.title], 'a section shows the recto rule and running head it would otherwise have');
-  await store.decideChanges(section.id, contract.id, { decision: 'accept' });
+  await store.decideChanges(section.id, contract.id, await approve(store, section.id, contract.id, { decision: 'accept' }));
   const scope = await store.scope(section.id);
   /** Creates or compiles the build used in the current workflow. */
   const build = (sourceHashes) => store.recordBuild({ ok: true, targetScope: scope, sourceHashes, pageMap: { schemaVersion: 3, mode: 'isolated', designHash: change.afterHash, pagination: { verified: true } }, log: '' });
@@ -713,7 +714,7 @@ test('a section layout change is proved only by a build of all its pieces, and i
   // A proposal for a piece that then leaves the table of contents is not applied.
   const { changeSet: orphan } = await proposeLayout(store, first, { set: { opensRecto: true } });
   await writeFile(path.join(store.manuscriptDirectory, 'Programme.md'), '# Programme\n\n- [Second](02/Second.md)\n');
-  const decided = await store.decideChanges(first, orphan.id, { decision: 'accept' });
+  const decided = await store.decideChanges(first, orphan.id, await approve(store, first, orphan.id, { decision: 'accept' }));
   assert.equal(decided.changes[0].status, 'stale'); assert.match(decided.changes[0].error, /no longer in the table of contents/);
   assert.equal((await store.design()).nodes, undefined);
   assert.deepEqual(violations(SCHEMA, decided), [], 'a stale layout change conforms to the schema');
@@ -725,11 +726,11 @@ test('a profile save made from an outdated form cannot undo an accepted layout c
   const formHash = designHash(await store.design());
   // ... then a layout change is accepted in the conversation beside it.
   const { changeSet: contract } = await proposeLayout(store, first, { set: { opensRecto: true } });
-  await store.decideChanges(first, contract.id, { decision: 'accept' });
+  await store.decideChanges(first, contract.id, await approve(store, first, contract.id, { decision: 'accept' }));
   // The form still shows no override for the piece; saving it would clear the accepted one.
   await assert.rejects(() => store.saveDesign({ folios: true, nodes: { [first]: null }, baseHash: formHash }), { code: 'STALE_DESIGN' });
   assert.deepEqual((await store.design()).nodes, { [first]: { opensRecto: true } }, 'the accepted change is intact');
-  assert.equal((await store.revertChanges(contract.id)).changes[0].status, 'reverted', 'and can still be rolled back');
+  assert.equal((await store.revertChanges(contract.id, await approveRevert(store, contract.id, {}))).changes[0].status, 'reverted', 'and can still be rolled back');
   // A save from a current form goes through, and `baseHash` is never stored.
   const saved = await store.saveDesign({ folios: true, baseHash: designHash(await store.design()) });
   assert.equal(saved.folios, true); assert.equal('baseHash' in saved, false);
@@ -761,7 +762,7 @@ test('a failed write part-way through accepting several pieces restores the piec
   const graph = await store.graph();
   const offered = [...(await store.scopeContext(graph.readingOrder[0])).sources, ...(await store.scopeContext(graph.readingOrder[1])).sources];
   const { changeSet } = await store.createChangeSet('book', { changes: [{ nodeId: first, source: `${FIRST}\nFirst together.\n` }, { nodeId: second, source: '# Second\n\nReplaced.\n' }] }, offered);
-  const decided = await store.decideChanges('book', changeSet.id, { decision: 'accept' });
+  const decided = await store.decideChanges('book', changeSet.id, await approve(store, 'book', changeSet.id, { decision: 'accept' }));
   assert.deepEqual(decided.changes.map((change) => change.status), ['failed', 'failed']);
   assert.match(decided.changes[0].error, /none was/); assert.match(decided.changes[1].error, /not valid UTF-8/);
   assert.equal((await store.node(first)).source, FIRST, 'the piece written first was restored');
@@ -788,7 +789,7 @@ test('an acceptance interrupted by a stop is undone when the store next starts',
   assert.deepEqual(violations(SCHEMA, recovered), []);
   // Recovery runs once per store; the author can propose and accept again.
   const again = await propose(restarted, first, `${FIRST}\nAccepted after recovery.\n`);
-  assert.equal((await restarted.decideChanges(first, again.id, { decision: 'accept' })).changes[0].status, 'accepted');
+  assert.equal((await restarted.decideChanges(first, again.id, await approve(restarted, first, again.id, { decision: 'accept' }))).changes[0].status, 'accepted');
 });
 
 test('an interrupted acceptance whose piece was never written is recorded as failed and changes nothing', async (context) => {
@@ -827,7 +828,7 @@ test('a write that reaches the file and then throws is still restored, and recor
   // The second piece's write replaces the file, then the graph refresh after it throws.
   const refresh = store.refreshGraph.bind(store); let calls = 0;
   store.refreshGraph = async () => { calls += 1; if (calls === 2) throw Object.assign(new Error('Simulated lock during refresh.'), { code: 'EBUSY' }); return refresh(); };
-  const decided = await store.decideChanges('book', changeSet.id, { decision: 'accept' });
+  const decided = await store.decideChanges('book', changeSet.id, await approve(store, 'book', changeSet.id, { decision: 'accept' }));
   store.refreshGraph = refresh;
   assert.deepEqual(decided.changes.map((change) => change.status), ['failed', 'failed']);
   assert.match(decided.changes[1].error, /Simulated lock/);
@@ -846,7 +847,7 @@ test('a failure to save the contract during acceptance never leaves `applying` o
   const proposals = path.join(root, '.texgraph', 'proposals');
   const pointer = path.join(proposals, `${first}.json`);
   await chmod(pointer, 0o444); await chmod(proposals, 0o555);
-  try { await assert.rejects(() => store.decideChanges(first, contract.id, { decision: 'accept' })); }
+  try { await assert.rejects(async () => store.decideChanges(first, contract.id, await approve(store, first, contract.id, { decision: 'accept' }))); }
   finally { await chmod(proposals, 0o755); await chmod(pointer, 0o644); }
   const stored = await store.contract(contract.id);
   assert.equal('applying' in stored, false, 'the record saved afterwards does not claim an acceptance in progress');
@@ -876,7 +877,7 @@ async function halfApplied(context) {
 
 test('a half-applied acceptance is settled before a later decision, so accepting again cannot make it permanent', async (context) => {
   const { store, first, firstFile, contract } = await halfApplied(context);
-  await assert.rejects(() => store.decideChanges(first, contract.id, { decision: 'accept' }), /No pending change/);
+  await assert.rejects(async () => store.decideChanges(first, contract.id, await approve(store, first, contract.id, { decision: 'accept' })), /No pending change/);
   assert.equal(await readFile(firstFile, 'utf8'), FIRST, 'the piece is restored, not left holding the proposed text');
   const settled = await store.contract(contract.id);
   assert.equal(settled.changes[0].status, 'failed'); assert.equal('applying' in settled, false);
@@ -889,7 +890,7 @@ test('a half-applied acceptance is settled before a newer proposal supersedes it
   assert.equal((await store.contract(contract.id)).changes[0].status, 'failed', 'settled, then nothing left to supersede');
 
   const again = await halfApplied(context);
-  await assert.rejects(() => again.store.revertChanges(again.contract.id), { code: 'NOTHING_TO_REVERT' });
+  await assert.rejects(async () => again.store.revertChanges(again.contract.id, await approveRevert(again.store, again.contract.id, {})), { code: 'NOTHING_TO_REVERT' });
   assert.equal(await readFile(again.firstFile, 'utf8'), FIRST);
 });
 
@@ -922,7 +923,7 @@ test('accepting three pieces with a failure on the second leaves all three uncha
   const section = graph.book.sections[0];
   const { sources } = await store.scopeContext(section.id);
   const { changeSet } = await store.createChangeSet(section.id, { changes: graph.readingOrder.map((nodeId) => ({ nodeId, source: `# Replaced ${nodeId}\n` })) }, sources);
-  const decided = await store.decideChanges(section.id, changeSet.id, { decision: 'accept' });
+  const decided = await store.decideChanges(section.id, changeSet.id, await approve(store, section.id, changeSet.id, { decision: 'accept' }));
   assert.deepEqual(decided.changes.map((change) => change.status), ['failed', 'failed', 'failed']);
   for (const [name, content] of Object.entries(files)) assert.ok((await readFile(path.join(root, 'manuscript', '01', `${name}.md`))).equals(Buffer.from(content)), `${name} unchanged`);
 });
@@ -937,9 +938,9 @@ test('every scope is offered the outline, the settings in force and relevant app
   // A section override and three accepted changes at different levels.
   await store.saveDesign({ sections: { [sectionOf(first).folder]: { fontSize: '10pt', leading: '12pt' } } });
   const inPiece = await propose(store, first, `${FIRST}\nAccepted in the piece.\n`);
-  await store.decideChanges(first, inPiece.id, { decision: 'accept' });
+  await store.decideChanges(first, inPiece.id, await approve(store, first, inPiece.id, { decision: 'accept' }));
   const otherPiece = await propose(store, second, `${SECOND}\nAccepted elsewhere.\n`);
-  await store.decideChanges(second, otherPiece.id, { decision: 'accept' });
+  await store.decideChanges(second, otherPiece.id, await approve(store, second, otherPiece.id, { decision: 'accept' }));
   const rejected = await propose(store, first, `${FIRST}\nRejected.\n`);
   await store.decideChanges(first, rejected.id, { decision: 'reject' });
   const current = await store.graph({ refresh: true });
@@ -977,12 +978,12 @@ test('approved context keeps requests in their own conversation, skips reverted 
   // A section conversation accepts a change whose request quotes text.
   const { sources } = await store.scopeContext(section.id);
   const { changeSet: quoted } = await store.createChangeSet(section.id, { changes: [{ nodeId: first, source: `${FIRST}\nQuoted.\n` }] }, sources, { request: 'Make it echo "SECRET LINE" from elsewhere.' });
-  await store.decideChanges(section.id, quoted.id, { decision: 'accept' });
+  await store.decideChanges(section.id, quoted.id, await approve(store, section.id, quoted.id, { decision: 'accept' }));
   // A section layout change, and a piece change that is then rolled back.
   const { changeSet: layout } = await proposeLayout(store, section.id, { set: { opensRecto: true } });
-  await store.decideChanges(section.id, layout.id, { decision: 'accept' });
+  await store.decideChanges(section.id, layout.id, await approve(store, section.id, layout.id, { decision: 'accept' }));
   const reverted = await propose(store, first, `${(await store.node(first)).source}\nUndone.\n`);
-  await store.decideChanges(first, reverted.id, { decision: 'accept' }); await store.revertChanges(reverted.id);
+  await store.decideChanges(first, reverted.id, await approve(store, first, reverted.id, { decision: 'accept' })); await store.revertChanges(reverted.id, await approveRevert(store, reverted.id, {}));
   const current = await store.graph({ refresh: true });
 
   const forSection = (await store.hierarchy(await store.scope(section.id), current)).contracts.entries;
@@ -1169,7 +1170,7 @@ test('a localized edit to a long piece is proposed without the whole piece, and 
   assert.deepEqual(change.lines, { before: 1201, after: 1201, added: 2, removed: 2 });
   assert.deepEqual(await readFile(file), original, 'nothing is written before acceptance');
 
-  await store.decideChanges(node, changeSet.id, { decision: 'accept' });
+  await store.decideChanges(node, changeSet.id, await approve(store, node, changeSet.id, { decision: 'accept' }));
   const written = await readFile(file);
   const expected = Buffer.from(text.replace(edits[0].find, edits[0].replace).replace(edits[1].find, edits[1].replace));
   assert.deepEqual(written, expected);
@@ -1179,7 +1180,7 @@ test('a localized edit to a long piece is proposed without the whole piece, and 
   assert.deepEqual(written.subarray(0, firstSpan), original.subarray(0, firstSpan), 'the byte-order mark and every line before the first edit are untouched');
   assert.deepEqual(written.subarray(written.length - (original.length - lastSpanEnd)), original.subarray(lastSpanEnd), 'every byte after the last edit is untouched');
 
-  await store.revertChanges(changeSet.id);
+  await store.revertChanges(changeSet.id, await approveRevert(store, changeSet.id, {}));
   assert.deepEqual(await readFile(file), original, 'rollback restores the exact prior bytes');
 });
 
@@ -1212,7 +1213,7 @@ test('an anchored edit keeps a piece’s mixed line endings outside its span', a
   await store.updateNode(first, mixed, node.hash);
   const { sources } = await store.scopeContext(first);
   const { changeSet } = await store.createChangeSet(first, { changes: [{ nodeId: first, edits: [{ find: 'Last.', replace: 'Last of all.' }] }] }, sources);
-  await store.decideChanges(first, changeSet.id, { decision: 'accept' });
+  await store.decideChanges(first, changeSet.id, await approve(store, first, changeSet.id, { decision: 'accept' }));
   // A whole-piece reply would have been converted to CRLF throughout; anchored edits touch only their span.
   assert.equal(await readFile(firstFile, 'utf8'), '# First\r\n\r\nOne line,\n  one indented — with Unicode.\r\nLast of all.\n');
 });
@@ -1223,7 +1224,7 @@ test('an anchored edit is stale, and writes nothing, once the piece changes afte
   const { changeSet } = await store.createChangeSet(first, { changes: [{ nodeId: first, edits: [{ find: 'One line,', replace: 'A single line,' }] }] }, sources);
   const byHand = `${FIRST}Added by hand.\n`;
   await store.updateNode(first, byHand, sources[0].hash);
-  const decided = await store.decideChanges(first, changeSet.id, { decision: 'accept' });
+  const decided = await store.decideChanges(first, changeSet.id, await approve(store, first, changeSet.id, { decision: 'accept' }));
   assert.equal(decided.changes[0].status, 'stale');
   assert.equal(await readFile(firstFile, 'utf8'), byHand, 'the author’s edit is not overwritten, even though the anchor text is still present');
 });
@@ -1238,7 +1239,7 @@ test('anchored edits to several pieces form one contract that is accepted all-or
   ] }, sources);
   assert.deepEqual(dropped.map((entry) => entry.reason), ['Only one change per node is kept.']);
   assert.deepEqual(changeSet.changes.map((change) => change.nodeId), [first, second]);
-  await store.decideChanges(section.id, changeSet.id, { decision: 'accept' });
+  await store.decideChanges(section.id, changeSet.id, await approve(store, section.id, changeSet.id, { decision: 'accept' }));
   assert.equal((await store.node(first)).source, FIRST.replace('One line,', 'One line, revised,'));
   assert.equal((await store.node(second)).source, SECOND.replace('Two.', 'Two, revised.'));
 });
