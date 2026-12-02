@@ -3,27 +3,23 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { launchBrowser, page } from './browser/devtools.mjs';
+import { fixtureEnv, fixtureRequest, fixtureRevision } from './local-fixture.mjs';
 
 const suite = fileURLToPath(new URL('../..', import.meta.url));
 const { values } = parseArgs({ options: { 'igor-root': { type: 'string' }, picker: { type: 'boolean' } } });
 assert.ok(values['igor-root'], 'Pass --igor-root with the Igor Python candidate checkout.');
 const igor = path.resolve(values['igor-root']);
 const python = (root) => path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-const sha = (root) => {
-  const result = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
-  assert.equal(result.status, 0, 'Could not establish the tested revision.');
-  return result.stdout.trim();
-};
-const isolated = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^STEX_/i.test(name)));
+const revisions = { suite: fixtureRevision(suite), igor: fixtureRevision(igor) };
+assert.notEqual(revisions.suite, revisions.igor, 'Use separate Suite and Igor checkouts.');
 for (const root of [suite, igor]) {
-  const sync = spawnSync('uv', ['sync', '--locked'], { cwd: root, env: isolated, stdio: 'inherit' });
+  const sync = spawnSync('uv', ['sync', '--locked'], { cwd: root, stdio: 'inherit' });
   assert.equal(sync.status, 0, 'uv sync --locked failed.');
 }
 
@@ -50,12 +46,8 @@ const checks = [];
 const children = [];
 const scratch = await mkdtemp(path.join(os.tmpdir(), 'stex-project-directory-'));
 
-async function request(url, options = {}) {
-  return fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000), ...options });
-}
-
 async function start(name, executable, args, cwd, environment, probe, expected = 200) {
-  const child = spawn(executable, args, { cwd, stdio: 'inherit', env: { ...isolated, ...environment } });
+  const child = spawn(executable, args, { cwd, stdio: 'inherit', env: { ...fixtureEnv, ...environment } });
   children.push(child);
   let spawnError;
   child.once('error', (error) => { spawnError = error; });
@@ -63,7 +55,7 @@ async function start(name, executable, args, cwd, environment, probe, expected =
   while (Date.now() < deadline) {
     if (spawnError) throw spawnError;
     assert.equal(child.exitCode, null, `${name} exited during startup.`);
-    const result = await request(`${address(name)}${probe}`, { signal: AbortSignal.timeout(1_000) }).catch(() => null);
+    const result = await fixtureRequest(`${address(name)}${probe}`, { signal: AbortSignal.timeout(1_000) }).catch(() => null);
     if (result) await result.body?.cancel();
     if (result?.status === expected) return child;
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -91,20 +83,8 @@ const startNode = (environment = {}) => start('node', process.execPath, ['server
   STEX_INFERENCE_SHARED_SECRET: inferenceToken, ...environment,
 }, '/igor/api/session', 401);
 function publicRequest(route, { method = 'GET', headers = {}, body } = {}) {
-  return new Promise((resolve, reject) => {
-    const outgoing = http.request(`${address('pantheon')}${route}`, {
-      method, agent: false, signal: AbortSignal.timeout(10_000),
-      headers: { host: new URL(server).host, 'cf-connecting-ip': '192.0.2.10', ...headers },
-    }, async (incoming) => {
-      try {
-        const parts = [];
-        for await (const part of incoming) parts.push(part);
-        const bytes = parts.length ? Buffer.concat(parts) : null;
-        resolve(new Response(bytes, { status: incoming.statusCode, headers: incoming.headers }));
-      } catch (error) { reject(error); }
-    });
-    outgoing.once('error', reject);
-    outgoing.end(body);
+  return fixtureRequest(`${address('pantheon')}${route}`, {
+    method, body, headers: { host: new URL(server).host, 'cf-connecting-ip': '192.0.2.10', ...headers },
   });
 }
 const sessionToken = token();
@@ -251,7 +231,7 @@ try {
   assert.deepEqual(await read(byron, '/projects/field-notes', 404), await read(byron, '/projects/unknown', 404));
   assert.deepEqual(await read(byron, '/resolve?name=the%20notebook'), await read(byron, '/resolve?name=unknown'));
   assert.equal((await read(ada, '/resolve?name=A&name=B', 400)).code, 'PROJECT_QUERY_INVALID');
-  const direct = await request(`${address('python')}/api/v1/directory/projects`, { headers: forged });
+  const direct = await fixtureRequest(`${address('python')}/api/v1/directory/projects`, { headers: forged });
   assert.equal(direct.status, 401);
   await direct.body?.cancel();
   checks.push('two-account isolation, forged headers refused, malformed queries refused');
@@ -319,7 +299,7 @@ try {
   }
   checks.push('opt-in rollback preserves the Node conversation entry point');
 
-  console.log(JSON.stringify({ result: 'PASS', suite: sha(suite), igor: sha(igor), checks }, null, 2));
+  console.log(JSON.stringify({ result: 'PASS', ...revisions, checks }, null, 2));
 } finally {
   await Promise.all(children.map(stop));
   await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

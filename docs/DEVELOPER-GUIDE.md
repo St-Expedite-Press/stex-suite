@@ -132,6 +132,10 @@ The development skills are maintained in `.agents/skills/` and linked from the
 engineering charters. The tools use Node and local inputs. `corepack pnpm test:gates`
 exercises them with disposable repositories and reports.
 
+The paired browser verifiers record both Git revisions and require checkout
+roots. Their fixture processes use isolated STEX settings and direct IPv4
+loopback requests.
+
 ## Integration and verification
 
 | Command | Purpose |

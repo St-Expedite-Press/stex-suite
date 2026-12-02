@@ -37,7 +37,8 @@ test('a timed-out book build waits for the compiler to close before removing its
   context.mock.method(fs, 'rm', (file, options) => {
     if (path.dirname(file) !== store.buildDirectory()) return remove(file, options);
     cleanupStarted = true;
-    return Promise.resolve();
+    assert.equal(options.maxRetries, 5);
+    return Promise.reject(Object.assign(new Error('Fixture cleanup refusal'), { code: 'EBUSY' }));
   });
   syncBuiltinESMExports();
   context.mock.timers.enable({ apis: ['setTimeout'] });
@@ -52,6 +53,7 @@ test('a timed-out book build waits for the compiler to close before removing its
     const result = await pending;
     assert.equal(result.ok, false);
     assert.match(result.error, /30-second build limit/);
+    assert.match(result.log, /could not remove the temporary compiler output/);
     assert.equal(cleanupStarted, true);
   } finally {
     compiler.emit('close', null);

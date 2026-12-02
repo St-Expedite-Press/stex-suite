@@ -276,8 +276,12 @@ export async function buildBook(store, { scopeId = 'book', mode = 'prefix' } = {
   const directory = path.join(store.buildDirectory(), `run-${Date.now()}-${randomUUID()}`);
   await mkdir(directory, { recursive: true }); await writeFile(path.join(directory, 'document.tex'), assembled.document, 'utf8');
   const result = await runLuaLaTex(directory);
+  const cleanup = () => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  if (!result.ok) {
+    await cleanup().catch(() => { result.log += '\nFrige could not remove the temporary compiler output.'; });
+    return result;
+  }
   try {
-    if (!result.ok) return result;
     const marks = await readFile(path.join(directory, 'document.tgmap'), 'utf8').catch(() => '');
     const compiled = paginationFromCompiler({ marks, log: result.log, units: assembled.units, pageOffset: assembled.numbering.startPage - 1 });
     const compiler = compilerFindings({ log: result.log, document: assembled.document, units: assembled.units });
@@ -287,5 +291,5 @@ export async function buildBook(store, { scopeId = 'book', mode = 'prefix' } = {
     // A verified book-order proof is the reference for later isolated page numbering.
     if (manifest.mode === 'prefix' && manifest.pagination.verified) await store.saveReferenceMap(manifest);
     return { ok: true, log: result.log, pageMap: manifest, targetScope: assembled.scope, includedNodeIds: assembled.includedNodeIds, sourceHashes: assembled.sourceHashes };
-  } finally { await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  } finally { await cleanup(); }
 }

@@ -45,13 +45,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { launchBrowser, page } from './browser/devtools.mjs';
+import { fixtureEnv, fixtureRequest, fixtureRevision } from './local-fixture.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { values } = parseArgs({ options: { out: { type: 'string' }, 'igor-root': { type: 'string' } } });
 const igorRoot = path.resolve(values['igor-root'] ?? path.join(root, 'stex-igor'));
 const python = path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const outDirectory = path.resolve(values.out ?? path.join(os.tmpdir(), 'stex-editorial-verification'));
-const childEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^STEX_/i.test(name)));
 const secret = 'verify-editorial-shared-secret-0123456789';
 const hawk = '# The Hawk\n\nOver the barley field at noon\n    the hawk turned once above the barley\nand Æthelflǣd watched it go.\n';
 const field = [
@@ -118,7 +118,7 @@ async function ready(url, child, name) {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`${name} exited early (${child.exitCode}).`);
-    try { if ((await fetch(url, { signal: AbortSignal.timeout(1_000) })).status < 500) return; } catch { /* not yet */ }
+    try { if ((await fixtureRequest(url, { signal: AbortSignal.timeout(1_000) })).status < 500) return; } catch { /* not yet */ }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   throw new Error(`${name} did not become ready at ${url}.`);
@@ -163,13 +163,9 @@ function stubGateway(seen) {
 
 /** Runs the acceptance workflow and exits non-zero on any failed check. */
 async function main() {
-  const revision = (directory) => {
-    const git = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: directory, encoding: 'utf8' });
-    if (git.status !== 0) throw new Error('The editorial verifier needs Suite and Igor Git checkouts.');
-    return git.stdout.trim();
-  };
-  const revisions = { suite: revision(root), igor: revision(igorRoot) };
-  const sync = spawnSync('uv', ['sync', '--frozen'], { cwd: root, env: childEnv, stdio: 'inherit' });
+  const revisions = { suite: fixtureRevision(root), igor: fixtureRevision(igorRoot) };
+  if (revisions.suite === revisions.igor) throw new Error('Use separate Suite and Igor checkouts.');
+  const sync = spawnSync('uv', ['sync', '--frozen'], { cwd: root, stdio: 'inherit' });
   if (sync.status !== 0 || !existsSync(python)) throw new Error('uv sync --frozen failed; the platform environment is unavailable.');
   if (spawnSync('lualatex', ['--version'], { stdio: 'ignore' }).status !== 0) throw new Error('LuaLaTeX is required: the proof must be real.');
   for (const tool of ['pdftotext', 'pdffonts']) {
@@ -195,7 +191,7 @@ async function main() {
   const logs = [];
   /** Starts a Node service from a directory with extra environment, keeping its output for diagnosis. */
   const node = (name, directory, env) => {
-    const child = spawn(process.execPath, ['server.mjs'], { cwd: path.resolve(root, directory), ...quiet, env: { ...childEnv, ...env } });
+    const child = spawn(process.execPath, ['server.mjs'], { cwd: path.resolve(root, directory), ...quiet, env: { ...fixtureEnv, ...env } });
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => logs.push(`[${name}] ${chunk}`));
     return child;
   };
@@ -204,7 +200,7 @@ async function main() {
     inference: node('inference', path.join(igorRoot, 'services/inference'), { STEX_INFERENCE_PORT: String(ports.inference), STEX_INFERENCE_SHARED_SECRET: secret, STEX_INFERENCE_STATE_DIR: path.join(data, 'inference'), STEX_INFERENCE_CATALOG_URL: 'off',
       STEX_HERMES_TRANSPORT: 'remote', STEX_HERMES_URL: origin('gateway'), STEX_HERMES_API_KEY: 'verify-stub-gateway-key', STEX_HERMES_ISOLATION: 'verified', STEX_HERMES_TOOL_POLICY: 'conversational-only' }),
     igor: node('igor', path.join(igorRoot, 'apps/igor'), { STEX_IGOR_PORT: String(ports.igor), STEX_IGOR_DATA_DIR: path.join(data, 'igor'), STEX_INFERENCE_URL: origin('inference'), STEX_INFERENCE_SHARED_SECRET: secret, STEX_FRIGE_URL: origin('frige') }),
-    platform: spawn(python, ['-m', 'stex'], { cwd: root, ...quiet, env: { ...childEnv, STEX_PLATFORM_PORT: String(ports.platform), STEX_FRIGE_URL: origin('frige'), STEX_SEAXNEAT_URL: origin('seaxneat'), STEX_KNOWLEDGE_DATA_DIR: path.join(data, 'knowledge'), STEX_WORKSPACE_DATA_DIR: path.join(data, 'workspaces'), STEX_PROJECTS_DATA_DIR: path.join(data, 'projects') } }),
+    platform: spawn(python, ['-m', 'stex'], { cwd: root, ...quiet, env: { ...fixtureEnv, STEX_PLATFORM_PORT: String(ports.platform), STEX_FRIGE_URL: origin('frige'), STEX_SEAXNEAT_URL: origin('seaxneat'), STEX_KNOWLEDGE_DATA_DIR: path.join(data, 'knowledge'), STEX_WORKSPACE_DATA_DIR: path.join(data, 'workspaces'), STEX_PROJECTS_DATA_DIR: path.join(data, 'projects') } }),
     pantheon: node('pantheon', 'apps/pantheon', { STEX_PANTHEON_PORT: String(ports.pantheon), STEX_IGOR_URL: origin('igor'), STEX_FRIGE_URL: origin('frige'), STEX_SEAXNEAT_URL: origin('seaxneat'), STEX_PLATFORM_URL: origin('platform'), STEX_KNOWLEDGE_DATA_DIR: path.join(data, 'pantheon-knowledge') }),
   };
   const failures = [];
