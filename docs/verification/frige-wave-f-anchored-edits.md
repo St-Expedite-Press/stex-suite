@@ -144,8 +144,9 @@ for stex-igor is a production release.
     `stex-igor-c5af494971a8` in production as generation 14, after the
     install script's two consecutive health checks; the script restores the
     previous release when they fail.
-  - The workflow's last step, reading `/opt/stex/current/RELEASE.json`
-    over IAP SSH, failed with `Permission denied (publickey)`, so the run
+  - The workflow's last step, reading the installed release record over
+    the operator's private access path, failed with `Permission denied
+    (publickey)`, so the run
     is marked failed. That step never read a different release; it could
     not connect.
 - **Checked from outside:**
@@ -154,8 +155,8 @@ for stex-igor is a production release.
     error.
 
   The active commit on the VM was not read back after the install.
-  Confirming it is an owner step: read `/opt/stex/ACTIVE.json` on the VM,
-  or re-run the workflow, which reinstalls the same generation.
+  Confirming it is an owner step: read the active release record on the VM
+  (path in the private runbook), or re-run the workflow, which reinstalls the same generation.
 - **Not done:** no paid live turn. No `apply-igor-profile.sh` or Hermes
   restart either; neither is needed, because the change is in the
   inference service only.

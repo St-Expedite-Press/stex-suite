@@ -87,10 +87,14 @@ place its D-035–D-037 entries before D-038. That is a one-hunk conflict.
 **Before any public push:** verify the pushed branch's entire history with
 `git log --all-match -p` or `git rev-list` plus `git ls-tree` over every
 commit. It must hold neither handbook file and no newly private material.
-Note that `main` already tracks the VM name or Igor hostname in 7 files
-under `docs/verification/`, `protocol/igor/README.md` and
-`scripts/verify/verify-editorial-live.mjs`. Those predate D-038 and need
-the owner's decision before a public push.
+H0.7 (local, 2026-12-01) removed the VM, project, bucket and region
+identifiers, the host paths and the access steps from the 7 files that
+named them. The rollout ledger and the live verifier moved to the private
+Igor repository (Igor `ddcc4c5`). Public entry URLs stay. **Earlier
+commits still hold that text, and history is kept as decided.** A public
+push therefore publishes it unless the owner decides otherwise. Eleven other
+verification reports and the developer guide still mention IAP access or
+host paths. They are outside H0.7's scope and listed for review.
 
 ## Gap ledger: target against the current tree
 
@@ -133,7 +137,7 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 | H2.3 | Explicit Apply for A1–A3 and B1–B2, owner-approved scope. Suite `ac8f96a` and `bc050cc`; Igor skills `e8a5d4c` (worktree `stex-wt/h2-3-apply/stex-igor`, base `37368dc`). Tests R1–R4 and R7–R11 pass, and all fail on `d464c5b`. `verify:editorial` passes ([evidence](../verification/h2.3-apply-path-map.md#implementation-and-evidence-2026-12-01)) | MVP-40–MVP-46 | Owner review | REVIEW |
 | H2.4 | Bind piece-history restore (`restoreRevision`) to the author's explicit Apply | MVP-45 | H2.3 | READY |
 | H2.5 | House-style branch: put imports A4 and A5 under staged review and Apply (R5, R6), paired with the Igor validator change, before that branch merges | MVP-40 | H2.3; the owner's hand-off of the uncommitted Igor edits | BLOCKED |
-| H0.7 | Public references: proposed public-safe edits to the 7 files that name VM or deployment details. Proposal only, history kept | — | Owner review of the proposal | REVIEW |
+| H0.7 | Public references: rollout ledger and live verifier moved to private stex-igor (Igor `ddcc4c5`, branch `program/private-ops-move`, base `37368dc`, new runbook `docs/operations/suite-verification-access.md`). Public reports keep verdicts and pointers; the suite script points at the Igor copy (resolves once the pin moves). History kept | — | Owner review of the paired diff | REVIEW |
 | H3.1 | Suite graph reads: discover, search, traverse, resolve | MVP-21, MVP-73 | H1.2 | BLOCKED |
 | H3.2 | Mediated Knowledge retrieval; trace of retrieval before selection | MVP-20–MVP-26 | H3.1, H1.3 | BLOCKED |
 | H3.3 | Deterministic Frige tooling selector | MVP-27 | H3.2 | BLOCKED |

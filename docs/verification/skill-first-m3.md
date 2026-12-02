@@ -110,7 +110,7 @@ passed:
 The first two runs are recorded below.
 
 The run used the production `hermes-igor` gateway (Hermes `e76fbd80`, model
-`x-ai/grok-4.7` via OpenRouter) through an IAP tunnel, with the candidate M3
+`x-ai/grok-4.7` via OpenRouter) through the operator's private tunnel, with the candidate M3
 code running locally.
 
 - **Preflight: PASS.** It checked:
@@ -172,111 +172,29 @@ code running locally.
 - **Still open.** The confirming end-to-end undo through the live model
   has not run yet.
 
-`scripts/verify/verify-editorial-live.mjs` repeats the workflow with natural
-prompts that name no blocks, operations or ids: set up the Fletcher book for
-revision, a distractor question (expecting no operation), tighten one line
-and show a proof, then undo. It runs the pinned Hermes v0.23.4 (built from
-`git archive`) in a non-root, capability-free, read-only container with the
-real `apply-hermes-profile.sh` settings and empty toolsets, read back before
-any turn, behind the real inference service. Assertions are on Frige's state:
-the changed lines, indentation, journal grant role, current proof and the
-restored bytes and hash. The model's emitted operations are recorded per
-turn. Failures are reported, never retried.
+The live-model verifier repeats the workflow with natural prompts that name
+no blocks, operations or ids:
 
-Two routes exist. **Remote gateway is the owner-chosen route.** The local-container
-route below it is kept for runs that must not touch the VM.
+1. set up the Fletcher book for revision;
+2. a distractor question, which should produce no operation;
+3. tighten one line and show a proof;
+4. undo.
 
-### Remote gateway (`--remote-gateway`)
+Every step is asserted on the owner's state (Frige source, hash, proof),
+never on the model's text. It is owner-run, paid and bounded, with two
+routes:
 
-The candidate M3 code runs locally (disposable Igor, Frige, platform API,
-Pantheon and a local copy of the inference service). The existing VM is used
-only for model inference: an authenticated IAP SSH tunnel to the loopback
-`hermes-igor` gateway (`stex-inference-01`, Hermes `e76fbd80` per the
-runbook). The production inference service is not involved. The production
-OpenRouter key stays on the VM; the harness never reads, prints or copies it.
+- the production `hermes-igor` gateway, reached through the operator's
+  private tunnel, so the production key never leaves the VM;
+- a local disposable container of the pinned Hermes, with an OpenRouter key
+  limited to at most $5.
 
-```
-corepack pnpm verify:editorial-live --remote-gateway --dry-run
-corepack pnpm verify:editorial-live --remote-gateway --out <directory>
-corepack pnpm verify:editorial-live --remote-gateway --run --accept-bound <dollars> --max-spend 1 --out <directory>
-```
-
-1. `--dry-run` prints every planned command with secrets redacted and runs nothing.
-2. Without `--run` it stops after the pre-flight (no model call) and prints
-   `PRE-FLIGHT PASS|FAIL` and the enforced upper bound.
-3. `--run` needs `--accept-bound` at least that bound, then runs the scenario
-   (`--max-spend` above 0 and at most 2, default 1; 10 model turns at most).
-
-What each pre-flight check proves:
-
-| Check | Proves |
-| --- | --- |
-| One SSH reads `STEX_HERMES_URL` and `STEX_HERMES_API_KEY` from `/etc/stex/inference.env` (only those two lines come back) | The URL is exactly `http://127.0.0.1:8642`; the key is held in memory and passed to the local inference service through its environment only |
-| `GET /health` through the tunnel | The tunnel and gateway are up |
-| Authenticated `GET /v1/models` | The key is accepted and the answer has the expected shape |
-| `GET /v1/toolsets` | No toolset is enabled on the API server |
-| Read-only `hermes -p igor config get` as the `hermes` user | `platform_toolsets.cli` and `.api_server` are `[]`; `memory.memory_enabled`, `memory.user_profile_enabled` and `auxiliary.background_review.enabled` are false; the model is Grok on OpenRouter. `platform_toolsets.cron` is recorded as observed only (it may be unset until the profile is re-applied); the harness never creates jobs |
-| Spend read on the VM (`/opt/node/bin/node` or curl reading the igor profile key there) | The key's limit and usage as numbers; the key is never transferred. A key with no limit is reported, not refused |
-| Keyless public OpenRouter catalog | The per-token price of the configured model, used for the bound |
-
-**Enforced upper bound.** The local counting proxy sits between the local
-inference service and the tunnel and refuses anything outside the bound: more
-than 10 turns, a body above `96,000 + 40,000` bytes, `max_tokens` above 5,000,
-any tool list, a model other than the priced one(s), a gateway path outside
-`POST /v1/chat/completions|responses` and `GET /health, /v1/health, /v1/models,
-/v1/toolsets`, and a session id that already exists on the gateway. The bound
-is the sum over requests k=1..10 of `(k bodies + (k-1) maximum replies)` input
-tokens times the prompt price, plus the maximum output times the completion
-price, times 1.25, plus a flat $0.05 for Hermes's own auxiliary calls. Tokens
-are bounded by bytes, and session history is assumed to grow. The auxiliary
-allowance is the one part that is estimated, not enforced. The post-turn spend
-read is an additional check, not a ceiling. The bound is deliberately
-pessimistic and may exceed `--max-spend`.
-
-**What a run touches on production.** New Hermes session rows in the igor
-profile, deleted afterwards (each `DELETE /api/sessions/<id>`, one retry after
-a 409, then `GET` must answer 404; the count is in `report.json`); gateway
-logs containing the synthetic prompts and replies; spend on the production key.
-To get there, it uses SSH access to the VM:
-
-- one root `sudo` read of `/etc/stex/inference.env`, for the gateway URL
-  and key;
-- `sudo -u hermes` reads of the profile configuration;
-- the spend read, run on the VM itself;
-- an IAP tunnel to `127.0.0.1:8642`.
-
-The first `gcloud compute ssh` from a workstation may also add that user's
-SSH key to the project or instance metadata. Beyond that, a run does not
-touch production conversations, projects, knowledge, profiles or scheduled
-jobs, and its proxy reaches no other gateway endpoint. If a run is
-interrupted, `--cleanup-prefix` takes the full session ids printed by the
-harness or kept in its report, and deletes only an exact match. No Knowledge or Frige gateway
-is configured, so only `igor` is used. `report.json` is labelled
-`transport: remote-vm-gateway`, with the Hermes revision (the runbook
-constant, not read from the VM) and the finding that the production inference
-service was not involved.
-
-Unresolved risks: the gateway key is held transiently in workstation memory
-(never on disk, in argv or logs); a production user's turn may queue behind a
-test turn; the Hermes revision is the runbook's, not read live; IAP SSH needs
-the owner's gcloud login and sudo on the VM.
-
-### Local container route
-
-1. Create an OpenRouter key with a credit limit of at most $5. Save one line
-   `OPENROUTER_API_KEY=...` in a file outside the repository, for example
-   `%USERPROFILE%.stexlive-acceptance.env`.
-2. `corepack pnpm verify:editorial-live --key-file <path> --out <directory>`
-   (`--trials` up to 3; `--max-spend` defaults to $1).
-3. Read `report.json` and the `turn-NN-*.txt` files in the output directory.
-
-Safeguards: it refuses a key file inside the repository, a key with no limit
-or a limit above $5; it counts model turns at a proxy and stops at 10; it
-stops when measured spend passes `--max-spend`; the only direct provider
-call is the read-only OpenRouter key-info request. The key never appears in
-output. Limits: one run is a sample, not a reliability estimate; the
-container is local, not the VM; Docker's bridge cannot restrict egress by
-hostname. Record the dated result here when it has run.
+Since 2026-12-01 (D-038, task H0.7) the verifier, its pre-flight checks and
+its production access procedure live in the private Igor repository:
+`scripts/verify/verify-editorial-live.mjs` and the private Igor repository's `docs/operations/suite-verification-access.md`. The production VM
+target there is operator configuration, never source. Since H2.3 the
+verifier applies the model's proposal and undo as the author would. A reply
+alone writes nothing. The live run under that flow has not been repeated.
 
 ## Limits
 
