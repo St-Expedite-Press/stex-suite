@@ -83,8 +83,10 @@ Projects come from `GET /igor/api/directory/v1/projects` using the
 [Suite directory contract](../../protocol/platform/README.md#project-directory-v1).
 Recent conversations come from Igor's existing
 [conversation list](../../protocol/igor/README.md#endpoints) and show up to eight
-unarchived entries. A project opens an explicitly selected linked book in
-Frige, which checks its own access. The picker stores no project association.
+unarchived entries. Select a linked book to open it in Frige, which checks
+its own access. **Start with Igor** opens a conversation for that book through
+`POST /igor/api/directory/v1/start`. Igor checks the project and records the
+association. A retry uses the same request key for the selected book.
 
 In hosted mode the existing Igor password sign-in returns to `/home/` through
 the fixed `/igor/picker` route. **Command center** opens `/command-center/`.

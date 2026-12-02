@@ -19,11 +19,18 @@
 }
 a.picker-row:hover { background: var(--stex-surface-hover); text-decoration: underline; }
 .picker-row-title { font: 500 19px / 1.3 var(--stex-font-serif); }
-.picker-book-links { display: grid; }
-.picker-book-links a {
+.picker-book-links { display: grid; gap: var(--stex-space-2); }
+.picker-book-links a, .picker-row > a {
   display: flex;
   align-items: center;
   min-height: var(--stex-control-height);
   width: fit-content;
   color: var(--stex-text);
+}
+
+.picker-start {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--stex-space-2);
 }

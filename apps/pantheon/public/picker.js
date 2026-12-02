@@ -5,13 +5,14 @@
 
 const PROJECTS = '/igor/api/directory/v1/projects';
 const CONVERSATIONS = '/igor/api/conversations';
+const START = '/igor/api/directory/v1/start';
 const MAX_REPLY_BYTES = 4_000_000;
 const RECENT_LIMIT = 8;
 const PROJECT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const BOOK_REF = /^stex:\/\/frige\/project\/([a-z0-9][a-z0-9-]{0,62})$/;
 const CONVERSATION_ID = /^[a-z0-9]{12}$/;
 
-/** @typedef {{ title: string, href?: string, books?: string[], note?: string }} PickerRow */
+/** @typedef {{ title: string, href?: string, projectId?: string, books?: string[], note?: string }} PickerRow */
 
 /**
  * Builds picker entries from Suite's authorized list. Only known Frige book
@@ -38,10 +39,13 @@ export function projectRows(data, frigeActive) {
       const match = BOOK_REF.exec(resource.ref);
       if (match?.[0] === resource.ref) books.add(match[1]);
     }
-    if (frigeActive && books.size === 1) {
-      return { title: project.title, href: bookHref([...books][0]) };
+    if (frigeActive && books.size) {
+      const selected = [...books];
+      return {
+        title: project.title, projectId: project.id, books: selected,
+        ...(selected.length === 1 ? { href: bookHref(selected[0]) } : {}),
+      };
     }
-    if (frigeActive && books.size > 1) return { title: project.title, books: [...books] };
     return { title: project.title, note: books.size ? 'Frige is unavailable on this host.' : 'No linked Frige book.' };
   });
 }
@@ -59,9 +63,9 @@ export function conversationRows(data) {
   }
   return data.conversations.filter((conversation) => !conversation.archived).slice(0, RECENT_LIMIT)
     .map((conversation) => {
-      if (typeof conversation.id !== 'string' || conversation.id.length !== 12 || !CONVERSATION_ID.test(conversation.id)
-        || !validTitle(conversation.title, 120)) throw new Error('Invalid conversation.');
-      return { title: conversation.title, href: `/igor/c/${conversation.id}` };
+      const href = conversationHref(conversation.id);
+      if (!href || !validTitle(conversation.title, 120)) throw new Error('Invalid conversation.');
+      return { title: conversation.title, href };
     });
 }
 
@@ -85,17 +89,33 @@ function bookHref(book) {
 }
 
 /**
- * Reads one bounded answer from Igor. A redirect, timeout or error leaves the
- * panel in its retryable state.
+ * Builds Igor's conversation URL from a validated identifier.
+ * @param {unknown} id Igor conversation ID from an owner reply.
+ * @returns {string | null} Same-origin conversation route or a refusal.
+ */
+function conversationHref(id) {
+  return typeof id === 'string' && id.length === 12 && CONVERSATION_ID.test(id) ? `/igor/c/${id}` : null;
+}
+
+/**
+ * Requests one bounded answer from Igor. A redirect, timeout or error leaves
+ * the initiating control retryable.
  * @param {string} endpoint One of the fixed Igor routes.
+ * @param {object} [body] The explicit project conversation start, when supplied.
  * @returns {Promise<unknown>} Decoded JSON.
  */
-async function readJson(endpoint) {
-  const response = await fetch(endpoint, {
-    cache: 'no-store', credentials: 'same-origin', redirect: 'error',
-    headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5_000),
-  });
-  if (!response.ok || !response.body) throw new Error('Igor data unavailable.');
+async function requestJson(endpoint, body) {
+  const headers = { accept: 'application/json' };
+  const options = { cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(5_000), headers };
+  if (body) {
+    headers['content-type'] = 'application/json';
+    options.method = 'POST';
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(endpoint, options);
+  if (!response.ok || !response.body || (body && ![200, 201].includes(response.status))) {
+    throw new Error('Igor data unavailable.');
+  }
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let bytes = 0;
@@ -115,18 +135,69 @@ async function readJson(endpoint) {
 }
 
 /**
+ * Adds a per-book conversation entry. Losing the answer can occur after Igor
+ * saved it, so retries reuse the key only for this exact selection.
+ * @param {Document} document The document that owns the controls.
+ * @param {string} projectId The Suite project ID.
+ * @param {string} book The selected Frige book ID.
+ * @param {string} title The project title for the accessible action name.
+ * @param {(endpoint: string, body?: object) => Promise<unknown>} request The Igor request.
+ * @param {(route: string) => void} navigate Opens a verified response route.
+ * @returns {HTMLDivElement} The action and its live status.
+ */
+function startWithIgor(document, projectId, book, title, request, navigate) {
+  const action = document.createElement('div');
+  action.className = 'picker-start';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'stex-button stex-button--secondary';
+  button.textContent = 'Start with Igor';
+  button.setAttribute('aria-label', `Start with Igor on ${title}`);
+  const status = document.createElement('span');
+  status.className = 'stex-meta';
+  status.setAttribute('role', 'status');
+  action.append(button, status);
+
+  let idempotencyKey;
+  let pending = false;
+  button.addEventListener('click', async () => {
+    if (pending) return;
+    pending = true;
+    button.setAttribute('aria-disabled', 'true');
+    status.textContent = 'Opening conversation?';
+    try {
+      idempotencyKey ??= globalThis.crypto.randomUUID();
+      const reply = await request(START, { projectId, bookRef: `stex://frige/project/${book}`, idempotencyKey });
+      const route = conversationHref(reply?.conversation?.id);
+      if (!route || route !== reply.route) throw new Error('Invalid conversation route.');
+      navigate(route);
+    } catch {
+      status.textContent = 'Conversation could not be opened. Try again.';
+      button.textContent = 'Retry with Igor';
+      button.setAttribute('aria-label', `Retry with Igor on ${title}`);
+      button.removeAttribute('aria-disabled');
+      pending = false;
+    }
+  });
+  return action;
+}
+
+/**
  * Builds one inert list entry. When a project has several books, the person
- * picks a link explicitly.
+ * picks an action for a specific book.
  * @param {Document} document The document that owns the panel.
  * @param {PickerRow} row A validated picker entry.
+ * @param {(endpoint: string, body?: object) => Promise<unknown>} request The Igor request.
+ * @param {(route: string) => void} navigate Opens a verified response route.
  * @returns {HTMLLIElement} The list item.
  */
-function rowItem(document, row) {
+function rowItem(document, row, request, navigate) {
   const item = document.createElement('li');
-  const content = document.createElement(row.href ? 'a' : 'div');
+  const content = document.createElement(row.href && !row.books ? 'a' : 'div');
   content.className = 'picker-row';
-  if (row.href) content.href = row.href;
-  const title = document.createElement('span');
+  if (row.href && !row.books) content.href = row.href;
+  const title = document.createElement(row.href && row.books ? 'a' : 'span');
+  if (row.href && row.books) title.href = row.href;
   title.className = 'picker-row-title';
   title.textContent = row.title;
   content.append(title);
@@ -140,10 +211,14 @@ function rowItem(document, row) {
     const books = document.createElement('div');
     books.className = 'picker-book-links';
     for (const book of row.books) {
-      const link = document.createElement('a');
-      link.href = bookHref(book);
-      link.textContent = `Open book ${book}`;
-      books.append(link);
+      if (!row.href) {
+        const link = document.createElement('a');
+        link.href = bookHref(book);
+        link.textContent = `Open book ${book}`;
+        books.append(link);
+      }
+      const actionTitle = row.books.length === 1 ? row.title : `${row.title}, open ${book}`;
+      books.append(startWithIgor(document, row.projectId, book, actionTitle, request, navigate));
     }
     content.append(books);
   }
@@ -158,10 +233,11 @@ function rowItem(document, row) {
  * focused button.
  * @param {Element} panel The panel containing the heading, live status, rows and retry.
  * @param {{ endpoint: string, rows: (value: unknown) => PickerRow[], loading: string, empty: string, error: string }} options Display configuration.
- * @param {(endpoint: string) => Promise<unknown>} request The owner read.
+ * @param {(endpoint: string, body?: object) => Promise<unknown>} request The Igor request.
+ * @param {(route: string) => void} navigate Opens a verified response route.
  * @returns {Promise<void>} Settles after the initial result is rendered.
  */
-function loadPanel(panel, options, request) {
+function loadPanel(panel, options, request, navigate) {
   const status = panel.querySelector('[data-picker-status]');
   const list = panel.querySelector('[data-picker-rows]');
   const retry = panel.querySelector('[data-picker-retry]');
@@ -175,7 +251,7 @@ function loadPanel(panel, options, request) {
     status.textContent = options.loading;
     try {
       const rows = options.rows(await request(options.endpoint));
-      list.replaceChildren(...rows.map((row) => rowItem(panel.ownerDocument, row)));
+      list.replaceChildren(...rows.map((row) => rowItem(panel.ownerDocument, row, request, navigate)));
       list.hidden = rows.length === 0;
       status.textContent = rows.length ? '' : options.empty;
       if (panel.ownerDocument.activeElement === retry) panel.querySelector('h2').focus();
@@ -196,21 +272,22 @@ function loadPanel(panel, options, request) {
 /**
  * Loads each list independently from the existing same-origin Igor proxy.
  * @param {Element} root The picker list container.
- * @param {(endpoint: string) => Promise<unknown>} [request] The owner read.
+ * @param {(endpoint: string, body?: object) => Promise<unknown>} [request] The Igor request.
+ * @param {(route: string) => void} [navigate] Opens a verified response route.
  * @returns {Promise<void[]>} Both panels settle independently.
  */
-export function startPicker(root, request = readJson) {
+export function startPicker(root, request = requestJson, navigate = (route) => globalThis.location.assign(route)) {
   const frigeActive = root.dataset.frigeActive === 'true';
   return Promise.all([
     loadPanel(root.querySelector('[data-picker-projects]'), {
       endpoint: PROJECTS, rows: (data) => projectRows(data, frigeActive),
       loading: 'Loading projects?', empty: 'No accessible projects.', error: 'Projects could not be loaded.',
-    }, request),
+    }, request, navigate),
     loadPanel(root.querySelector('[data-picker-conversations]'), {
       endpoint: CONVERSATIONS, rows: conversationRows,
       loading: 'Loading recent conversations?', empty: 'No recent conversations.',
       error: 'Recent conversations could not be loaded.',
-    }, request),
+    }, request, navigate),
   ]);
 }
 

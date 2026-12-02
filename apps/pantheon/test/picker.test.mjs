@@ -29,13 +29,13 @@ test('only known valid Frige books receive links and multiple books require a ch
     { title: '<Fixture>', note: 'No linked Frige book.' },
   ]);
   assert.deepEqual(projectRows(directory([project([book, ...bad, book])]), true), [
-    { title: '<Fixture>', href: '/frige/?book=first-book' },
+    { title: '<Fixture>', projectId: 'fixture', books: ['first-book'], href: '/frige/?book=first-book' },
   ]);
   assert.deepEqual(projectRows(directory([project([book])]), false), [
     { title: '<Fixture>', note: 'Frige is unavailable on this host.' },
   ]);
   assert.deepEqual(projectRows(directory([project([book, resource('stex://frige/project/second-book')])]), true), [
-    { title: '<Fixture>', books: ['first-book', 'second-book'] },
+    { title: '<Fixture>', projectId: 'fixture', books: ['first-book', 'second-book'] },
   ]);
   assert.throws(() => projectRows(directory([{ ...project([book]), reference: 'stex://suite/project/other' }]), true),
     /Invalid project/);
@@ -124,9 +124,9 @@ test('loading, empty, error and retry stay independent and successful retry rest
   assert.equal(recent.status.textContent, 'No recent conversations.');
   requests[2].resolve(directory([project([resource('stex://frige/project/first-book')])]));
   await retried;
-  const [open] = projects.rows.children[0].children;
+  const [open] = projects.rows.children[0].children[0].children;
   assert.equal(open.href, '/frige/?book=first-book');
-  assert.equal(open.children[0].textContent, '<Fixture>');
+  assert.equal(open.textContent, '<Fixture>');
   assert.equal(projects.retry.hidden, true);
   assert.equal(view.document.activeElement, projects.heading);
 });
@@ -150,4 +150,68 @@ test('retrying a malformed conversation reply leaves a loaded project state inta
   assert.equal(open.href, '/igor/c/workingbook1');
   assert.equal(recent.retry.hidden, true);
   assert.equal(projects.status.textContent, 'No accessible projects.');
+});
+
+test('starting with Igor submits the selected book once and retries a lost answer with the same key', async () => {
+  const view = fixture();
+  const projects = view['[data-picker-projects]'];
+  const navigated = [];
+  const attempts = [];
+  const books = ['first-book', 'second-book'];
+  const request = (endpoint, body) => {
+    if (endpoint.endsWith('/projects')) {
+      return Promise.resolve(directory([project(books.map((book) => resource(`stex://frige/project/${book}`)))]));
+    }
+    if (endpoint.endsWith('/conversations')) return Promise.resolve({ conversations: [] });
+    assert.equal(endpoint, '/igor/api/directory/v1/start');
+    const result = Promise.withResolvers();
+    attempts.push({ body, ...result });
+    return result.promise;
+  };
+  await startPicker(view.root, request, (route) => navigated.push(route));
+
+  const [, links] = projects.rows.children[0].children[0].children;
+  const [openFirst, firstAction, openSecond, secondAction] = links.children;
+  assert.deepEqual([openFirst.href, openSecond.href], ['/frige/?book=first-book', '/frige/?book=second-book']);
+  const [first, status] = firstAction.children;
+  const [second] = secondAction.children;
+  assert.equal(first.textContent, 'Start with Igor');
+  assert.match(first.attributes.get('aria-label'), /first-book/);
+  assert.equal(attempts.length, 0, 'rendering creates no new conversations');
+  first.focus();
+  const lost = first.click();
+  await first.click();
+  assert.equal(attempts.length, 1);
+  assert.equal(status.textContent, 'Opening conversation?');
+  assert.equal(first.attributes.get('aria-disabled'), 'true');
+  const { idempotencyKey } = attempts[0].body;
+  assert.match(idempotencyKey, /^[a-zA-Z0-9_-]{8,80}$/);
+  assert.deepEqual(attempts[0].body, {
+    projectId: 'fixture', bookRef: 'stex://frige/project/first-book', idempotencyKey,
+  });
+  attempts[0].reject(new Error('Response lost.'));
+  await lost;
+  assert.equal(status.textContent, 'Conversation could not be opened. Try again.');
+  assert.equal(first.textContent, 'Retry with Igor');
+  assert.equal(first.attributes.has('aria-disabled'), false);
+  assert.equal(view.document.activeElement, first);
+
+  const mismatched = first.click();
+  assert.deepEqual(attempts[1].body, attempts[0].body);
+  attempts[1].resolve({ conversation: { id: 'fixturebook1' }, route: '/igor/c/fixturebook2' });
+  await mismatched;
+  assert.deepEqual(navigated, []);
+  assert.equal(first.textContent, 'Retry with Igor');
+  const retried = first.click();
+  assert.deepEqual(attempts[2].body, attempts[0].body);
+  attempts[2].resolve({ conversation: { id: 'fixturebook1' }, route: '/igor/c/fixturebook1' });
+  await retried;
+  assert.deepEqual(navigated, ['/igor/c/fixturebook1']);
+
+  const anotherBook = second.click();
+  assert.equal(attempts[3].body.bookRef, 'stex://frige/project/second-book');
+  assert.notEqual(attempts[3].body.idempotencyKey, idempotencyKey);
+  attempts[3].resolve({ conversation: { id: 'fixturebook2' }, route: 'https://example.test/igor/c/fixturebook2' });
+  await anotherBook;
+  assert.deepEqual(navigated, ['/igor/c/fixturebook1']);
 });
