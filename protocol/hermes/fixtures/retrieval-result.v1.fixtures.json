@@ -1,0 +1,273 @@
+{
+  "schema": "stex.hermes.retrieval-result.v1",
+  "valid": [
+    {
+      "schemaVersion": "stex.hermes.retrieval-result.v1",
+      "requestId": "req-00000001",
+      "phaseId": "phase-retrieve-01",
+      "status": "supported",
+      "candidates": [],
+      "findings": [
+        {
+          "statement": "The owner decided to cut the second stanza.",
+          "evidence": [
+            "ev-decision-01",
+            "ev-passage-01"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "ev-decision-01",
+          "kind": "decision",
+          "ref": "stex://igor/decision/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+          "revision": "2",
+          "availability": "current"
+        },
+        {
+          "id": "ev-passage-01",
+          "kind": "passage",
+          "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "locator": "lines 4-9",
+          "availability": "historical"
+        }
+      ]
+    },
+    {
+      "schemaVersion": "stex.hermes.retrieval-result.v1",
+      "requestId": "req-00000001",
+      "phaseId": "phase-retrieve-01",
+      "status": "empty",
+      "candidates": [],
+      "findings": [],
+      "evidence": [],
+      "gaps": [
+        "No recorded decision about that chapter."
+      ]
+    },
+    {
+      "schemaVersion": "stex.hermes.retrieval-result.v1",
+      "requestId": "req-00000001",
+      "phaseId": "phase-retrieve-01",
+      "status": "unavailable",
+      "candidates": [],
+      "findings": [],
+      "evidence": []
+    },
+    {
+      "schemaVersion": "stex.hermes.retrieval-result.v1",
+      "requestId": "req-00000001",
+      "phaseId": "phase-retrieve-01",
+      "status": "needs-choice",
+      "candidates": [
+        {
+          "projectId": "stex://frige/project/fletcher",
+          "title": "Fletcher",
+          "match": "suggestion",
+          "why": "Title matches."
+        },
+        {
+          "projectId": "stex://frige/project/fletcher-notes",
+          "title": "Fletcher notes",
+          "match": "suggestion"
+        }
+      ],
+      "findings": [],
+      "evidence": []
+    }
+  ],
+  "invalid": [
+    {
+      "why": "evidence carries references, never text",
+      "value": {
+        "schemaVersion": "stex.hermes.retrieval-result.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-retrieve-01",
+        "status": "supported",
+        "candidates": [],
+        "findings": [
+          {
+            "statement": "The owner decided to cut the second stanza.",
+            "evidence": [
+              "ev-decision-01",
+              "ev-passage-01"
+            ]
+          }
+        ],
+        "evidence": [
+          {
+            "id": "ev-decision-01",
+            "kind": "decision",
+            "ref": "stex://igor/decision/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+            "revision": "2",
+            "availability": "current",
+            "text": "the decision text"
+          }
+        ]
+      }
+    },
+    {
+      "why": "withdrawn evidence is omitted, never listed",
+      "value": {
+        "schemaVersion": "stex.hermes.retrieval-result.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-retrieve-01",
+        "status": "supported",
+        "candidates": [],
+        "findings": [
+          {
+            "statement": "The owner decided to cut the second stanza.",
+            "evidence": [
+              "ev-decision-01",
+              "ev-passage-01"
+            ]
+          }
+        ],
+        "evidence": [
+          {
+            "id": "ev-decision-01",
+            "kind": "decision",
+            "ref": "stex://igor/decision/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+            "revision": "2",
+            "availability": "withdrawn"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a finding cites at least one evidence id",
+      "value": {
+        "schemaVersion": "stex.hermes.retrieval-result.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-retrieve-01",
+        "status": "supported",
+        "candidates": [],
+        "findings": [
+          {
+            "statement": "Something.",
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          {
+            "id": "ev-decision-01",
+            "kind": "decision",
+            "ref": "stex://igor/decision/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+            "revision": "2",
+            "availability": "current"
+          },
+          {
+            "id": "ev-passage-01",
+            "kind": "passage",
+            "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "locator": "lines 4-9",
+            "availability": "historical"
+          }
+        ]
+      }
+    }
+  ],
+  "ruleViolations": [
+    {
+      "why": "a finding cites only evidence returned in this result",
+      "value": {
+        "schemaVersion": "stex.hermes.retrieval-result.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-retrieve-01",
+        "status": "supported",
+        "candidates": [],
+        "findings": [
+          {
+            "statement": "Invented.",
+            "evidence": [
+              "ev-not-returned"
+            ]
+          }
+        ],
+        "evidence": [
+          {
+            "id": "ev-decision-01",
+            "kind": "decision",
+            "ref": "stex://igor/decision/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+            "revision": "2",
+            "availability": "current"
+          },
+          {
+            "id": "ev-passage-01",
+            "kind": "passage",
+            "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "locator": "lines 4-9",
+            "availability": "historical"
+          }
+        ]
+      }
+    },
+    {
+      "why": "an empty search reports no findings",
+      "value": {
+        "schemaVersion": "stex.hermes.retrieval-result.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-retrieve-01",
+        "status": "empty",
+        "candidates": [],
+        "findings": [
+          {
+            "statement": "The owner decided to cut the second stanza.",
+            "evidence": [
+              "ev-decision-01",
+              "ev-passage-01"
+            ]
+          }
+        ],
+        "evidence": [
+          {
+            "id": "ev-decision-01",
+            "kind": "decision",
+            "ref": "stex://igor/decision/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+            "revision": "2",
+            "availability": "current"
+          },
+          {
+            "id": "ev-passage-01",
+            "kind": "passage",
+            "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "locator": "lines 4-9",
+            "availability": "historical"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a supported result has a finding",
+      "value": {
+        "schemaVersion": "stex.hermes.retrieval-result.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-retrieve-01",
+        "status": "supported",
+        "candidates": [],
+        "findings": [],
+        "evidence": [
+          {
+            "id": "ev-decision-01",
+            "kind": "decision",
+            "ref": "stex://igor/decision/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+            "revision": "2",
+            "availability": "current"
+          },
+          {
+            "id": "ev-passage-01",
+            "kind": "passage",
+            "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "locator": "lines 4-9",
+            "availability": "historical"
+          }
+        ]
+      }
+    }
+  ]
+}

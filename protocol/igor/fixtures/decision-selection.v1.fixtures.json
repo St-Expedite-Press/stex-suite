@@ -1,0 +1,42 @@
+{
+  "schema": "stex.igor.decision-selection.v1",
+  "valid": [
+    {
+      "schemaVersion": "stex.igor.decision-selection.v1",
+      "requestId": "req-00000001",
+      "decisionId": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+      "revision": 1,
+      "optionId": "fletcher"
+    },
+    {
+      "schemaVersion": "stex.igor.decision-selection.v1",
+      "requestId": "req-00000001",
+      "decisionId": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+      "revision": 1,
+      "optionId": "fletcher",
+      "rationale": "The poems."
+    }
+  ],
+  "invalid": [
+    {
+      "why": "the actor comes from the authenticated request, never the body",
+      "value": {
+        "schemaVersion": "stex.igor.decision-selection.v1",
+        "requestId": "req-00000001",
+        "decisionId": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+        "revision": 1,
+        "optionId": "fletcher",
+        "actor": "mallory"
+      }
+    },
+    {
+      "why": "a selection names the revision it was made against",
+      "value": {
+        "schemaVersion": "stex.igor.decision-selection.v1",
+        "requestId": "req-00000001",
+        "decisionId": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+        "optionId": "fletcher"
+      }
+    }
+  ]
+}

@@ -6,14 +6,18 @@ runtime memory or implementation modules as an integration API.
 
 - `vault/` defines the user-wide knowledge-base boundary.
 - `texgraph/` defines the existing, product-specific editorial turn contract.
-- `hermes/` defines the product-neutral v1 remote-Hermes turn envelope.
+- `hermes/` defines the product-neutral v1 remote-Hermes turn envelope, and
+  the MVP retrieval brief, retrieval result and tooling selection (specified
+  only, H1.1).
 - `projects/` defines `stex.projects.summary.v1`, the read-only project
   summaries each studio serves for Pantheon's project lists.
 - `applications/` holds the versioned application registry (v2 is current).
 - `igor/` defines `stex.igor.conversations.v1` and the renderer interface,
-  including Pantheon's handoff and HTTP composition.
+  including Pantheon's handoff and HTTP composition, and the MVP decision,
+  association and job records (specified only, H1.1).
 - `context/` defines engine source exports and explicit Igor context consent.
-- `knowledge/` defines metadata observations and reconstructible projections.
+- `knowledge/` defines metadata observations and reconstructible projections,
+  and the MVP ingestion event (specified only, H1.1).
 - `seaxneat/` defines `stex.seaxneat.workspace.v1`, the composed website
   workspace's engine API.
 - `frige/` specifies publishing v1 and the extracted legacy books v1 compatibility boundary.

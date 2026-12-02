@@ -1,0 +1,95 @@
+{
+  "schema": "stex.igor.association.v1",
+  "valid": [
+    {
+      "schemaVersion": "stex.igor.association.v1",
+      "conversationId": "conv-00000001",
+      "revision": 1,
+      "projectId": "stex://frige/project/fletcher",
+      "origin": "exact-match",
+      "matched": {
+        "kind": "alias",
+        "text": "Fletcher"
+      },
+      "reversible": true,
+      "at": "2026-12-01T12:00:00Z"
+    },
+    {
+      "schemaVersion": "stex.igor.association.v1",
+      "conversationId": "conv-00000001",
+      "revision": 0,
+      "projectId": null,
+      "origin": "none",
+      "at": "2026-12-01T12:00:00Z"
+    },
+    {
+      "schemaVersion": "stex.igor.association.v1",
+      "conversationId": "conv-00000001",
+      "revision": 2,
+      "projectId": "stex://frige/project/fletcher-notes",
+      "origin": "decision",
+      "at": "2026-12-01T12:00:00Z",
+      "decisionId": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "unknown origin",
+      "value": {
+        "schemaVersion": "stex.igor.association.v1",
+        "conversationId": "conv-00000001",
+        "revision": 1,
+        "projectId": "stex://frige/project/fletcher",
+        "origin": "guess",
+        "matched": {
+          "kind": "alias",
+          "text": "Fletcher"
+        },
+        "reversible": true,
+        "at": "2026-12-01T12:00:00Z"
+      }
+    },
+    {
+      "why": "a project is a stex:// reference",
+      "value": {
+        "schemaVersion": "stex.igor.association.v1",
+        "conversationId": "conv-00000001",
+        "revision": 1,
+        "projectId": "fletcher",
+        "origin": "exact-match",
+        "matched": {
+          "kind": "alias",
+          "text": "Fletcher"
+        },
+        "reversible": true,
+        "at": "2026-12-01T12:00:00Z"
+      }
+    }
+  ],
+  "ruleViolations": [
+    {
+      "why": "an association made by a decision names it",
+      "value": {
+        "schemaVersion": "stex.igor.association.v1",
+        "conversationId": "conv-00000001",
+        "revision": 1,
+        "projectId": "stex://frige/project/fletcher",
+        "origin": "decision",
+        "reversible": true,
+        "at": "2026-12-01T12:00:00Z"
+      }
+    },
+    {
+      "why": "an exact match records what matched",
+      "value": {
+        "schemaVersion": "stex.igor.association.v1",
+        "conversationId": "conv-00000001",
+        "revision": 1,
+        "projectId": "stex://frige/project/fletcher",
+        "origin": "exact-match",
+        "reversible": true,
+        "at": "2026-12-01T12:00:00Z"
+      }
+    }
+  ]
+}

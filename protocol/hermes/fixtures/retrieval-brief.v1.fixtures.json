@@ -1,0 +1,167 @@
+{
+  "schema": "stex.hermes.retrieval-brief.v1",
+  "valid": [
+    {
+      "schemaVersion": "stex.hermes.retrieval-brief.v1",
+      "requestId": "req-00000001",
+      "phaseId": "phase-retrieve-01",
+      "intent": "recall-decision",
+      "query": "the chapter we cut last week",
+      "scope": {
+        "projectId": "stex://frige/project/fletcher",
+        "associationRevision": 1
+      },
+      "resourceHints": [
+        "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa"
+      ],
+      "needs": "The decision and the passage it concerns.",
+      "budget": {
+        "calls": 4,
+        "hops": 2,
+        "evidence": 8,
+        "deadlineMs": 12000
+      }
+    },
+    {
+      "schemaVersion": "stex.hermes.retrieval-brief.v1",
+      "requestId": "req-00000001",
+      "phaseId": "phase-retrieve-01",
+      "intent": "not-needed",
+      "scope": {
+        "projectId": "stex://frige/project/fletcher",
+        "associationRevision": 1
+      },
+      "budget": {
+        "calls": 4,
+        "hops": 2,
+        "evidence": 8,
+        "deadlineMs": 12000
+      },
+      "notNeededReason": "A general question needs no project context."
+    }
+  ],
+  "invalid": [
+    {
+      "why": "the actor binding travels separately, never in the brief",
+      "value": {
+        "schemaVersion": "stex.hermes.retrieval-brief.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-retrieve-01",
+        "intent": "recall-decision",
+        "query": "the chapter we cut last week",
+        "scope": {
+          "projectId": "stex://frige/project/fletcher",
+          "associationRevision": 1
+        },
+        "resourceHints": [
+          "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa"
+        ],
+        "needs": "The decision and the passage it concerns.",
+        "budget": {
+          "calls": 4,
+          "hops": 2,
+          "evidence": 8,
+          "deadlineMs": 12000
+        },
+        "actor": "ada"
+      }
+    },
+    {
+      "why": "at most four graph calls per phase",
+      "value": {
+        "schemaVersion": "stex.hermes.retrieval-brief.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-retrieve-01",
+        "intent": "recall-decision",
+        "query": "the chapter we cut last week",
+        "scope": {
+          "projectId": "stex://frige/project/fletcher",
+          "associationRevision": 1
+        },
+        "resourceHints": [
+          "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa"
+        ],
+        "needs": "The decision and the passage it concerns.",
+        "budget": {
+          "calls": 5,
+          "hops": 2,
+          "evidence": 8,
+          "deadlineMs": 12000
+        }
+      }
+    },
+    {
+      "why": "at most a 12-second deadline",
+      "value": {
+        "schemaVersion": "stex.hermes.retrieval-brief.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-retrieve-01",
+        "intent": "recall-decision",
+        "query": "the chapter we cut last week",
+        "scope": {
+          "projectId": "stex://frige/project/fletcher",
+          "associationRevision": 1
+        },
+        "resourceHints": [
+          "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa"
+        ],
+        "needs": "The decision and the passage it concerns.",
+        "budget": {
+          "calls": 4,
+          "hops": 2,
+          "evidence": 8,
+          "deadlineMs": 20000
+        }
+      }
+    }
+  ],
+  "ruleViolations": [
+    {
+      "why": "a retrieval that is not needed says why",
+      "value": {
+        "schemaVersion": "stex.hermes.retrieval-brief.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-retrieve-01",
+        "intent": "not-needed",
+        "query": "the chapter we cut last week",
+        "scope": {
+          "projectId": "stex://frige/project/fletcher",
+          "associationRevision": 1
+        },
+        "resourceHints": [
+          "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa"
+        ],
+        "needs": "The decision and the passage it concerns.",
+        "budget": {
+          "calls": 4,
+          "hops": 2,
+          "evidence": 8,
+          "deadlineMs": 12000
+        }
+      }
+    },
+    {
+      "why": "a retrieval that is needed has a query",
+      "value": {
+        "schemaVersion": "stex.hermes.retrieval-brief.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-retrieve-01",
+        "intent": "recall-decision",
+        "scope": {
+          "projectId": "stex://frige/project/fletcher",
+          "associationRevision": 1
+        },
+        "resourceHints": [
+          "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa"
+        ],
+        "needs": "The decision and the passage it concerns.",
+        "budget": {
+          "calls": 4,
+          "hops": 2,
+          "evidence": 8,
+          "deadlineMs": 12000
+        }
+      }
+    }
+  ]
+}

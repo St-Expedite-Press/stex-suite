@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.hermes.selection.v1",
+  "title": "Tooling selection result",
+  "description": "The tooling phase's structured result (MVP-20, MVP-27). It runs only after a recorded retrieval outcome with matching scope, and names that retrieval phase so a trace proves the order. Unknown or ineligible skill, capability or module ids fail validation against the catalog revision named here; the selection grants nothing, and the owner rechecks every operation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "requestId",
+    "phaseId",
+    "retrievalPhaseId",
+    "catalogRevision",
+    "jobType",
+    "skillIds",
+    "capabilityIds",
+    "moduleFunctions",
+    "contextSelectors",
+    "unmetPrerequisites"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "stex.hermes.selection.v1"
+    },
+    "requestId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "phaseId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "retrievalPhaseId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "catalogRevision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "selector": {
+      "enum": [
+        "deterministic",
+        "model"
+      ]
+    },
+    "jobType": {
+      "enum": [
+        "editorial-revision",
+        "proof",
+        "restore",
+        "recall",
+        "conversation",
+        "none"
+      ]
+    },
+    "skillIds": {
+      "type": "array",
+      "maxItems": 6,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      }
+    },
+    "capabilityIds": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
+      }
+    },
+    "moduleFunctions": {
+      "type": "array",
+      "maxItems": 6,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "inspect-source",
+          "compare-revisions",
+          "choose-option",
+          "inspect-build",
+          "inspect-evidence"
+        ]
+      }
+    },
+    "contextSelectors": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "ref"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "passage",
+              "decision",
+              "receipt",
+              "evidence"
+            ]
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$"
+          },
+          "revision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The owner's exact revision: a content hash, a revision id or a monotonic number, as the owner issues it."
+          }
+        }
+      }
+    },
+    "unmetPrerequisites": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{2,47}$"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    }
+  }
+}

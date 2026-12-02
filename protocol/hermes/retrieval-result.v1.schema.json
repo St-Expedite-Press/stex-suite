@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.hermes.retrieval-result.v1",
+  "title": "Retrieval result",
+  "description": "What the Knowledge phase returns through the inference service (MVP-21, MVP-25, MVP-26). Distinct outcomes stay distinct: `supported`, `empty` (a completed search found nothing), `not-needed`, `unavailable` (retrieval could not run) and `needs-choice`. Every finding cites evidence ids returned in this same result, and each evidence entry names the owner's exact revision; evidence text is never carried. Inaccessible evidence is omitted without trace.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "requestId",
+    "phaseId",
+    "status",
+    "candidates",
+    "findings",
+    "evidence"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "stex.hermes.retrieval-result.v1"
+    },
+    "requestId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "phaseId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "status": {
+      "enum": [
+        "supported",
+        "empty",
+        "not-needed",
+        "unavailable",
+        "needs-choice"
+      ]
+    },
+    "candidates": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/candidate"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/evidence"
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidence",
+          "note"
+        ],
+        "properties": {
+          "evidence": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,96}$"
+            }
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "title",
+        "match"
+      ],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "match": {
+          "enum": [
+            "exact-name",
+            "exact-alias",
+            "suggestion"
+          ]
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "statement",
+        "evidence"
+      ],
+      "properties": {
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,96}$"
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "ref",
+        "revision",
+        "availability"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,96}$"
+        },
+        "kind": {
+          "enum": [
+            "decision",
+            "assertion",
+            "alias",
+            "outcome",
+            "passage"
+          ]
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$"
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The owner's exact revision: a content hash, a revision id or a monotonic number, as the owner issues it."
+        },
+        "locator": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "availability": {
+          "enum": [
+            "current",
+            "historical",
+            "stale"
+          ],
+          "description": "Withdrawn or inaccessible evidence is omitted, never listed."
+        }
+      }
+    }
+  }
+}

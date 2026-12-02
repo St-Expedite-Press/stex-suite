@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.igor.association.v1",
+  "title": "Igor conversation project association",
+  "description": "Which project a conversation is scoped to, and why (MVP-13 to MVP-16). Igor owns it. An unscoped conversation is associated automatically only on one exact match to an accessible name or approved alias (`exact-match`); ambiguous matches, new projects and switches go through a decision. Every change increments `revision`; plans made against an earlier revision are invalid. A matched project grants no source permission.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "conversationId",
+    "revision",
+    "projectId",
+    "origin",
+    "at"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "stex.igor.association.v1"
+    },
+    "conversationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "projectId": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "origin": {
+      "enum": [
+        "none",
+        "project-start",
+        "explicit",
+        "exact-match",
+        "decision"
+      ]
+    },
+    "decisionId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Present when origin is `decision`."
+    },
+    "matched": {
+      "description": "Present when origin is `exact-match`: what matched.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "text"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "name",
+            "alias"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "reversible": {
+      "type": "boolean",
+      "description": "An automatic association offers a switch control and can be reversed."
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 40
+    }
+  }
+}
