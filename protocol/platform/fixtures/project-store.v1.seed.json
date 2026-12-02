@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "stex.platform.project-store.v1",
+  "projects": [
+    {
+      "schemaVersion": "stex.platform.project.v1",
+      "id": "field-notes",
+      "title": "Field Notes",
+      "aliases": ["the notebook"],
+      "owner": "ada",
+      "audience": "private",
+      "members": [],
+      "resources": [{ "ref": "stex://frige/project/field-notes", "kind": "book" }],
+      "revision": 1,
+      "createdAt": "2026-12-01T09:00:00Z",
+      "updatedAt": "2026-12-01T09:00:00Z"
+    },
+    {
+      "schemaVersion": "stex.platform.project.v1",
+      "id": "fletcher",
+      "title": "Fletcher",
+      "aliases": ["the poems"],
+      "owner": "ada",
+      "audience": "project",
+      "members": ["byron"],
+      "resources": [{ "ref": "stex://frige/project/fletcher", "kind": "book" }],
+      "revision": 2,
+      "createdAt": "2026-12-01T09:01:00Z",
+      "updatedAt": "2026-12-01T10:00:00Z"
+    },
+    {
+      "schemaVersion": "stex.platform.project.v1",
+      "id": "fletcher-notes",
+      "title": "Fletcher Notes",
+      "aliases": [],
+      "owner": "ada",
+      "audience": "private",
+      "members": [],
+      "resources": [],
+      "revision": 1,
+      "createdAt": "2026-12-01T09:02:00Z",
+      "updatedAt": "2026-12-01T09:02:00Z"
+    },
+    {
+      "schemaVersion": "stex.platform.project.v1",
+      "id": "harbour-2025",
+      "title": "Harbour",
+      "aliases": ["the first harbour"],
+      "owner": "ada",
+      "audience": "private",
+      "members": [],
+      "resources": [{ "ref": "stex://frige/project/harbour-2025", "kind": "book" }],
+      "revision": 1,
+      "createdAt": "2026-12-01T09:03:00Z",
+      "updatedAt": "2026-12-01T09:03:00Z"
+    },
+    {
+      "schemaVersion": "stex.platform.project.v1",
+      "id": "harbour-2026",
+      "title": "Harbour",
+      "aliases": ["the new harbour"],
+      "owner": "ada",
+      "audience": "project",
+      "members": ["byron"],
+      "resources": [{ "ref": "stex://frige/project/harbour-2026", "kind": "book" }],
+      "revision": 1,
+      "createdAt": "2026-12-01T09:04:00Z",
+      "updatedAt": "2026-12-01T09:04:00Z"
+    },
+    {
+      "schemaVersion": "stex.platform.project.v1",
+      "id": "ledger",
+      "title": "Ledger",
+      "aliases": ["byron's accounts"],
+      "owner": "byron",
+      "audience": "private",
+      "members": [],
+      "resources": [],
+      "revision": 1,
+      "createdAt": "2026-12-01T09:05:00Z",
+      "updatedAt": "2026-12-01T09:05:00Z"
+    }
+  ]
+}

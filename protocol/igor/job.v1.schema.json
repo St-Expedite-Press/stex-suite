@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.igor.job.v1",
+  "title": "Igor job",
+  "description": "The durable state of one piece of work (MVP Job record; handbook Part VI §3). Igor owns it and moves it with compare-and-set on `revision`. It holds identifiers and exact revisions only: never retrieved passages, manuscript text or model output, so work is reconstructed with fresh authority. One active mutation job per conversation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "revision",
+    "actor",
+    "conversationId",
+    "turnId",
+    "associationRevision",
+    "phase",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "stex.igor.job.v1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "actor": {
+      "type": "string",
+      "pattern": "^[!-~]{1,128}$"
+    },
+    "conversationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "turnId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "associationRevision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "phase": {
+      "enum": [
+        "admitted",
+        "framing",
+        "retrieving",
+        "waiting-decision",
+        "selecting",
+        "equipped",
+        "dispatched",
+        "committed",
+        "proof-pending",
+        "completed",
+        "cancelled",
+        "failed"
+      ]
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "baseRevision"
+      ],
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$"
+        },
+        "baseRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The owner's exact revision: a content hash, a revision id or a monotonic number, as the owner issues it."
+        }
+      }
+    },
+    "decisionId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "retrievalPhaseId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "planVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "operationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "requestDigest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "The hash of the approved canonical request, persisted before the first send."
+    },
+    "receiptId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "proofIds": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    },
+    "outcome": {
+      "enum": [
+        "applied",
+        "pending",
+        "conflict",
+        "failed",
+        "cancelled",
+        "undone"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 40
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 40
+    }
+  }
+}

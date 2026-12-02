@@ -310,3 +310,20 @@ turn (suite D-022), so a continued session's turns never use the free endpoint.
 
 Additive optional fields may be added to v1. Changing or removing a field, or
 the reply lifecycle above, requires v2.
+
+## MVP records v1 (decisions, association, jobs)
+
+**State: specified only (handbook program H1.1).** The schemas and their synthetic fixtures are
+checked by [`test_mvp_contracts.py`](../../backend/tests/test_mvp_contracts.py), which also
+enforces the cross-record rules a JSON Schema cannot express. No producer or consumer implements
+them yet; each implementing task (H1.2 onward) adds its own tests.
+
+| Contract | Schema | Owner and rule |
+| --- | --- | --- |
+| `stex.igor.decision.v1` | [decision.v1](decision.v1.schema.json) | Igor. A question with stable option ids and a revision. Status is `pending`, `resolved`, `dismissed`, `superseded`, `stale` or `conflict`. A resolved decision has a `selection`, and that selection is one of its options. Choosing grants nothing |
+| `stex.igor.decision-selection.v1` | [decision-selection.v1](decision-selection.v1.schema.json) | Sent by Pantheon. Names the decision, the revision it was made against, and the option. The actor comes from the authenticated request and is refused in the body. The first valid selection wins; the same request again returns the committed result; a different one is a conflict |
+| `stex.igor.association.v1` | [association.v1](association.v1.schema.json) | Igor. Which project a conversation is scoped to, with `origin` `none`, `project-start`, `explicit`, `exact-match` or `decision`. An exact match records what matched; a decision origin names the decision. Every change increments `revision`, and plans made against an earlier revision are invalid |
+| `stex.igor.job.v1` | [job.v1](job.v1.schema.json) | Igor, moved by compare-and-set on `revision`. Identifiers and exact revisions only, never passages, manuscript text or model output. A job at `dispatched`, `committed` or `proof-pending` has persisted its `operationId` and `requestDigest` |
+
+Fixtures: [`fixtures/`](fixtures/). Each file lists valid values, values the schema refuses, and
+values the schema accepts but a rule refuses.

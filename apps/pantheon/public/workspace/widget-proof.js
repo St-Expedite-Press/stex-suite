@@ -1,8 +1,8 @@
 /**
  * Widget `frige.proof`: the book's last compiler build, its page map, and a Build proof button.
  *
- * Purpose: show whether the proof on file still matches the focused piece (a `stale` state when
- * the build's source hash for that piece differs from the loaded piece's hash), preview the PDF
+ * Purpose: show whether the proof on file still matches the focused piece (a `historical` state,
+ * D-038, when the build's source hash for that piece differs from the loaded piece's hash), preview the PDF
  * with Frige's own viewer (PDF.js, compiler page map) and build a new proof on the author's click.
  * Ownership: Frige owns builds, the PDF and the page map. This widget reads
  * `GET /project/build`, `/project/page-map` and `/project/preview` and writes only through the
@@ -25,7 +25,7 @@ export const PROOF_TEXT = {
   none: 'No proof has been built yet.',
   unknown: 'Open a section in the manuscript to check whether the proof is current for it.',
   current: 'Current: this proof typeset the section as it is now.',
-  stale: 'Stale: this section has changed since the proof was built. Build a new proof to see it.',
+  historical: 'Historical: this proof typeset an earlier version of this section. Build a new proof to see it as it is now.',
   'not-included': 'This section is not part of the proof on file.',
 };
 

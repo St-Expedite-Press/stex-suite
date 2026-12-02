@@ -105,7 +105,7 @@ runtime; Part III governs development agents.
 | Class | Operations | Requirement |
 | --- | --- | --- |
 | **A — autonomous** | Navigate projects and workspaces; compose and rearrange widgets; read authorized context; search permitted knowledge; inspect revisions; non-destructive analysis; previews; save recoverable layouts | Server validation and authorization |
-| **B — recoverable mutation** | Edit drafts and project documents, adjust typography, revise website source, update approved knowledge records (within the knowledge consent, metadata-only and source-access rules), save artifact revisions, run bounded multi-step workflows | A standing project grant, base revision, provenance, operation record and a verified restore path. Literary text in `books/*/manuscript/` stays under per-operation author authorization until the Frige grant gate passes |
+| **B — recoverable mutation** | Edit drafts and project documents, adjust typography, revise website source, update approved knowledge records (within the knowledge consent, metadata-only and source-access rules), save artifact revisions, run bounded multi-step workflows | A standing project grant, base revision, provenance, operation record and a verified restore path. Literary text in `books/*/manuscript/` always needs the author's explicit Apply on the reviewed diff (D-038); a grant only lets Igor prepare it |
 | **C — controlled** | Irreversible deletion, publication or deployment, external communication, permission or credential changes, significant spending, destructive infrastructure, exposing private data externally | Specific authorization for the named operation. A standing class C policy needs its own milestone (grant store, revocation, negative tests); none exists |
 
 **Reconciled restrictions.** Each rule below keeps its purpose. It gives way
@@ -113,7 +113,7 @@ to its replacement only when that replacement's gate passes.
 
 | Current rule | Purpose | Replacement | Gate |
 | --- | --- | --- | --- |
-| Frige AI edits need per-proposal author acceptance | Authorial authority; visible change; no silent loss | Class B edits under the author's recorded standing grant, with base revision, diff, provenance and one-step restore; stale writes still fail | Grant and restore verified locally in milestone 3 (`verify:editorial`, 2026-11-30). Production use follows an authorized release; without a grant, per-edit acceptance stands |
+| Frige AI edits need per-proposal author acceptance | Authorial authority; visible change; no silent loss | **Withdrawn by D-038.** The grant replacement is not adopted: every manuscript mutation needs the author's explicit Apply on the reviewed diff, and a grant only lets Igor prepare proposals and undos | Permanent for the MVP. Enforced at Frige's write boundary in task H2.3 (local). Production follows an authorized release |
 | Hermes toolsets stay empty; the live connection is conversational-only | The model must never reach a shell, files or network on the VM | Igor's reply carries typed operation requests as `stex.hermes.turn.v1` `proposal` events whose payload is a `protocol/<owner>/` schema; the owning service validates, authorizes and applies them; nothing executes inside Hermes | Hermes tools stay off until an OS/container boundary passes executable negative tests |
 | Four profiles (D-032) | One agent per application; Knowledge is internal | Igor, Knowledge and an owner-only Master; Frige and Seaxneat expertise becomes skills and tools | Functional parity plus security tests (milestone 5). D-032 stands until then |
 | `/home/` is the signed-in command center | Honest navigation | Igor's conversation and workspace become the signed-in landing | The workspace passes acceptance; the command center stays reachable |
@@ -197,6 +197,49 @@ parity.
   agents*). A procedure shared by both is generated from one source, never
   kept as divergent copies.
 
+## Engineering handbook (D-038)
+
+The owner's STEX Engineering Handbook (2026-12-01) is the repository's
+target plan ([D-038](docs/program/DECISIONS.md#d-038--the-stex-engineering-handbook-is-the-target-plan)).
+Two documents carry it in this tree:
+
+- The [MVP specification](docs/product/mvp.md) is its public-safe,
+  consolidated digest, and the requirement source for every task.
+- The [handbook program](docs/program/HANDBOOK-PROGRAM.md) holds the task
+  graph, the gap ledger and the handoff. Every increment moves one task in
+  that graph, and its evidence goes in `docs/verification/`.
+
+**The full handbook stays private.** Maintainers keep it locally as
+`STEX-ENGINEERING-HANDBOOK.{md,pdf}` at the checkout root, excluded through
+`.git/info/exclude` and never committed. Cite it by part ("handbook Part IX
+§3"). Never copy its deployment details into tracked files: host names, VM
+identity, region, machine size, host paths or operator access. Before any
+public push, verify that the pushed branch's entire history excludes the
+handbook and all other material the owner keeps private.
+
+The MVP is one Frige path. It runs from the signed-in picker through a blank
+conversation to project identification, then Knowledge retrieval before
+tooling selection, then a real revision behind explicit Apply and a real
+proof. It ends with cited recall in a fresh conversation. Each rule below
+keeps governing current code until its replacement's gate passes. Never
+satisfy a gate by weakening a test or a protected boundary.
+
+| Current rule | Replacement | Gate |
+| --- | --- | --- |
+| Four Hermes profiles (D-032) | Igor and Knowledge are the two MVP profiles. Studio expertise becomes skills and capabilities. Master (D-033) is carried forward as a deferred, editor-only proposal outside the MVP | The two-profile cutover passes parity for existing studio callers plus isolation and negative tests. The four existing profiles stay until then |
+| Knowledge is a tool-free consultation | A service-mediated read-only retrieval loop. Inference executes discover, search, traverse and resolve against Suite. Knowledge itself still gets no Hermes tool | Retrieval provably precedes tooling selection, and a second account cannot discover a private source |
+| A Frige grant or import may make a manuscript edit canonical without a per-edit decision (D-033 class B) | **Explicit Apply**, bound to the diff digest, base revision, actor and scope, for every manuscript mutation. A grant only establishes that Frige may perform the operation | Adopted now for new work. Existing paths are mapped in task H2.3 and changed only after their regression tests are reviewed |
+| `apps/frige/books/*/manuscript/` is canonical. A vault is never operational storage (`protocol/vault` v0) | Each book's canonical manuscript lives in its authorized Obsidian-compatible vault, behind Frige's vault adapter with a single writer | Per-book cutover gates, with the owner's approval of each source-to-vault map. Until then the protected `manuscript/` rule stands unchanged |
+| Node backends are transitional. A route moves only through the Python migration gate | Python owns all MVP request handling. That covers the Suite Frige API in `backend/stex/frige/`, and Igor's conversations and inference in a Python Igor backend | The existing [Python migration gate](docs/PLATFORM-TRANSITION.md#python-backend-migration): parity, a tested rollback, and opt-in until release |
+| `/home/` is the signed-in command center | The project and conversation picker, with **New conversation** primary. The splash stays unchanged | Picker acceptance, plus the splash comparison against the approved capture |
+| Edit Igor inside the `stex-igor/` submodule | Sibling Suite and Igor checkouts under a generated `STEX.code-workspace`. The submodule pins release compatibility only. Until then, Igor work that proceeds from a committed revision uses a separate Igor worktree with a recorded base, and never touches uncommitted work in the submodule | Task H0.5 lands the template, and both roots still work independently |
+| Decisions live in `docs/program/DECISIONS.md` | The [docs index](docs/README.md), the MVP specification, and `docs/{architecture,operations,decisions}/` | Each document moves through the migration ledger, with links kept working |
+
+Part III of this charter still governs development agents: authorization,
+pushes, deployment, paid calls, credentials and deletion. The owner's
+subagent-model preference still applies. An automatic task loop may run only
+already-authorized local work.
+
 ## Project status and map
 
 The [status table](docs/STATUS.md) is authoritative for current capabilities
@@ -249,7 +292,8 @@ and ship through their own hosted release process.
 
 ## Instruction sources
 
-Read, in order: this file, `README.md`, `docs/STATUS.md`, the owning
+Read, in order: this file, the [handbook program](docs/program/HANDBOOK-PROGRAM.md)
+and the handbook parts it cites, `README.md`, `docs/STATUS.md`, the owning
 application's `README.md`, any nested `AGENTS.md` on the path you will touch,
 and the `protocol/` contracts you will cross. Current nested charters:
 

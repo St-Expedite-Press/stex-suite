@@ -1,4 +1,11 @@
-/** Displays and acts on Frige's revision history through the publishing API. */
+/**
+ * Displays and acts on Frige's revision history through the publishing API.
+ *
+ * Restoring a revision replaces canonical text, so it is an explicit Apply (D-038, H2.4): the
+ * dialog shows the exact comparison first, and Restore names the current base, the revision and
+ * the hash of the text shown (`afterHash`), with an operation id kept for this staged comparison so
+ * a retry after a lost response returns Frige's recorded result instead of writing again.
+ */
 import { element } from './thread.js';
 import { collapse, diffRows, lineEndingsDiffer } from './line-diff.js';
 
@@ -38,6 +45,8 @@ export function connectRevisionHistory({ request, getNode, canChange, onRestore 
       const revision = await request(`${view.route}/revisions/${id}`);
       if (!active(view) || ticket !== view.comparison) return;
       view.revision = revision;
+      // One operation id per staged comparison: a retry of the same Restore reuses it.
+      view.restoreOperationId = `restore-${crypto.randomUUID()}`;
       const changed = diffRows(view.node.source, revision.source);
       const lines = collapse(changed);
       const diff = element('pre', 'change-diff history-lines');
@@ -131,7 +140,7 @@ export function connectRevisionHistory({ request, getNode, canChange, onRestore 
     const revision = view.revision;
     if (!revision) return;
     write(view, async () => {
-      const result = await request(`${view.route}/revisions/${revision.id}/restore`, post(base(view)));
+      const result = await request(`${view.route}/revisions/${revision.id}/restore`, post({ ...base(view), afterHash: revision.hash, operationId: view.restoreOperationId }));
       await onRestore(view.node, result.node);
       if (active(view)) dialog.close();
     });

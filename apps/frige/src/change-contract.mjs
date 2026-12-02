@@ -79,7 +79,9 @@ const MAX_SUMMARY_REQUEST = 280;
  * @property {LineStats} lines
  * @property {ChangeStatus} status
  * @property {string} [decidedAt]
- * @property {{ actor: string, via: 'grant', grantId: string }} [decidedBy]  Set when a standing grant accepted or reverted the change (D-034).
+ * @property {{ actor: string, via: 'author' } | { actor: string, via: 'grant', grantId: string }} [decidedBy]  Who accepted the change: the author's
+ *   explicit Apply (D-038), or, on records written before D-038, a standing grant (D-034).
+ * @property {{ actor: string, via: 'author' }} [revertedBy]  The author whose explicit Apply rolled the change back (D-038).
  * @property {string} [revertedAt]
  * @property {string} [supersededBy]  Id of the contract that replaced this change.
  * @property {string} [error]         Why an accept or rollback did not write.
@@ -773,4 +775,119 @@ export function summarizeContract(record) {
         : { relativePath: change.relativePath, lines: change.lines || null }),
     })),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Explicit Apply (D-038; MVP-40 to MVP-45).
+//
+// The only way a proposed change, or the rollback of an accepted one, reaches
+// the canonical manuscript is an approval from the signed-in author that names
+// exactly what the author reviewed. A standing grant never stands in for it.
+// The HTTP layer parses the approval (`parseApproval`) from the author's
+// request, with the actor taken from the authenticated request, never the
+// body; the project store checks it (`assertApproved`) inside its write lock
+// against the record it is about to apply. An approval binds the actor, the
+// book (the store owning the record), and one `{ nodeId, baseHash, afterHash }`
+// entry per change the decision covers: `baseHash` is the exact base replaced
+// and `afterHash` the SHA-256 of the exact proposed text or profile, so the
+// pair is the digest of the displayed diff. The entries must equal the set of
+// changes the decision would write. Fails closed: a missing, malformed or
+// different approval is `409 REVIEW_REQUIRED` and writes nothing.
+// ---------------------------------------------------------------------------
+
+/** The error code for an approval that does not match what would be written. */
+export const REVIEW_REQUIRED = 'REVIEW_REQUIRED';
+/** The most changes one approval may name (a change contract holds far fewer). */
+export const MAX_APPROVED = 64;
+
+const HASH = /^[a-f0-9]{64}$/;
+const NODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const ACTOR = /^[!-~]{1,128}$/;
+
+/** A classified error the HTTP layer maps by `status`. */
+const approvalError = (status, code, message) => Object.assign(new Error(message), { status, code });
+
+/**
+ * @typedef {{ nodeId: string | null, baseHash: string, afterHash: string }} ApprovedChange
+ * @typedef {{ actor: string, expected: ApprovedChange[] }} Approval
+ */
+
+/** The comparison key of one change: which piece (or the profile), from which exact base, to which exact text. */
+const keyOf = (change) => `${change.nodeId ?? ''}\n${change.baseHash}\n${change.afterHash}`;
+
+/**
+ * Parses the approval an author's request carries.
+ *
+ * An absent `expected` parses to an approval naming nothing, which the store
+ * refuses with `409 REVIEW_REQUIRED` once it has found the record (so an
+ * unknown contract is still `404`).
+ *
+ * @param {unknown} payload  The untrusted request body; its `expected` array is read.
+ * @param {{ id: string }} actor  The admitted actor, from the authenticated request.
+ * @returns {Approval | { actor: string, expected: null }}
+ * @throws `400 INVALID_APPROVAL` when `expected` is present but its shape or a bound is wrong.
+ */
+export function parseApproval(payload, actor) {
+  const expected = payload && typeof payload === 'object' ? payload.expected : undefined;
+  if (expected === undefined) return { actor: requireActor(actor), expected: null };
+  if (!Array.isArray(expected) || expected.length < 1 || expected.length > MAX_APPROVED) {
+    throw approvalError(400, 'INVALID_APPROVAL', `Apply needs "expected": the 1 to ${MAX_APPROVED} changes the author reviewed.`);
+  }
+  const parsed = expected.map((entry) => {
+    const ok = entry && typeof entry === 'object' && !Array.isArray(entry)
+      && Object.keys(entry).every((key) => ['nodeId', 'baseHash', 'afterHash'].includes(key))
+      && (entry.nodeId === null || entry.nodeId === undefined || (typeof entry.nodeId === 'string' && NODE.test(entry.nodeId)))
+      && typeof entry.baseHash === 'string' && HASH.test(entry.baseHash)
+      && typeof entry.afterHash === 'string' && HASH.test(entry.afterHash);
+    if (!ok) throw approvalError(400, 'INVALID_APPROVAL', 'Each reviewed change needs nodeId, baseHash and afterHash.');
+    return { nodeId: entry.nodeId ?? null, baseHash: entry.baseHash, afterHash: entry.afterHash };
+  });
+  return { actor: requireActor(actor), expected: parsed };
+}
+
+/**
+ * Returns a valid actor id or throws; an approval without one binds nobody.
+ * @param {string | { id?: string }} actor  The admitted actor, or its id.
+ * @returns {string}
+ * @throws `401 ACTOR_REQUIRED`.
+ */
+export function requireActor(actor) {
+  const id = typeof actor === 'string' ? actor : actor?.id;
+  if (typeof id !== 'string' || !ACTOR.test(id)) throw approvalError(401, 'ACTOR_REQUIRED', 'Apply needs a signed-in author.');
+  return id;
+}
+
+/**
+ * Checks, inside the store's write lock, that an approval names exactly the
+ * changes about to be written.
+ *
+ * @param {Array<{ nodeId: string | null, baseHash: string, afterHash: string }>} targets  The changes the decision would write.
+ * @param {Approval | null | undefined} approval
+ * @returns {{ actor: string, via: 'author' }}  The `decidedBy`/`revertedBy` record to store.
+ * @throws `409 REVIEW_REQUIRED` when the approval is absent or differs in any target, base or text.
+ */
+export function assertApproved(targets, approval) {
+  if (!approval || !Array.isArray(approval.expected)) {
+    throw approvalError(409, REVIEW_REQUIRED, 'This change needs the author’s explicit Apply on the reviewed diff.');
+  }
+  const actor = requireActor(approval.actor);
+  const wanted = new Set(targets.map(keyOf));
+  const given = new Set(approval.expected.map(keyOf));
+  const same = wanted.size === given.size && [...wanted].every((key) => given.has(key));
+  if (!same) {
+    throw approvalError(409, REVIEW_REQUIRED, 'The change is not the one that was reviewed: its piece, base or text differs. Review it again before applying.');
+  }
+  return { actor, via: 'author' };
+}
+
+/**
+ * Builds the `expected` entries for a list of displayed changes. Used by tests
+ * and documented as the client recipe; browsers build the same list from the
+ * record they rendered.
+ *
+ * @param {Array<{ nodeId?: string | null, baseHash: string, afterHash: string }>} changes
+ * @returns {ApprovedChange[]}
+ */
+export function expectedOf(changes) {
+  return changes.map((change) => ({ nodeId: change.nodeId ?? null, baseHash: change.baseHash, afterHash: change.afterHash }));
 }

@@ -20,7 +20,7 @@ by the project owner on 2026-11-06. The owner's decisions were:
 | Igor hosted mode: an Access token on every request (RS256, issuer, audience, expiry, email), the public host and https origin allowed, fail-closed start-up and key fetching | Implemented; `test:igor` passes 10 tests |
 | GCP VM `<hosted-vm>` cleared of the ScreenLab relay. Pre-change snapshot `<hosted-vm>-pre-h2-20261106` | Done |
 | ScreenLab Cloud Run services, secrets, service accounts, and Artifact Registry repository | Deleted by the owner |
-| No public IP; Cloud NAT for egress; inbound SSH only through IAP | Done (the owner ran the network commands) |
+| No public IP; egress and operator access as configured in the private runbook | Done (the owner ran the network commands) |
 | Hermes `e76fbd80` (`hermes-igor`), inference (`stex-inference`), and Igor (`stex-igor`) as loopback-only systemd services | Running |
 | Access application `Igor` (one-time email PIN, `editor@stexpedite.press` only); tunnel `stex-igor`; proxied DNS `igor` | Done |
 | Old `stexpedite-hermes` tunnel and its `engine`, `llmchat`, `profiles` records | Deleted |
@@ -33,7 +33,7 @@ by the project owner on 2026-11-06. The owner's decisions were:
 | --- | --- |
 | Public `/igor/`, `/igor/api/conversations`, and `/design-system/…` without a login | `302` to `<team>.cloudflareaccess.com` (Access login) |
 | The same paths on the VM, sent straight to Igor with no token, or with a forged one | `403` |
-| Gateway behind loopback | Unauthenticated `401`. With the key, `200` and models `["igor"]`, through an SSH-over-IAP tunnel |
+| Gateway behind loopback | Unauthenticated `401`. With the key, `200` and models `["igor"]`, through the operator's private tunnel |
 | VM egress | Leaves from the NAT address. OpenRouter is reachable; the VM has no external IP |
 | OpenRouter key from Secret Manager | Valid. **It has no spending limit**; the owner should set one |
 
@@ -46,8 +46,8 @@ by the project owner on 2026-11-06. The owner's decisions were:
 | 3 | Same conversation | `AURELIAN-44`: the conversation kept its context |
 
 Hermes reports about $0.0012 for the day on `openai/gpt-4.1-mini`, with 0 tool
-calls. The operator acknowledgements were added to
-`/etc/stex/inference.env` only after turn 1 passed.
+calls. The operator acknowledgements were added to the inference
+service's host configuration only after turn 1 passed.
 
 During turn 1, Hermes still started its terminal container with
 `--network=none`. Its cgroup probe briefly ran a container on Docker's bridge

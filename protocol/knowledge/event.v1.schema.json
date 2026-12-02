@@ -1,0 +1,269 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.knowledge.event.v1",
+  "title": "Knowledge ingestion event",
+  "description": "The authenticated, versioned envelope an owner publishes for the User Graph (MVP-70 to MVP-73): a confirmed decision from Igor, or a committed receipt from a studio. Delivery comes from the owner's durable outbox or receipt; `idempotencyKey` is derived from the confirmed decision revision or the owner receipt, so replay converges to one record. Payloads carry references and exact revisions, never manuscript or conversation text. Private is the default audience.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "eventId",
+    "producer",
+    "actor",
+    "scope",
+    "correlationId",
+    "occurredAt",
+    "idempotencyKey",
+    "resources",
+    "payload"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "stex.knowledge.event.v1"
+    },
+    "eventId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "producer": {
+      "enum": [
+        "igor",
+        "frige",
+        "suite"
+      ]
+    },
+    "actor": {
+      "type": "string",
+      "pattern": "^[!-~]{1,128}$"
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "audience"
+      ],
+      "properties": {
+        "projectId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audience": {
+          "enum": [
+            "private",
+            "project"
+          ]
+        }
+      }
+    },
+    "correlationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 40
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "resources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref",
+          "revision"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string",
+            "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$"
+          },
+          "revision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The owner's exact revision: a content hash, a revision id or a monotonic number, as the owner issues it."
+          }
+        }
+      }
+    },
+    "payload": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/decisionConfirmed"
+        },
+        {
+          "$ref": "#/$defs/receiptCommitted"
+        },
+        {
+          "$ref": "#/$defs/withdrawn"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "decisionConfirmed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "decisionId",
+        "decisionRevision",
+        "optionId",
+        "subject"
+      ],
+      "properties": {
+        "type": {
+          "const": "decision-confirmed"
+        },
+        "decisionId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "decisionRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "optionId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "sourceMessageId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,96}$"
+        }
+      }
+    },
+    "receiptCommitted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "receiptId",
+        "operation",
+        "outcome",
+        "inputRevision"
+      ],
+      "properties": {
+        "type": {
+          "const": "receipt-committed"
+        },
+        "receiptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "operation": {
+          "enum": [
+            "revise",
+            "restore",
+            "rollback",
+            "proof",
+            "undo"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "applied",
+            "undone",
+            "built",
+            "failed"
+          ]
+        },
+        "operationId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,96}$"
+        },
+        "inputRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The owner's exact revision: a content hash, a revision id or a monotonic number, as the owner issues it."
+        },
+        "outputRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The owner's exact revision: a content hash, a revision id or a monotonic number, as the owner issues it."
+        },
+        "links": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rel",
+              "receiptId"
+            ],
+            "properties": {
+              "rel": {
+                "enum": [
+                  "undoes",
+                  "supersedes",
+                  "proves",
+                  "restores"
+                ]
+              },
+              "receiptId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            }
+          }
+        }
+      }
+    },
+    "withdrawn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "target"
+      ],
+      "properties": {
+        "type": {
+          "const": "withdrawn"
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "reason": {
+          "enum": [
+            "reversed",
+            "undone",
+            "consent-withdrawn",
+            "erased"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -17,7 +17,7 @@ only. Frige owns source, hashes, proposals, builds, attachments and preflight.
 | POST | `/project/refresh` | Refresh the selected book's derived graph |
 | GET / PUT | `/nodes/<id>` | Read a source node / explicitly save `{source,baseHash}` |
 | GET | `/nodes/<id>/revisions`, `/nodes/<id>/revisions/<revision>` | List revision metadata / read a historical source |
-| POST | `/nodes/<id>/revisions/<revision>/restore` | Restore exact source as a new revision using `{baseHash,baseRevisionId}` |
+| POST | `/nodes/<id>/revisions/<revision>/restore` | Restore exact source as a new revision: an explicit Apply naming `{baseHash, baseRevisionId, afterHash, operationId}` (H2.4) |
 | GET / POST | `/nodes/<id>/decisions` | List recorded decisions / record a reason against the current source |
 | GET / PUT | `/project/design` | Read or validate/save the publication profile, including section and piece overrides (below) |
 | GET / POST | `/project/build` | Read build state / compile `{scopeId,mode}` with LuaLaTeX |
@@ -31,10 +31,10 @@ only. Frige owns source, hashes, proposals, builds, attachments and preflight.
 | GET | `/scopes/<id>/turns`, `/scopes/<id>/changes` | Read that scope's editorial thread (its first conversation) / current change contract |
 | | `/scopes/<id>/conversations…` | A scope's named conversations, summaries and continue: see [Editorial sessions](#editorial-sessions) |
 | POST | `/scopes/<id>/turn` | Offer selected sources and a message or validated answer to inference |
-| POST | `/scopes/<id>/changes/decide` | Explicit `{changeSetId,nodeId,decision}` acceptance/rejection |
+| POST | `/scopes/<id>/changes/decide` | The author's decision `{changeSetId, nodeId, decision}`. Accepting is explicit Apply and also needs `expected`: see [Explicit Apply](#explicit-apply-d-038) |
 | GET | `/project/contracts` | List change contracts, newest first, without manuscript text; optional `?scope=<id>` or `?node=<id>` |
 | GET | `/contracts/<id>` | Read one change contract in full |
-| POST | `/contracts/<id>/revert` | Roll back the contract's accepted changes; optional `{nodeId}` |
+| POST | `/contracts/<id>/revert` | Roll back the contract's accepted changes: `{nodeId?, expected}`, an explicit Apply (see [Explicit Apply](#explicit-apply-d-038)) |
 | GET | `/inference/health` | Read the labelled inference availability |
 | GET / PUT | `/settings/models` | Read/save existing server-side role/model settings |
 | GET | `/settings/model-catalog` | Read the gateway's model catalog |
@@ -113,19 +113,49 @@ source and decision text are returned only for the selected book and piece.
   UTF-8 source. Kinds are `baseline`, `observed`, `save` and `restore`.
   Baseline and observed entries have `provenance: {role: "unattributed"}`.
   Saves and restores use `{role: "author"}` for the explicit user operation.
+  A restore made since H2.4 also names `actor`, `operationId` and
+  `requestDigest`, so the entry is the restore's receipt.
   An untouched piece has an empty list and null current revision. If the
   file differs from its last journal entry, the list reports the on-disk
   hash and null current revision.
 - **Read a revision.** `GET /nodes/<id>/revisions/<revision>` adds
   `schemaVersion,nodeId,source` to one revision entry. `source` is the
   exact snapshot, including line endings, BOM and any missing final newline.
-- **Restore.** `POST /nodes/<id>/revisions/<revision>/restore` accepts
-  `{baseHash,baseRevisionId}` from the latest listing. An explicit null
-  revision id is valid when that listing has no current revision. The server
-  checks both values under the source-write queue. A restore returns
-  `{node,revision}`, with the existing node shape and a new revision event
-  linked to both the preceding event and `restoredFrom`. Restoring identical
-  bytes returns `revision: null`. The snapshot's bytes must verify against
+- **Restore (explicit Apply, D-038, H2.4).** Restoring replaces canonical
+  text, so `POST /nodes/<id>/revisions/<revision>/restore` names what the
+  author reviewed. The body is `{baseHash, baseRevisionId, afterHash,
+  operationId}`:
+  - `baseHash` and `baseRevisionId` come from the latest listing. An explicit
+    null revision id is valid when that listing has no current revision.
+  - `afterHash` is the hash of the revision being restored, which is the
+    target side of the comparison shown.
+  - `operationId` (8–96 of `[A-Za-z0-9_-]`) is kept for retries of the same
+    staged comparison.
+
+  The actor is the admitted actor from the request, never a body field.
+  Under the source-write queue, Frige checks the base (`409 STALE_SOURCE`),
+  that the revision's snapshot still hashes to its recorded hash
+  (`409 CONTRACT_INTEGRITY`), and that this hash is `afterHash`
+  (`409 REVIEW_REQUIRED`; a missing `afterHash` is refused the same way).
+  None of these refusals writes anything. A missing `operationId` is
+  `400 INVALID_EDITORIAL_REQUEST`, and no admitted actor is
+  `401 ACTOR_REQUIRED`.
+
+  A restore returns `{node, revision, receipt, replayed}`:
+  - `revision` is the new revision event, linked to the preceding event
+    (`parentId`) and to `restoredFrom`.
+  - `receipt` is `{nodeId, revisionId, priorRevisionId, restoredFrom, hash,
+    actor, operationId, at}`. It is read from that journal entry, which is
+    written under the journal's existing intent.
+  - An identical retry, including one after a stop that the next journal
+    load settled, returns the recorded receipt with `replayed: true` and
+    writes nothing. The same `operationId` with a different body, or from
+    another actor, is `409 OPERATION_CONFLICT` and returns no receipt. A
+    malformed base is `400 INVALID_EDITORIAL_REQUEST` before any replay
+    lookup.
+  - Restoring identical bytes returns `revision: null` and `receipt: null`.
+  - A proof built from the replaced text no longer matches the manuscript,
+    and clients label it Historical. The snapshot's bytes must verify against
   its hash and decode exactly as UTF-8. A preexisting source above the
   new-save size limit can still be restored from its verified snapshot.
 - **Record or list decisions.** `POST /nodes/<id>/decisions` accepts
@@ -387,14 +417,66 @@ above. A `conversationId` is `main` or `c-` and sixteen hex digits.
 - **Access.** The project password applies to every route above exactly as
   to the other scope routes.
 
-### Standing grants and Igor's operations (D-034)
+### Explicit Apply (D-038)
 
-An author may let Igor read a book's source and apply recoverable
-revisions without a click per edit. Frige owns the grant
-([`stex.frige.grant.v1`](grant.v1.schema.json)) and enforces `revise-source`. Igor's
-proposals arrive as [`stex.frige.operations.v1`](operations.v1.schema.json)
-batches, relayed by Pantheon's workspace page. All routes sit under the
-publishing v1 prefix with `?book=<id>`.
+A manuscript edit becomes canonical only through the signed-in author's
+explicit Apply on the reviewed change. A standing grant never stands in for
+it, and no Igor operation accepts or rolls back anything. Two routes take an
+Apply:
+
+- accepting with `POST /scopes/<id>/changes/decide` (`decision: "accept"`);
+- rolling back with `POST /contracts/<id>/revert`.
+
+**The body.** An Apply names exactly the changes it covers:
+`expected: [{nodeId, baseHash, afterHash}, ...]`, between 1 and 64 entries.
+
+- `nodeId` is the piece, or `null` for a layout change.
+- `baseHash` is the exact base the change replaces.
+- `afterHash` is the SHA-256 of the exact proposed text, or of the profile.
+
+Together, `baseHash` and `afterHash` are the digest of the displayed diff.
+Clients build `expected` from the record they rendered. For acceptance that
+is the pending changes it covers (all of them, or the one `nodeId`). For
+rollback it is the accepted changes being rolled back.
+
+**What Frige checks.** Inside its write lock, and against the record it is
+about to write, Frige checks that `expected` equals that set of changes
+exactly. The actor is the admitted actor from the request (in hosted mode,
+the verified D-028 actor), never a body field. The book is the store that
+owns the record. A change of piece, base, text or set needs a fresh review.
+
+| Outcome | Response |
+| --- | --- |
+| `expected` absent, or not equal to the changes Frige would write | `409 REVIEW_REQUIRED`. Nothing is written |
+| `expected` present but malformed | `400 INVALID_APPROVAL` |
+| The stored change no longer carries the text its hashes name (`before` must hash to `baseHash` and `source` to `afterHash`; for layout, the profile about to be written must hash to the approved one) | Text acceptance and every rollback: `409 CONTRACT_INTEGRITY`. A layout acceptance answers `200` with that change `failed` and its `error` set. Either way nothing is written, and the author needs a fresh proposal |
+| No admitted actor | `401 ACTOR_REQUIRED` |
+| The base moved after review (the piece no longer holds `baseHash`) | Acceptance marks the change `stale` and writes nothing. A rollback answers `409 STALE_SOURCE` |
+| An unknown contract | Still `404`, checked before the approval |
+
+The author is recorded on the change: `decidedBy: {actor, via: "author"}` on
+acceptance, and `revertedBy: {actor, via: "author"}` on rollback. Rejecting
+writes no manuscript text and needs no `expected`.
+
+**Recovery.** Recovery after a stop only settles an Apply that was already
+in progress, once. It restores the exact recorded base (only when the piece
+holds the proposed text and the base still matches `baseHash`), or records
+the outcome as `failed`. It never writes proposed text, never accepts, and a
+later restart changes nothing. The author's earlier Apply cannot be replayed:
+the author needs a fresh proposal. Replaying an Igor operation
+id with the same body returns its recorded results; a different body under
+the same id is `409 OPERATION_CONFLICT`.
+
+### Standing grants and Igor's operations (D-034, D-038)
+
+A standing grant lets Igor **prepare** work: read the focused source
+(`read-source`) and prepare an undo (`revise-source`). It never accepts or
+rolls back. Before D-038 a grant let Igor apply revisions without a click
+per edit; that path is removed. Frige owns the grant
+([`stex.frige.grant.v1`](grant.v1.schema.json)). Igor's proposals arrive as
+[`stex.frige.operations.v1`](operations.v1.schema.json) batches, relayed by
+Pantheon's workspace page. All routes sit under the publishing v1 prefix with
+`?book=<id>`.
 
 | Method and path | Body | Success | Errors |
 | --- | --- | --- | --- |
@@ -408,16 +490,16 @@ hosted mode, or the local single user. A grant is never created from a
 turn: no operation in `stex.frige.operations.v1` touches grants.
 
 **Whose grant.** A grant authorizes only requests from the actor who
-recorded it. Another signed-in actor's request never borrows it. Under a
-grant, `revert` may undo only a change a grant applied, never a layout
-change or a change the author accepted by hand (`OUTSIDE_GRANT`). The author
-can still revert anything from the workstation.
+recorded it. Another signed-in actor's request never borrows it. A prepared
+undo writes nothing, whoever accepted the change. The author's rollback
+Apply restores the text.
 
 **What binds a batch to Igor.** The batch is relayed by the actor's own
 workspace page, and Frige cannot verify that Igor wrote it. `origin`
 (including `simulated`) is recorded as given. That grants no new
-capability, because the same actor can already save the piece. Read
-`decidedBy` as "accepted under this actor's grant", not as cryptographic
+capability, because nothing a batch does writes manuscript text. A
+`decidedBy` with `via: "grant"` appears only on records written before
+D-038. Read it as "accepted under this actor's grant", not as cryptographic
 proof that Igor authored the change. Signing batches between Igor and Frige
 would need a new shared credential and its own decision.
 
@@ -432,36 +514,36 @@ same scope, exactly as a scope turn does. The earlier proposal is kept as
 **Results.** Operations run in order, and the first refusal stops the batch.
 Each result is
 `{op, status, code?, message?, contract?, node?, afterHash?, grant?, build?}`.
-The status is one of `accepted`, `pending`, `built`, `reverted`, `refused` or
-`skipped`. `message` is at most 300 characters and never holds manuscript
+The status is one of `pending`, `built`, `refused` or `skipped`. A pending
+`revert` carries the code `APPLY_REQUIRED`. Records from before D-038 may
+also show `accepted` or `reverted`. `message` is at most 300 characters and never holds manuscript
 text. A refused operation gives `200`, with one of these codes:
 `NODE_NOT_FOUND`, `PROGRAMME_PROTECTED`, `NODE_TOO_LARGE`, `STALE_SOURCE`,
 `EDITS_UNRESOLVED`, `ACCEPT_FAILED`, `GRANT_REQUIRED`, `SIMULATED_REFUSED`,
 `BUILD_FAILED`, `NOTHING_TO_REVERT`, `CONTRACT_NOT_FOUND`,
-`OPERATION_FAILED`, `OUTSIDE_GRANT` or `GRANTS_UNAVAILABLE`. A grant revoked between proposal
-and acceptance leaves the contract `pending` with `GRANT_REVOKED`. Every
-completed batch is remembered, refusals included, so a retry needs a new
-operation id.
+`OPERATION_FAILED` or `GRANTS_UNAVAILABLE`. Every completed batch is
+remembered, refusals included, so a retry needs a new operation id.
 
 | Operation | Rule |
 | --- | --- |
-| `revise` | Frige creates a change contract through the same path as a scope turn: the node must exist and the edits must resolve (`applyEdits`), with stale refusal at the base hash. With an active grant holding `revise-source`, and when `origin.simulated` is `false`, Frige accepts the contract at once through the ordinary atomic path. Otherwise the contract stays `pending` for the author, as today |
+| `revise` | Frige creates a change contract through the same path as a scope turn: the node must exist and the edits must resolve (`applyEdits`), with stale refusal at the base hash. The contract is always `pending` for the author's explicit Apply, whatever grant is active (D-038) |
 | `proof` | Builds the whole book with the real compiler (`POST /project/build`). The result carries `{ok, pdfSha256?}`. It is a preview, so no grant is needed |
-| `revert` | Reverts an accepted contract through the existing revert path (`409 STALE_SOURCE` when the source has moved). It needs an active grant holding `revise-source` and a non-simulated origin |
+| `revert` | Prepares an undo. It needs an active grant holding `revise-source` and a non-simulated origin, and checks that the contract has an accepted text change whose piece still holds `afterHash` (otherwise `NOTHING_TO_REVERT` or `STALE_SOURCE`). It returns `pending` with `APPLY_REQUIRED` and writes nothing. The author's rollback Apply restores the text |
 
 **Audit and undo.**
-- An accept or revert under a grant records `decidedBy: {actor, via:
-  "grant", grantId}` on the change. A revert overwrites `decidedBy`, so it
-  names the latest decider. The earlier decision stays in the journal.
+- Since D-038 the author is recorded: `decidedBy: {actor, via: "author"}`
+  on acceptance and `revertedBy: {actor, via: "author"}` on rollback.
+  Records from before D-038 may hold `decidedBy: {actor, via: "grant",
+  grantId}`, which stays valid.
 - The contract's `origin` also records `agent`, `conversation`, `message`
   and `simulated` for an Igor proposal. These are additive fields in
   `change-contract.v1`.
 - Grant state lives in the book's `.texgraph/grants/`: an append-only
   `journal.jsonl`, a derived `index.json`, and the `operations.json`
   idempotency ledger.
-- It also writes an editorial-journal revision with provenance `{role:
-  "grant", actor, grantId, contractId}`, so history shows who acted and
-  under which grant.
+- Editorial-journal revisions with provenance `{role: "grant", actor,
+  grantId, contractId}` exist only from before D-038. They stay readable and
+  strictly validated, and no new ones are written.
 - Undo stays one step: revert the contract, or restore a revision.
 - Simulated output never changes source implicitly.
 - The operation id is remembered for the book (the last 256), so a resent
@@ -594,8 +676,10 @@ Rules the engine enforces:
   again. If a piece cannot be read, nothing is settled and the operation
   fails, to be retried; a lock is never taken to mean the piece was left
   alone.
-- `POST /contracts/<id>/revert` restores `before` for each accepted change,
-  only if every targeted piece still holds `afterHash`. Otherwise it returns
+- `POST /contracts/<id>/revert` is an explicit Apply (`expected` names the
+  accepted changes being rolled back; see [Explicit Apply](#explicit-apply-d-038)).
+  It restores `before` for each accepted change, only if every targeted
+  piece still holds `afterHash`. Otherwise it returns
   `409 STALE_SOURCE` and writes nothing. The node id is unchanged and the
   restored hash equals `baseHash`. If a write itself fails part-way through a
   rollback of several pieces, the pieces already restored stay restored and

@@ -1,0 +1,134 @@
+{
+  "schema": "stex.igor.job.v1",
+  "valid": [
+    {
+      "schemaVersion": "stex.igor.job.v1",
+      "id": "job-00000001",
+      "revision": 3,
+      "actor": "ada",
+      "conversationId": "conv-00000001",
+      "turnId": "turn-00000001",
+      "associationRevision": 1,
+      "phase": "dispatched",
+      "resource": {
+        "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+        "baseRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "retrievalPhaseId": "phase-retrieve-01",
+      "planVersion": "plan-1",
+      "operationId": "op-00000001",
+      "requestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "createdAt": "2026-12-01T12:00:00Z",
+      "updatedAt": "2026-12-01T12:00:00Z"
+    },
+    {
+      "schemaVersion": "stex.igor.job.v1",
+      "id": "job-00000001",
+      "revision": 3,
+      "actor": "ada",
+      "conversationId": "conv-00000001",
+      "turnId": "turn-00000001",
+      "associationRevision": 1,
+      "phase": "retrieving",
+      "retrievalPhaseId": "phase-retrieve-01",
+      "createdAt": "2026-12-01T12:00:00Z",
+      "updatedAt": "2026-12-01T12:00:00Z"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "a job never persists retrieved passages",
+      "value": {
+        "schemaVersion": "stex.igor.job.v1",
+        "id": "job-00000001",
+        "revision": 3,
+        "actor": "ada",
+        "conversationId": "conv-00000001",
+        "turnId": "turn-00000001",
+        "associationRevision": 1,
+        "phase": "dispatched",
+        "resource": {
+          "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+          "baseRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "retrievalPhaseId": "phase-retrieve-01",
+        "planVersion": "plan-1",
+        "operationId": "op-00000001",
+        "requestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "createdAt": "2026-12-01T12:00:00Z",
+        "updatedAt": "2026-12-01T12:00:00Z",
+        "passage": "Over the barley field at noon"
+      }
+    },
+    {
+      "why": "unknown phase",
+      "value": {
+        "schemaVersion": "stex.igor.job.v1",
+        "id": "job-00000001",
+        "revision": 3,
+        "actor": "ada",
+        "conversationId": "conv-00000001",
+        "turnId": "turn-00000001",
+        "associationRevision": 1,
+        "phase": "thinking",
+        "resource": {
+          "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+          "baseRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "retrievalPhaseId": "phase-retrieve-01",
+        "planVersion": "plan-1",
+        "operationId": "op-00000001",
+        "requestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "createdAt": "2026-12-01T12:00:00Z",
+        "updatedAt": "2026-12-01T12:00:00Z"
+      }
+    },
+    {
+      "why": "revision is compare-and-set, never negative",
+      "value": {
+        "schemaVersion": "stex.igor.job.v1",
+        "id": "job-00000001",
+        "revision": -1,
+        "actor": "ada",
+        "conversationId": "conv-00000001",
+        "turnId": "turn-00000001",
+        "associationRevision": 1,
+        "phase": "dispatched",
+        "resource": {
+          "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+          "baseRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "retrievalPhaseId": "phase-retrieve-01",
+        "planVersion": "plan-1",
+        "operationId": "op-00000001",
+        "requestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "createdAt": "2026-12-01T12:00:00Z",
+        "updatedAt": "2026-12-01T12:00:00Z"
+      }
+    }
+  ],
+  "ruleViolations": [
+    {
+      "why": "a dispatched job has persisted its operation id and request digest before the first send",
+      "value": {
+        "schemaVersion": "stex.igor.job.v1",
+        "id": "job-00000001",
+        "revision": 3,
+        "actor": "ada",
+        "conversationId": "conv-00000001",
+        "turnId": "turn-00000001",
+        "associationRevision": 1,
+        "phase": "dispatched",
+        "resource": {
+          "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+          "baseRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "retrievalPhaseId": "phase-retrieve-01",
+        "planVersion": "plan-1",
+        "operationId": "op-00000001",
+        "createdAt": "2026-12-01T12:00:00Z",
+        "updatedAt": "2026-12-01T12:00:00Z"
+      }
+    }
+  ]
+}

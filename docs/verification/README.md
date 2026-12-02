@@ -8,6 +8,9 @@ then use a report here to inspect the command output and limits behind it.
 
 | Area | Report | Current limit |
 | --- | --- | --- |
+| Suite project directory (handbook program H1.2, first slice) | [Directory evidence](h1.2-suite-projects.md) | Local branch only. Service and HTTP tests and a real-server check over a synthetic seed; read-only; no consumer yet; independent review ACCEPT after one round of fixes; owner acceptance open |
+| Piece-history restore as explicit Apply (handbook program H2.4) | [Restore evidence](h2.4-history-restore.md) | Local branch only. Store, HTTP and hosted tests with a real LuaLaTeX proof, and a browser run with a scripted gateway and real LuaLaTeX; independent review ACCEPT after one round of fixes; accepted by the owner at `f5a9f9b`; live-model verification open |
+| Explicit Apply (handbook program H2.3) | [Apply path map, implementation and evidence](h2.3-apply-path-map.md) | Local branch only. Byte-level store and HTTP tests and a browser run with the stub gateway; the live-model verifier is updated but not run; piece-history restore and the branch's imports are not yet covered |
 | Next-wave reconciliation | [Baseline and hosted release checks](next-wave-a-reconciliation.md) | Public signed-out checks and exact VM revisions verified. Signed-in production workflows and live model calls remain unverified. |
 | Hosted Pantheon and Frige behind Igor sign-in | [Hosted Pantheon evidence](hosted-pantheon.md) | Suite PR 13, stex-igor PR 6; hand-installed build of `main` (no CI deploy); Seaxneat and the platform API not hosted; no live model turn |
 | Frige and Igor shared gateway launch | [Gateway verification](frige-igor-gateway.md) | Disposable local services, simulated transport and no live model calls |
@@ -26,7 +29,7 @@ then use a report here to inspect the command output and limits behind it.
 | Igor document runtime in production | [Activation evidence](igor-document-runtime-activation.md) | Synthetic VM acceptance (31 checks) before activation; no paid verification turn |
 | Separation milestone 1 (containers, Python knowledge, passages, Hermes/Obsidian evaluation) | [Milestone evidence](separation-m1.md) | Local candidate: synthetic data, local containers, recording inference stand-in; hosted sign-in and the VM not exercised |
 | Phase I readiness (reconciliation, gate runner, candidate review fixes, parity matrix, continued-session fix, A5 offline Hermes, backup, restore and recovery) | [Readiness evidence](phase-i-readiness.md) | Release evidence from trusted CI (Node 22.23.5); VM inventory, a 2-second backup window and an isolated restore were owner-authorized; bare-machine rebuild not rehearsed |
-| Phase I production rollout (stage ledger, recovery preconditions, snapshots, off-host retention) | [Rollout ledger](production-rollout-ledger.md) | Igor generation 26 and Pantheon generation 4 accepted; platform API held (no production install path yet) |
+| Phase I production rollout (stage verdicts; the full ledger is private in stex-igor) | [Rollout summary](production-rollout-ledger.md) | Igor generation 26 and Pantheon generation 4 accepted; platform API held (no production install path yet) |
 | Public source release | [Preparation and approval gates](public-source-release.md) | Local candidate for source reading |
 | Igor-directed workspace, first slice (D-033 M0–M2) | [Slice evidence](igor-workspace-m2.md) | Merged; Igor half live (generation 32) but inert; `/workspace/` and the platform API local-only |
 | Skill-first editorial workflow (D-034 M3) | [M3 evidence](skill-first-m3.md) | Local branch only; scripted stub gateway in place of Hermes (no live model); local single-user browser run |

@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.hermes.retrieval-brief.v1",
+  "title": "Retrieval brief",
+  "description": "What Igor's framing phase asks Knowledge to establish (MVP-20 to MVP-25). The inference service binds the authenticated actor and permissions separately; they never travel in the brief, and the model cannot widen them. Budgets are upper bounds the inference service enforces per retrieval phase.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "requestId",
+    "phaseId",
+    "intent",
+    "scope",
+    "budget"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "stex.hermes.retrieval-brief.v1"
+    },
+    "requestId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "phaseId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "intent": {
+      "enum": [
+        "discover-project",
+        "recall-decision",
+        "find-passage",
+        "verify-outcome",
+        "not-needed"
+      ]
+    },
+    "query": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "notNeededReason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId"
+      ],
+      "properties": {
+        "projectId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "associationRevision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "resourceHints": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$"
+      }
+    },
+    "needs": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "calls",
+        "hops",
+        "evidence",
+        "deadlineMs"
+      ],
+      "properties": {
+        "calls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "hops": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "evidence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "deadlineMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12000
+        }
+      }
+    }
+  }
+}

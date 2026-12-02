@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.igor.decision-selection.v1",
+  "title": "Igor decision selection request",
+  "description": "The person's choice on an open decision, submitted by Pantheon. Igor takes the actor from the authenticated request, never from this body. It applies only when `revision` is the decision's current revision and `optionId` is one of its options; the first valid selection wins, the same request again returns the committed result, and a different selection after that is a conflict carrying the committed choice.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "requestId",
+    "decisionId",
+    "revision",
+    "optionId"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "stex.igor.decision-selection.v1"
+    },
+    "requestId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "decisionId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "optionId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}$"
+    },
+    "rationale": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    }
+  }
+}

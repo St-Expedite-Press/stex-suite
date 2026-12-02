@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.platform.project-directory.v1",
+  "title": "Suite project directory responses",
+  "description": "What the platform's project directory returns to a signed-in actor (handbook task H1.2, MVP-13 and MVP-14): the projects that actor may access, one of them by id, or the resolution of a name. Everything is computed over the actor's accessible projects only, so an unknown project and an inaccessible one produce identical responses. Candidates use the same shape as `stex.hermes.retrieval-result.v1` candidates, and an exact match uses the `matched` shape of `stex.igor.association.v1`.",
+  "oneOf": [
+    { "$ref": "#/$defs/list" },
+    { "$ref": "#/$defs/one" },
+    { "$ref": "#/$defs/resolution" }
+  ],
+  "$defs": {
+    "reference": { "type": "string", "pattern": "^stex://suite/project/[a-z0-9][a-z0-9-]{0,63}$" },
+    "view": {
+      "description": "A project as its member sees it. Other members' ids are never shown.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "reference", "title", "aliases", "role", "resources", "revision", "updatedAt"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+        "reference": { "$ref": "#/$defs/reference" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "aliases": { "type": "array", "maxItems": 16, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+        "role": { "description": "The caller's relation to the project.", "enum": ["owner", "member"] },
+        "resources": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ref", "kind"],
+            "properties": {
+              "ref": { "type": "string", "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$" },
+              "kind": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" }
+            }
+          }
+        },
+        "revision": { "type": "integer", "minimum": 1 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "list": {
+      "description": "GET /api/v1/directory/projects: the caller's accessible projects, by title.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "projects"],
+      "properties": {
+        "schemaVersion": { "const": "stex.platform.project-directory.v1" },
+        "projects": { "type": "array", "maxItems": 2000, "items": { "$ref": "#/$defs/view" } }
+      }
+    },
+    "one": {
+      "description": "GET /api/v1/directory/projects/{id}: one accessible project.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "project"],
+      "properties": {
+        "schemaVersion": { "const": "stex.platform.project-directory.v1" },
+        "project": { "$ref": "#/$defs/view" }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "title", "match", "why"],
+      "properties": {
+        "projectId": { "$ref": "#/$defs/reference" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "match": { "enum": ["exact-name", "exact-alias", "suggestion"] },
+        "why": { "type": "string", "minLength": 1, "maxLength": 300 }
+      }
+    },
+    "resolution": {
+      "description": "GET /api/v1/directory/resolve?name=: `exact` when exactly one accessible project has that name or approved alias (other partial matches come back as suggestions); `choice` when several match exactly, or only partial matches exist; `none` otherwise. Only `exact` may associate a conversation automatically. A `choice` always needs the person's explicit selection.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "outcome", "candidates", "truncated"],
+      "properties": {
+        "schemaVersion": { "const": "stex.platform.project-directory.v1" },
+        "outcome": { "enum": ["exact", "choice", "none"] },
+        "project": { "$ref": "#/$defs/view" },
+        "matched": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "text"],
+          "properties": {
+            "kind": { "enum": ["name", "alias"] },
+            "text": { "type": "string", "minLength": 1, "maxLength": 200 }
+          }
+        },
+        "candidates": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/candidate" } },
+        "truncated": { "description": "More accessible matches existed than the eight returned.", "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "outcome": { "const": "exact" } } },
+          "then": { "required": ["project", "matched"] },
+          "else": { "not": { "anyOf": [{ "required": ["project"] }, { "required": ["matched"] }] } }
+        },
+        {
+          "if": { "properties": { "outcome": { "const": "choice" } } },
+          "then": { "properties": { "candidates": { "minItems": 1 } } }
+        },
+        {
+          "if": { "properties": { "outcome": { "const": "none" } } },
+          "then": { "properties": { "candidates": { "maxItems": 0 }, "truncated": { "const": false } } }
+        }
+      ]
+    }
+  }
+}

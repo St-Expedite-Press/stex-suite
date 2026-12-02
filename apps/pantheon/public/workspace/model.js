@@ -366,10 +366,11 @@ export function latestContractFor(list, node) {
  * @returns {string}
  */
 export function decisionText(change) {
+  // A grant decided changes only before D-038; since then every acceptance and undo is the author's Apply.
   const grant = change?.decidedBy?.via === 'grant';
   if (change?.status === 'accepted') return grant ? 'Applied by Igor under your grant' : 'Accepted by you';
-  if (change?.status === 'reverted') return grant ? 'Undone by Igor under your grant' : 'Undone by you';
-  if (change?.status === 'pending') return 'Waiting for your review in Frige';
+  if (change?.status === 'reverted') return change?.revertedBy?.via === 'author' || !grant ? 'Undone by you' : 'Undone by Igor under your grant';
+  if (change?.status === 'pending') return 'Waiting for your review: Apply writes it';
   if (change?.status === 'rejected') return 'Declined';
   if (change?.status === 'stale') return 'Not applied: the text changed after it was proposed';
   if (change?.status === 'superseded') return 'Replaced by a newer proposal';
@@ -413,13 +414,14 @@ export async function latestChangeFromOwner(book, node, frigeFn, published = nul
  * Whether the shown build is current for the focused node.
  * @param {Record<string, string> | null} hashes  Hashes the build typeset (see buildHashes).
  * @param {{ node?: string, hash?: string } | null} node  The focused loaded node.
- * @returns {'none' | 'unknown' | 'current' | 'stale' | 'not-included'}
+ * A proof that no longer matches the current text is Historical, never current (D-038).
+ * @returns {'none' | 'unknown' | 'current' | 'historical' | 'not-included'}
  */
 export function proofState(hashes, node) {
   if (!hashes) return 'none';
   if (!node?.node || !node.hash) return 'unknown';
   if (!(node.node in hashes)) return 'not-included';
-  return hashes[node.node] === node.hash ? 'current' : 'stale';
+  return hashes[node.node] === node.hash ? 'current' : 'historical';
 }
 
 /** The source hashes of a build record, wherever Frige put them. @param {any} build @returns {Record<string, string> | null} */
@@ -460,7 +462,8 @@ export function describeFrigeResult(result) {
   const name = { revise: 'Revision', proof: 'Proof', revert: 'Undo' }[result?.op] || 'Operation';
   switch (result?.status) {
     case 'accepted': return { state: 'accepted', text: `${name}: accepted` };
-    case 'pending': return { state: 'pending', text: `${name}: waiting for your review in Frige` };
+    // Since D-038 nothing Igor sends is applied: the author applies (or undoes) in the revision view.
+    case 'pending': return { state: 'pending', text: `${name}: waiting for your Apply in the revision view` };
     case 'built': return { state: 'built', text: `${name}: built` };
     case 'reverted': return { state: 'reverted', text: `${name}: reverted` };
     case 'refused': return { state: 'refused', text: `${name}: refused ${result.code || 'UNKNOWN'}` };

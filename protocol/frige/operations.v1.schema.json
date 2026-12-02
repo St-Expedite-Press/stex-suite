@@ -17,7 +17,7 @@
         "kind": { "const": "igor" },
         "conversation": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
         "message": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
-        "simulated": { "type": "boolean", "description": "A simulated revise becomes a pending proposal even under a grant; a simulated revert is refused." }
+        "simulated": { "type": "boolean", "description": "Every revise is a pending proposal for the author's explicit Apply (D-038); a simulated revert is refused." }
       }
     },
     "operations": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/$defs/operation" } }
@@ -58,7 +58,7 @@
       "properties": { "op": { "const": "proof" } }
     },
     "revert": {
-      "description": "Undo an accepted change contract on this book (needs revise-source).",
+      "description": "Prepare an undo of an accepted change contract on this book (needs revise-source). It writes nothing; the author's explicit Apply on the rollback restores the text (D-038).",
       "type": "object",
       "additionalProperties": false,
       "required": ["op", "contract"],

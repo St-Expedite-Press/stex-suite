@@ -23,7 +23,7 @@ import { parseGrantRequest } from './src/grants.mjs';
 import { buildPage, TRIM_SIZES } from './src/lualatex.mjs';
 import { buildBook, resolveHeadTitle } from './src/book-assembler.mjs';
 import { designHash } from './src/design-settings.mjs';
-import { PASSAGE_ACTIONS, resolvePassage } from './src/change-contract.mjs';
+import { PASSAGE_ACTIONS, parseApproval, resolvePassage } from './src/change-contract.mjs';
 import { runPreflight } from './src/preflight.mjs';
 import { createDocumentConverter } from './src/document-converter.mjs';
 import { gatewaySettings, inferenceHealth, requestPageRevision, requestScopeTurn } from './src/inference-client.mjs';
@@ -578,7 +578,8 @@ async function vaultApi(request, response, url, store) {
     const record = await store.contract(contractRoute[1]);
     return record ? json(response, 200, record) : json(response, 404, { error: 'Change contract not found.', code: 'CONTRACT_NOT_FOUND' });
   }
-  if (contractRoute && request.method === 'POST' && contractRoute[2]) { const payload = await body(request); return json(response, 200, await store.revertChanges(contractRoute[1], { nodeId: payload?.nodeId || null })); }
+  // A rollback replaces canonical text: explicit Apply bound to the reviewed changes and the admitted actor (D-038).
+  if (contractRoute && request.method === 'POST' && contractRoute[2]) { const payload = await body(request); return json(response, 200, await store.revertChanges(contractRoute[1], { nodeId: payload?.nodeId || null, approval: parseApproval(payload, request.actor ?? LOCAL_ACTOR) })); }
   // Standing grants (D-034). Reads need no actor; creating or revoking runs in the store's write queue with the
   // admitted actor (a verified D-028 actor in hosted mode, `local` otherwise). The project password has already applied.
   if (url.pathname === '/api/project/grants') {
@@ -589,7 +590,7 @@ async function vaultApi(request, response, url, store) {
   }
   const revoking = url.pathname.match(/^\/api\/project\/grants\/(grant_[A-Za-z0-9_-]{8,40})\/revoke$/);
   if (revoking && request.method === 'POST') return json(response, 200, await store.exclusive(() => store.grants.revoke(revoking[1], (request.actor ?? LOCAL_ACTOR).id)));
-  // Igor's operations (stex.frige.operations.v1): proposals, accepted only under an active grant.
+  // Igor's operations (stex.frige.operations.v1): proposals only. Nothing Igor sends is accepted; the author applies (D-038).
   if (request.method === 'POST' && url.pathname === '/api/igor/operations') return json(response, 200, await runOperations(store, await body(request), request.actor ?? LOCAL_ACTOR));
   // Editorial sessions: a scope's named conversations (D-027), under the same scope ids as the routes below.
   // The pattern admits only `main` (the scope's original journal) or a generated `c-` id of 16 hex digits,
@@ -628,7 +629,8 @@ async function vaultApi(request, response, url, store) {
     const [, scopeId, action] = scoped;
     if (request.method === 'GET' && action === 'turns') return json(response, 200, await store.turns(scopeId));
     if (request.method === 'GET' && action === 'changes') return json(response, 200, await store.changeSet(scopeId));
-    if (request.method === 'POST' && action === 'changes/decide') { const payload = await body(request); return json(response, 200, await store.decideChanges(scopeId, payload.changeSetId, { nodeId: payload.nodeId || null, decision: payload.decision })); }
+    // Accepting is explicit Apply: the body names the reviewed changes, the actor comes from the admitted request (D-038).
+    if (request.method === 'POST' && action === 'changes/decide') { const payload = await body(request); return json(response, 200, await store.decideChanges(scopeId, payload.changeSetId, { nodeId: payload.nodeId || null, decision: payload.decision, approval: payload.decision === 'accept' ? parseApproval(payload, request.actor ?? LOCAL_ACTOR) : null })); }
     if (request.method === 'POST' && action === 'turn') return json(response, 200, await scopeTurn(store, scopeId, await body(request), { actor: request.actor ?? LOCAL_ACTOR }));
   }
   const editorial = response.getHeader('x-stex-contract') && editorialRoute.exec(url.pathname.slice('/api'.length));
@@ -639,7 +641,8 @@ async function vaultApi(request, response, url, store) {
       if (request.method === 'POST') return json(response, 201, await store.recordEditorialDecision(node, await body(request)));
       return json(response, 200, await store.listEditorialDecisions(node, before));
     }
-    if (restore) return json(response, 200, await store.restoreRevision(node, revision, await body(request)));
+    // A restore replaces canonical text: explicit Apply bound to the reviewed revision and the admitted actor (D-038, H2.4).
+    if (restore) return json(response, 200, await store.restoreRevision(node, revision, await body(request), request.actor ?? LOCAL_ACTOR));
     if (revision) return json(response, 200, await store.readRevision(node, revision));
     return json(response, 200, await store.listRevisions(node, before));
   }
@@ -703,7 +706,7 @@ async function api(request, response, url, store) {
  * @type {Record<string, number>}
  */
 const STATUS_BY_CODE = {
-  STALE_SOURCE: 409, STALE_DESIGN: 409, STALE_PROPOSAL: 409, ALREADY_ANSWERED: 409, NOTHING_TO_REVERT: 409, PASSAGE_STALE: 409,
+  STALE_SOURCE: 409, STALE_DESIGN: 409, CONTRACT_INTEGRITY: 409, REVIEW_REQUIRED: 409, OPERATION_CONFLICT: 409, STALE_PROPOSAL: 409, ALREADY_ANSWERED: 409, NOTHING_TO_REVERT: 409, PASSAGE_STALE: 409,
   INVALID_PASSAGE: 400,
   CONTRACT_NOT_FOUND: 404, HERMES_UNAVAILABLE: 503,
   // Standing grants and Igor's operations (D-034).

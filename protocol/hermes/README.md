@@ -329,3 +329,21 @@ over unchanged:
   - The Company screen warns that free endpoints are rate-limited and may log
     or train on what is sent.
   - Hermes's own side calls keep their pinned Grok models.
+
+## Retrieval and tooling selection v1 (MVP)
+
+**State: specified only (handbook program H1.1).** The schemas and their synthetic fixtures are
+checked by [`test_mvp_contracts.py`](../../backend/tests/test_mvp_contracts.py), which also
+enforces the cross-record rules a JSON Schema cannot express. No producer or consumer implements
+them yet; each implementing task (H1.2 onward) adds its own tests.
+
+Knowledge runs before tooling selection, through a fixed read-only interface the inference service
+mediates. These records carry that order.
+
+| Contract | Schema | Rule |
+| --- | --- | --- |
+| `stex.hermes.retrieval-brief.v1` | [retrieval-brief.v1](retrieval-brief.v1.schema.json) | What Igor's framing asks Knowledge to establish. Intent is `discover-project`, `recall-decision`, `find-passage`, `verify-outcome` or `not-needed`. A not-needed brief gives a reason; any other has a query. The actor and permissions are bound separately by the inference service and never travel in the brief. Budget limits per phase: 4 calls, 2 hops, 8 evidence items, 12 s |
+| `stex.hermes.retrieval-result.v1` | [retrieval-result.v1](retrieval-result.v1.schema.json) | Status is `supported`, `empty`, `not-needed`, `unavailable` or `needs-choice`, kept distinct. Every finding cites evidence ids returned in the same result. Evidence names the owner's exact revision and carries no text. Withdrawn evidence is omitted |
+| `stex.hermes.selection.v1` | [selection.v1](selection.v1.schema.json) | The tooling phase's result. It names the retrieval phase it follows (`retrievalPhaseId`), so a trace proves the order, and the catalog revision its ids are checked against. It grants nothing; the owner rechecks every operation |
+
+Fixtures: [`fixtures/`](fixtures/).

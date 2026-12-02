@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.igor.decision.v1",
+  "title": "Igor decision",
+  "description": "A durable decision Igor puts to the person: a question, meaningful options and the evidence or consequence that distinguishes them (MVP-50 to MVP-54). Igor owns it. Open decisions carry stable option ids and a revision; the first valid selection wins, an identical retry returns the committed result and a competing selection is a conflict. A decision is never a grant: choosing an option conveys no studio authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "conversationId",
+    "revision",
+    "kind",
+    "prompt",
+    "options",
+    "status",
+    "createdAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "stex.igor.decision.v1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "conversationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "turnId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "projectId": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Increments on every change; a selection names the revision it was made against."
+    },
+    "kind": {
+      "enum": [
+        "project",
+        "revision-choice",
+        "conflict",
+        "book-decision",
+        "exception",
+        "other"
+      ]
+    },
+    "prompt": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "options": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/option"
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/evidenceRef"
+      }
+    },
+    "expectedState": {
+      "description": "The state the decision was posed against; a change makes it stale.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "associationRevision"
+      ],
+      "properties": {
+        "associationRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "baseRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The owner's exact revision: a content hash, a revision id or a monotonic number, as the owner issues it."
+        }
+      }
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "resolved",
+        "dismissed",
+        "superseded",
+        "stale",
+        "conflict"
+      ]
+    },
+    "selection": {
+      "$ref": "#/$defs/selection"
+    },
+    "jobId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,96}$"
+    },
+    "supersededBy": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 40
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 40
+    }
+  },
+  "$defs": {
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "description": "Stable for the life of the decision."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "consequence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/evidenceRef"
+          }
+        }
+      }
+    },
+    "selection": {
+      "description": "The committed choice. The actor is the verified actor who chose, recorded by Igor, never taken from model output.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "optionId",
+        "actor",
+        "at",
+        "via"
+      ],
+      "properties": {
+        "optionId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$"
+        },
+        "actor": {
+          "type": "string",
+          "pattern": "^[!-~]{1,128}$"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "via": {
+          "enum": [
+            "click",
+            "plain-language"
+          ]
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      }
+    },
+    "evidenceRef": {
+      "description": "An exact, owner-scoped evidence reference: the resource, its exact revision and a stable locator. Never the evidence text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "revision"
+      ],
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^stex://[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}/[A-Za-z0-9._-]{1,128}$"
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The owner's exact revision: a content hash, a revision id or a monotonic number, as the owner issues it."
+        },
+        "locator": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      }
+    }
+  }
+}

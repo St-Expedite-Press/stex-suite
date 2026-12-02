@@ -1,0 +1,174 @@
+{
+  "schema": "stex.hermes.selection.v1",
+  "valid": [
+    {
+      "schemaVersion": "stex.hermes.selection.v1",
+      "requestId": "req-00000001",
+      "phaseId": "phase-select-01",
+      "retrievalPhaseId": "phase-retrieve-01",
+      "catalogRevision": "catalog-1",
+      "selector": "deterministic",
+      "jobType": "editorial-revision",
+      "skillIds": [
+        "frige-editorial-revision"
+      ],
+      "capabilityIds": [
+        "frige.read",
+        "frige.revise"
+      ],
+      "moduleFunctions": [
+        "inspect-source",
+        "compare-revisions"
+      ],
+      "contextSelectors": [
+        {
+          "kind": "passage",
+          "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "unmetPrerequisites": []
+    },
+    {
+      "schemaVersion": "stex.hermes.selection.v1",
+      "requestId": "req-00000001",
+      "phaseId": "phase-select-01",
+      "retrievalPhaseId": "phase-retrieve-01",
+      "catalogRevision": "catalog-1",
+      "selector": "deterministic",
+      "jobType": "conversation",
+      "skillIds": [],
+      "capabilityIds": [],
+      "moduleFunctions": [],
+      "contextSelectors": [],
+      "unmetPrerequisites": []
+    },
+    {
+      "schemaVersion": "stex.hermes.selection.v1",
+      "requestId": "req-00000001",
+      "phaseId": "phase-select-01",
+      "retrievalPhaseId": "phase-retrieve-01",
+      "catalogRevision": "catalog-1",
+      "selector": "deterministic",
+      "jobType": "editorial-revision",
+      "skillIds": [
+        "frige-editorial-revision"
+      ],
+      "capabilityIds": [
+        "frige.read",
+        "frige.revise"
+      ],
+      "moduleFunctions": [
+        "inspect-source",
+        "compare-revisions"
+      ],
+      "contextSelectors": [
+        {
+          "kind": "passage",
+          "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "unmetPrerequisites": [
+        {
+          "code": "BOOK_NOT_BOUND",
+          "message": "Attach a Frige book to this project first."
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "why": "a selection names the retrieval it follows, so a trace proves the order",
+      "value": {
+        "schemaVersion": "stex.hermes.selection.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-select-01",
+        "catalogRevision": "catalog-1",
+        "selector": "deterministic",
+        "jobType": "editorial-revision",
+        "skillIds": [
+          "frige-editorial-revision"
+        ],
+        "capabilityIds": [
+          "frige.read",
+          "frige.revise"
+        ],
+        "moduleFunctions": [
+          "inspect-source",
+          "compare-revisions"
+        ],
+        "contextSelectors": [
+          {
+            "kind": "passage",
+            "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "unmetPrerequisites": []
+      }
+    },
+    {
+      "why": "capability ids are dotted owner.capability names",
+      "value": {
+        "schemaVersion": "stex.hermes.selection.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-select-01",
+        "retrievalPhaseId": "phase-retrieve-01",
+        "catalogRevision": "catalog-1",
+        "selector": "deterministic",
+        "jobType": "editorial-revision",
+        "skillIds": [
+          "frige-editorial-revision"
+        ],
+        "capabilityIds": [
+          "revise"
+        ],
+        "moduleFunctions": [
+          "inspect-source",
+          "compare-revisions"
+        ],
+        "contextSelectors": [
+          {
+            "kind": "passage",
+            "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "unmetPrerequisites": []
+      }
+    },
+    {
+      "why": "skill ids are unique",
+      "value": {
+        "schemaVersion": "stex.hermes.selection.v1",
+        "requestId": "req-00000001",
+        "phaseId": "phase-select-01",
+        "retrievalPhaseId": "phase-retrieve-01",
+        "catalogRevision": "catalog-1",
+        "selector": "deterministic",
+        "jobType": "editorial-revision",
+        "skillIds": [
+          "frige-editorial-revision",
+          "frige-editorial-revision"
+        ],
+        "capabilityIds": [
+          "frige.read",
+          "frige.revise"
+        ],
+        "moduleFunctions": [
+          "inspect-source",
+          "compare-revisions"
+        ],
+        "contextSelectors": [
+          {
+            "kind": "passage",
+            "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "unmetPrerequisites": []
+      }
+    }
+  ]
+}

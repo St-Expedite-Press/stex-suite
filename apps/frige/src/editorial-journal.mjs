@@ -50,7 +50,11 @@ export async function editorialPath(root, file, { directory = false, optional = 
  */
 function validProvenance(provenance, observed) {
   if (observed) return provenance?.role === 'unattributed';
-  if (provenance?.role === 'author') return true;
+  // An author revision may name its verified actor and, for a restore, its operation id and request digest (H2.4).
+  if (provenance?.role === 'author') return Object.keys(provenance).every((key) => ['role', 'actor', 'operationId', 'requestDigest'].includes(key))
+    && (provenance.actor === undefined || (typeof provenance.actor === 'string' && /^[\x21-\x7e]{1,128}$/.test(provenance.actor)))
+    && (provenance.operationId === undefined || (typeof provenance.operationId === 'string' && /^[A-Za-z0-9_-]{8,96}$/.test(provenance.operationId)))
+    && (provenance.requestDigest === undefined || isHash(provenance.requestDigest));
   return provenance?.role === 'grant' && Object.keys(provenance).length === 4
     && typeof provenance.actor === 'string' && /^[\x21-\x7e]{1,128}$/.test(provenance.actor)
     && typeof provenance.grantId === 'string' && /^grant_[A-Za-z0-9_-]{8,40}$/.test(provenance.grantId) && isId(provenance.contractId);
@@ -96,8 +100,8 @@ function validateJournal(journal) {
   if (!head || !['save', 'restore'].includes(event?.kind) || !validRevision(event, head.id, revisions.get(nodeId)) || event.hash === head.hash) throw unavailable();
 }
 
-function makeRevision(kind, hash, head, restoredFrom, grantProvenance) {
-  const provenance = kind === 'save' || kind === 'restore' ? grantProvenance ?? author : unattributed;
+function makeRevision(kind, hash, head, restoredFrom, written) {
+  const provenance = kind === 'save' || kind === 'restore' ? written ?? author : unattributed;
   return { id: randomUUID(), parentId: head?.id ?? null, hash, kind, at: now(), summary: summaries[kind], provenance, ...(restoredFrom ? { restoredFrom } : {}) };
 }
 
@@ -180,15 +184,16 @@ export class EditorialJournal {
   /**
    * Records the before and after bytes and the intent before the source is written.
    *
-   * @param {{ role: 'grant', actor: string, grantId: string, contractId: string }} [grantProvenance]
-   *   Present only for a write made under a standing grant; the revision then
-   *   names who acted and under which grant. Absent means the author.
+   * @param {{ role: 'author', actor?: string, operationId?: string, requestDigest?: string }} [provenance]
+   *   Who wrote. Absent means the author. A piece-history restore (D-038, H2.4) records the
+   *   verified actor, its operation id and request digest, which make the revision its receipt.
+   *   Journals written before D-038 may also hold grant provenance, which stays valid.
    */
-  async prepare(journal, node, source, restoredFrom, grantProvenance) {
+  async prepare(journal, node, source, restoredFrom, provenance) {
     const head = await this.#observe(journal, node);
     const hash = sourceHash(source);
     await this.#retain(hash, source);
-    const event = makeRevision(restoredFrom ? 'restore' : 'save', hash, head, restoredFrom, grantProvenance);
+    const event = makeRevision(restoredFrom ? 'restore' : 'save', hash, head, restoredFrom, provenance);
     journal.pending = { nodeId: node.id, event };
     await this.#save(journal);
     return event;

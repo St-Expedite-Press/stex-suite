@@ -267,3 +267,18 @@ hosted requests answer `403 VAULT_LOCAL_ONLY`.
 written; symlinks, junctions, traversal, drive letters, streams, reserved
 device names and segments ending in a dot or space are refused. This is not
 synchronization and does not complete the Obsidian gate.
+
+## Ingestion event v1 (`stex.knowledge.event.v1`, MVP)
+
+**State: specified only (handbook program H1.1).** The schemas and their synthetic fixtures are
+checked by [`test_mvp_contracts.py`](../../backend/tests/test_mvp_contracts.py), which also
+enforces the cross-record rules a JSON Schema cannot express. No producer or consumer implements
+them yet; each implementing task (H1.2 onward) adds its own tests.
+
+The [schema](event.v1.schema.json) is the envelope an owner publishes for the User Graph. The
+`producer` is `igor` (a confirmed decision), `frige` or `suite` (a committed receipt). The payload
+type is `decision-confirmed`, `receipt-committed` or `withdrawn`. Delivery comes from the owner's
+durable outbox or receipt. The `idempotencyKey` is derived from the decision revision or the
+receipt, so replay converges to one record. Payloads carry references and exact revisions, never
+manuscript or conversation text, and the audience is `private` or `project`. The metadata-only and
+consent rules above apply unchanged. Fixtures: [`fixtures/`](fixtures/).

@@ -1,0 +1,182 @@
+{
+  "schema": "stex.knowledge.event.v1",
+  "valid": [
+    {
+      "schemaVersion": "stex.knowledge.event.v1",
+      "eventId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "producer": "igor",
+      "actor": "ada",
+      "scope": {
+        "projectId": "stex://frige/project/fletcher",
+        "audience": "private"
+      },
+      "correlationId": "req-00000001",
+      "occurredAt": "2026-12-01T12:00:00Z",
+      "idempotencyKey": "decision-6f1c2a3b-r2",
+      "resources": [
+        {
+          "ref": "stex://igor/decision/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+          "revision": "2"
+        }
+      ],
+      "payload": {
+        "type": "decision-confirmed",
+        "decisionId": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+        "decisionRevision": 2,
+        "optionId": "fletcher",
+        "subject": "Which book",
+        "sourceMessageId": "msg-00000001"
+      }
+    },
+    {
+      "schemaVersion": "stex.knowledge.event.v1",
+      "eventId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "producer": "frige",
+      "actor": "ada",
+      "scope": {
+        "projectId": "stex://frige/project/fletcher",
+        "audience": "private"
+      },
+      "correlationId": "req-00000001",
+      "occurredAt": "2026-12-01T12:00:00Z",
+      "idempotencyKey": "receipt-restore-0001",
+      "resources": [
+        {
+          "ref": "stex://frige/node/node-aaaaaaaaaaaaaaaaaaaa",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "payload": {
+        "type": "receipt-committed",
+        "receiptId": "rev-7d2c",
+        "operation": "restore",
+        "outcome": "applied",
+        "operationId": "restore-op-0001",
+        "inputRevision": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "outputRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "links": [
+          {
+            "rel": "restores",
+            "receiptId": "rev-1a9e"
+          }
+        ]
+      }
+    },
+    {
+      "schemaVersion": "stex.knowledge.event.v1",
+      "eventId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "producer": "igor",
+      "actor": "ada",
+      "scope": {
+        "projectId": "stex://frige/project/fletcher",
+        "audience": "private"
+      },
+      "correlationId": "req-00000001",
+      "occurredAt": "2026-12-01T12:00:00Z",
+      "idempotencyKey": "decision-6f1c2a3b-r2",
+      "resources": [
+        {
+          "ref": "stex://igor/decision/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+          "revision": "2"
+        }
+      ],
+      "payload": {
+        "type": "withdrawn",
+        "target": "decision-6f1c2a3b-r2",
+        "reason": "consent-withdrawn"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "why": "payloads never carry manuscript or conversation text",
+      "value": {
+        "schemaVersion": "stex.knowledge.event.v1",
+        "eventId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "producer": "igor",
+        "actor": "ada",
+        "scope": {
+          "projectId": "stex://frige/project/fletcher",
+          "audience": "private"
+        },
+        "correlationId": "req-00000001",
+        "occurredAt": "2026-12-01T12:00:00Z",
+        "idempotencyKey": "decision-6f1c2a3b-r2",
+        "resources": [
+          {
+            "ref": "stex://igor/decision/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+            "revision": "2"
+          }
+        ],
+        "payload": {
+          "type": "decision-confirmed",
+          "decisionId": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+          "decisionRevision": 2,
+          "optionId": "fletcher",
+          "subject": "Which book",
+          "sourceMessageId": "msg-00000001",
+          "text": "the whole conversation"
+        }
+      }
+    },
+    {
+      "why": "unknown producer",
+      "value": {
+        "schemaVersion": "stex.knowledge.event.v1",
+        "eventId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "producer": "hermes",
+        "actor": "ada",
+        "scope": {
+          "projectId": "stex://frige/project/fletcher",
+          "audience": "private"
+        },
+        "correlationId": "req-00000001",
+        "occurredAt": "2026-12-01T12:00:00Z",
+        "idempotencyKey": "decision-6f1c2a3b-r2",
+        "resources": [
+          {
+            "ref": "stex://igor/decision/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+            "revision": "2"
+          }
+        ],
+        "payload": {
+          "type": "decision-confirmed",
+          "decisionId": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+          "decisionRevision": 2,
+          "optionId": "fletcher",
+          "subject": "Which book",
+          "sourceMessageId": "msg-00000001"
+        }
+      }
+    },
+    {
+      "why": "replay converges only with an idempotency key",
+      "value": {
+        "schemaVersion": "stex.knowledge.event.v1",
+        "eventId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "producer": "igor",
+        "actor": "ada",
+        "scope": {
+          "projectId": "stex://frige/project/fletcher",
+          "audience": "private"
+        },
+        "correlationId": "req-00000001",
+        "occurredAt": "2026-12-01T12:00:00Z",
+        "resources": [
+          {
+            "ref": "stex://igor/decision/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+            "revision": "2"
+          }
+        ],
+        "payload": {
+          "type": "decision-confirmed",
+          "decisionId": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+          "decisionRevision": 2,
+          "optionId": "fletcher",
+          "subject": "Which book",
+          "sourceMessageId": "msg-00000001"
+        }
+      }
+    }
+  ]
+}

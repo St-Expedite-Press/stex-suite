@@ -9,6 +9,7 @@ import test from 'node:test';
 import { ProjectStore, sourceHash } from '../src/project-store-vault.mjs';
 import { assembleBook, buildBook, inlineTeX, paginationFromCompiler } from '../src/book-assembler.mjs';
 import { parseManuscript } from '../src/document/parser.mjs';
+import { approve, approveRevert } from './approval.mjs';
 
 const hasLuaLaTeX = spawnSync('lualatex', ['--version'], { windowsHide: true }).status === 0;
 
@@ -80,16 +81,16 @@ test('a change set keeps only changes to offered nodes, and accepting never over
   const edited = await store.node(first); await store.updateNode(first, '# First\n\nBy hand.\n', edited.hash);
   // Accepting both together is all-or-nothing (program Wave 3d): the edited piece is
   // stale, so neither is written, and the other stays pending to decide again.
-  const decided = await store.decideChanges(sectionId, pair.id, { decision: 'accept' });
+  const decided = await store.decideChanges(sectionId, pair.id, await approve(store, sectionId, pair.id, { decision: 'accept' }));
   assert.deepEqual(decided.changes.map((change) => change.status), ['pending', 'stale']); assert.equal(decided.status, 'pending');
   assert.doesNotMatch(await readFile(path.join(root, 'manuscript', '02', 'Second.md'), 'utf8'), /From Hermes/);
   assert.match(await readFile(path.join(root, 'manuscript', '01', 'First.md'), 'utf8'), /By hand/);
   assert.equal((await store.turns(sectionId)).at(-1).kind, 'changes-decided');
   // The remaining piece can still be accepted on its own.
-  const second2 = await store.decideChanges(sectionId, pair.id, { decision: 'accept' });
+  const second2 = await store.decideChanges(sectionId, pair.id, await approve(store, sectionId, pair.id, { decision: 'accept' }));
   assert.deepEqual(second2.changes.map((change) => change.status), ['accepted', 'stale']); assert.equal(second2.status, 'resolved');
   assert.match(await readFile(path.join(root, 'manuscript', '02', 'Second.md'), 'utf8'), /From Hermes/);
-  await assert.rejects(() => store.decideChanges(sectionId, pair.id, { decision: 'accept' }), /No pending change/);
+  await assert.rejects(async () => store.decideChanges(sectionId, pair.id, await approve(store, sectionId, pair.id, { decision: 'accept' })), /No pending change/);
 });
 test('assembles table-of-contents order and prints editorial notes as footnotes where they occur', async (context) => {
   const { root, store } = await vault(); context.after(() => rm(root, { recursive: true, force: true })); const assembled = await assembleBook(store);
@@ -306,12 +307,12 @@ test('concurrent decisions are serialized: one write wins, the other is stale or
   const offered = (await store.scopeContext(page)).sources;
   const fromPage = (await store.createChangeSet(page, { changes: [{ nodeId: page, source: '# Second\n\nPAGE VERSION\n' }] }, offered)).changeSet;
   const fromSection = (await store.createChangeSet(section, { changes: [{ nodeId: page, source: '# Second\n\nSECTION VERSION\n' }] }, offered)).changeSet;
-  const [first, second] = await Promise.all([store.decideChanges(page, fromPage.id, { decision: 'accept' }), store.decideChanges(section, fromSection.id, { decision: 'accept' })]);
+  const [first, second] = await Promise.all([store.decideChanges(page, fromPage.id, await approve(store, page, fromPage.id, { decision: 'accept' })), store.decideChanges(section, fromSection.id, await approve(store, section, fromSection.id, { decision: 'accept' }))]);
   assert.deepEqual([first.changes[0].status, second.changes[0].status], ['accepted', 'stale']);
   assert.match(await readFile(path.join(root, 'manuscript', '02', 'Second.md'), 'utf8'), /PAGE VERSION/);
   // An accept and a reject of the same change: exactly one decision lands.
   const again = (await store.createChangeSet(page, { changes: [{ nodeId: page, source: '# Second\n\nThird.\n' }] }, (await store.scopeContext(page)).sources)).changeSet;
-  const outcomes = await Promise.allSettled([store.decideChanges(page, again.id, { decision: 'accept' }), store.decideChanges(page, again.id, { decision: 'reject' })]);
+  const outcomes = await Promise.allSettled([store.decideChanges(page, again.id, await approve(store, page, again.id, { decision: 'accept' })), store.decideChanges(page, again.id, { decision: 'reject' })]);
   assert.deepEqual(outcomes.map((outcome) => outcome.status), ['fulfilled', 'rejected']);
   assert.equal((await store.changeSet(page)).changes[0].status, 'accepted');
 });
@@ -546,7 +547,7 @@ test('a contract change to a piece outside its conversation’s section is never
   // A contract recorded for the cycle section that names the End piece (as an alias mix-up could).
   const endSources = (await store.scopeContext(end.id)).sources;
   const { changeSet } = await store.createChangeSet(cycle.id, { changes: [{ nodeId: endSources[0].nodeId, source: '# End\n\nChanged from the wrong section.\n' }] }, endSources);
-  const decided = await store.decideChanges(cycle.id, changeSet.id, { decision: 'accept' });
+  const decided = await store.decideChanges(cycle.id, changeSet.id, await approve(store, cycle.id, changeSet.id, { decision: 'accept' }));
   assert.equal(decided.changes[0].status, 'stale'); assert.match(decided.changes[0].error, /no longer part of this conversation/);
   assert.equal(await readFile(path.join(root, 'manuscript', '02_End', 'End.md'), 'utf8'), '# End\n\nThree.\n');
 });

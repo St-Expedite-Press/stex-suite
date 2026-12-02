@@ -1,0 +1,271 @@
+{
+  "schema": "stex.igor.decision.v1",
+  "valid": [
+    {
+      "schemaVersion": "stex.igor.decision.v1",
+      "id": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+      "conversationId": "conv-00000001",
+      "turnId": "turn-00000001",
+      "projectId": null,
+      "revision": 1,
+      "kind": "project",
+      "prompt": "Which book do you mean?",
+      "options": [
+        {
+          "id": "fletcher",
+          "label": "Fletcher",
+          "consequence": "Scope this conversation to Fletcher."
+        },
+        {
+          "id": "fletcher-notes",
+          "label": "Fletcher notes"
+        }
+      ],
+      "expectedState": {
+        "associationRevision": 0
+      },
+      "status": "pending",
+      "createdAt": "2026-12-01T12:00:00Z"
+    },
+    {
+      "schemaVersion": "stex.igor.decision.v1",
+      "id": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+      "conversationId": "conv-00000001",
+      "turnId": "turn-00000001",
+      "projectId": null,
+      "revision": 2,
+      "kind": "project",
+      "prompt": "Which book do you mean?",
+      "options": [
+        {
+          "id": "fletcher",
+          "label": "Fletcher",
+          "consequence": "Scope this conversation to Fletcher."
+        },
+        {
+          "id": "fletcher-notes",
+          "label": "Fletcher notes"
+        }
+      ],
+      "expectedState": {
+        "associationRevision": 0
+      },
+      "status": "resolved",
+      "createdAt": "2026-12-01T12:00:00Z",
+      "updatedAt": "2026-12-01T12:00:00Z",
+      "selection": {
+        "optionId": "fletcher",
+        "actor": "ada",
+        "at": "2026-12-01T12:00:00Z",
+        "via": "click",
+        "rationale": "The poems, not the notes."
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "why": "an open decision needs at least one option",
+      "value": {
+        "schemaVersion": "stex.igor.decision.v1",
+        "id": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+        "conversationId": "conv-00000001",
+        "turnId": "turn-00000001",
+        "projectId": null,
+        "revision": 1,
+        "kind": "project",
+        "prompt": "Which book do you mean?",
+        "options": [],
+        "expectedState": {
+          "associationRevision": 0
+        },
+        "status": "pending",
+        "createdAt": "2026-12-01T12:00:00Z"
+      }
+    },
+    {
+      "why": "option ids are stable lowercase slugs",
+      "value": {
+        "schemaVersion": "stex.igor.decision.v1",
+        "id": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+        "conversationId": "conv-00000001",
+        "turnId": "turn-00000001",
+        "projectId": null,
+        "revision": 1,
+        "kind": "project",
+        "prompt": "Which book do you mean?",
+        "options": [
+          {
+            "id": "Fletcher",
+            "label": "Fletcher"
+          }
+        ],
+        "expectedState": {
+          "associationRevision": 0
+        },
+        "status": "pending",
+        "createdAt": "2026-12-01T12:00:00Z"
+      }
+    },
+    {
+      "why": "a decision never carries source text",
+      "value": {
+        "schemaVersion": "stex.igor.decision.v1",
+        "id": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+        "conversationId": "conv-00000001",
+        "turnId": "turn-00000001",
+        "projectId": null,
+        "revision": 1,
+        "kind": "project",
+        "prompt": "Which book do you mean?",
+        "options": [
+          {
+            "id": "fletcher",
+            "label": "Fletcher",
+            "consequence": "Scope this conversation to Fletcher."
+          },
+          {
+            "id": "fletcher-notes",
+            "label": "Fletcher notes"
+          }
+        ],
+        "expectedState": {
+          "associationRevision": 0
+        },
+        "status": "pending",
+        "createdAt": "2026-12-01T12:00:00Z",
+        "text": "the whole stanza"
+      }
+    },
+    {
+      "why": "a selection names the verified actor who chose",
+      "value": {
+        "schemaVersion": "stex.igor.decision.v1",
+        "id": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+        "conversationId": "conv-00000001",
+        "turnId": "turn-00000001",
+        "projectId": null,
+        "revision": 2,
+        "kind": "project",
+        "prompt": "Which book do you mean?",
+        "options": [
+          {
+            "id": "fletcher",
+            "label": "Fletcher",
+            "consequence": "Scope this conversation to Fletcher."
+          },
+          {
+            "id": "fletcher-notes",
+            "label": "Fletcher notes"
+          }
+        ],
+        "expectedState": {
+          "associationRevision": 0
+        },
+        "status": "resolved",
+        "createdAt": "2026-12-01T12:00:00Z",
+        "updatedAt": "2026-12-01T12:00:00Z",
+        "selection": {
+          "optionId": "fletcher",
+          "at": "2026-12-01T12:00:00Z",
+          "via": "click"
+        }
+      }
+    },
+    {
+      "why": "unknown status",
+      "value": {
+        "schemaVersion": "stex.igor.decision.v1",
+        "id": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+        "conversationId": "conv-00000001",
+        "turnId": "turn-00000001",
+        "projectId": null,
+        "revision": 1,
+        "kind": "project",
+        "prompt": "Which book do you mean?",
+        "options": [
+          {
+            "id": "fletcher",
+            "label": "Fletcher",
+            "consequence": "Scope this conversation to Fletcher."
+          },
+          {
+            "id": "fletcher-notes",
+            "label": "Fletcher notes"
+          }
+        ],
+        "expectedState": {
+          "associationRevision": 0
+        },
+        "status": "maybe",
+        "createdAt": "2026-12-01T12:00:00Z"
+      }
+    }
+  ],
+  "ruleViolations": [
+    {
+      "why": "a resolved decision has a selection",
+      "value": {
+        "schemaVersion": "stex.igor.decision.v1",
+        "id": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+        "conversationId": "conv-00000001",
+        "turnId": "turn-00000001",
+        "projectId": null,
+        "revision": 1,
+        "kind": "project",
+        "prompt": "Which book do you mean?",
+        "options": [
+          {
+            "id": "fletcher",
+            "label": "Fletcher",
+            "consequence": "Scope this conversation to Fletcher."
+          },
+          {
+            "id": "fletcher-notes",
+            "label": "Fletcher notes"
+          }
+        ],
+        "expectedState": {
+          "associationRevision": 0
+        },
+        "status": "resolved",
+        "createdAt": "2026-12-01T12:00:00Z"
+      }
+    },
+    {
+      "why": "the selected option is one of the decision's options",
+      "value": {
+        "schemaVersion": "stex.igor.decision.v1",
+        "id": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
+        "conversationId": "conv-00000001",
+        "turnId": "turn-00000001",
+        "projectId": null,
+        "revision": 2,
+        "kind": "project",
+        "prompt": "Which book do you mean?",
+        "options": [
+          {
+            "id": "fletcher",
+            "label": "Fletcher",
+            "consequence": "Scope this conversation to Fletcher."
+          },
+          {
+            "id": "fletcher-notes",
+            "label": "Fletcher notes"
+          }
+        ],
+        "expectedState": {
+          "associationRevision": 0
+        },
+        "status": "resolved",
+        "createdAt": "2026-12-01T12:00:00Z",
+        "updatedAt": "2026-12-01T12:00:00Z",
+        "selection": {
+          "optionId": "elsewhere",
+          "actor": "ada",
+          "at": "2026-12-01T12:00:00Z",
+          "via": "click"
+        }
+      }
+    }
+  ]
+}

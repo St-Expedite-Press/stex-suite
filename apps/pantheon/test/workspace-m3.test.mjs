@@ -168,14 +168,15 @@ test('decisions are worded for the author', () => {
   assert.equal(decisionText({ status: 'accepted', decidedBy: { via: 'grant' } }), 'Applied by Igor under your grant');
   assert.equal(decisionText({ status: 'accepted' }), 'Accepted by you');
   assert.equal(decisionText({ status: 'reverted', decidedBy: { via: 'grant' } }), 'Undone by Igor under your grant');
-  assert.equal(decisionText({ status: 'pending' }), 'Waiting for your review in Frige');
+  assert.equal(decisionText({ status: 'reverted', decidedBy: { via: 'grant' }, revertedBy: { actor: 'ada', via: 'author' } }), 'Undone by you', 'an author undo of a pre-D-038 grant acceptance names the author');
+  assert.equal(decisionText({ status: 'pending' }), 'Waiting for your review: Apply writes it');
 });
 
 test('proof state compares the build hash with the loaded node', () => {
   assert.equal(proofState(null, node), 'none');
   assert.equal(proofState({ [NODE]: HASH }, null), 'unknown');
   assert.equal(proofState({ [NODE]: HASH }, node), 'current');
-  assert.equal(proofState({ [NODE]: 'b'.repeat(64) }, node), 'stale');
+  assert.equal(proofState({ [NODE]: 'b'.repeat(64) }, node), 'historical', 'a proof of an earlier text is Historical (D-038)');
   assert.equal(proofState({ 'another-piece': HASH }, node), 'not-included');
   assert.deepEqual(buildHashes({ pageMap: { sourceHashes: { a: 'x' } } }), { a: 'x' });
   assert.deepEqual(buildHashes({ sourceHashes: { b: 'y' } }), { b: 'y' });
@@ -211,8 +212,42 @@ test('a message is selected for Frige once, only when complete with one to four 
   assert.deepEqual(selectFrigeSubmissions(messages, new Set(['msg_00000001'])).map((m) => m.id), ['msg_00000007']);
 });
 
+test('every proof state has its label and style, and a proof of an earlier text is Historical, never Stale (H2.4 review finding 1)', () => {
+  const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'workspace');
+  const widget = readFileSync(path.join(workspace, 'widget-proof.js'), 'utf8');
+  const css = readFileSync(path.join(workspace, 'workspace.css'), 'utf8');
+  const labels = widget.slice(widget.indexOf('export const PROOF_TEXT'), widget.indexOf('};', widget.indexOf('export const PROOF_TEXT')));
+  for (const state of ['none', 'unknown', 'current', 'historical', 'not-included']) assert.match(labels, new RegExp(`(^|[\\s{'])${state}'?:`), `PROOF_TEXT has ${state}`);
+  assert.match(labels, /historical: 'Historical:/);
+  assert.match(css, /\.ws-proof__state\[data-state="historical"\]/, 'Historical keeps the warning style');
+  assert.doesNotMatch(labels + css.split('\n').filter((line) => line.includes('ws-proof')).join('\n'), /stale/i, 'no proof is labelled or styled as stale');
+  const node = { node: 'node-aaaaaaaaaaaaaaaaaaaa', hash: 'a'.repeat(64) };
+  assert.equal(proofState({ [node.node]: 'b'.repeat(64) }, node), 'historical');
+  assert.equal(proofState({ [node.node]: node.hash }, node), 'current');
+});
+
+test('R7 (A2, D-038): an arriving reply only queues a pending proposal; Pantheon never applies or rolls back on its own', () => {
+  // The relay may submit a reply's Frige batch on arrival, but only to the operations route, which Frige
+  // answers with pending proposals and prepared undos (apps/frige/test/explicit-apply.test.mjs R1, R11).
+  const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'workspace');
+  const strip = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const relay = strip(readFileSync(path.join(workspace, 'widget-igor.js'), 'utf8'));
+  assert.match(relay, /postFrigeOperations\(/, 'the relay posts to the operations route');
+  assert.doesNotMatch(relay, /changes\/decide|\/revert|decision:/, 'the relay never accepts or rolls back');
+  assert.match(relay, /'Send for review'/, 'a historical reply\'s book changes are sent for review, not "applied"');
+  // Only the author's click in the revision widget applies or undoes, naming exactly the change it shows.
+  const revision = strip(readFileSync(path.join(workspace, 'widget-revision.js'), 'utf8'));
+  for (const route of ['changes/decide', '/revert']) {
+    const calls = revision.split('\n').filter((line) => line.includes(route));
+    assert.ok(calls.length, `${route} is called by an author click`);
+    assert.ok(calls.every((line) => /applyBody|expected/.test(line)), `${route} names the reviewed change`);
+  }
+  assert.equal(describeFrigeResult({ op: 'revise', status: 'pending' }).text, 'Revision: waiting for your Apply in the revision view');
+  assert.equal(describeFrigeResult({ op: 'revert', status: 'pending', code: 'APPLY_REQUIRED' }).text, 'Undo: waiting for your Apply in the revision view');
+});
+
 test('each Frige result gets an honest line', () => {
-  assert.deepEqual(describeFrigeResult({ op: 'revise', status: 'pending' }), { state: 'pending', text: 'Revision: waiting for your review in Frige' });
+  assert.deepEqual(describeFrigeResult({ op: 'revise', status: 'pending' }), { state: 'pending', text: 'Revision: waiting for your Apply in the revision view' });
   assert.equal(describeFrigeResult({ op: 'revise', status: 'accepted' }).text, 'Revision: accepted');
   assert.equal(describeFrigeResult({ op: 'proof', status: 'built' }).text, 'Proof: built');
   assert.equal(describeFrigeResult({ op: 'revert', status: 'reverted' }).text, 'Undo: reverted');
