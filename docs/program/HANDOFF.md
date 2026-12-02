@@ -21,14 +21,14 @@ next-wave stages below. Those stages remain as history.
 
 | As of 2026-12-01 | |
 | --- | --- |
-| Tested revisions | Suite `f5a9f9b` (browser run) and `53d7376` (suites), on `program/handbook-mvp`. Igor `e8a5d4c` (`program/explicit-apply-skill`), `ddcc4c5` (`program/private-ops-move`) and the release candidate `173a101` (`program/release-candidate`, their merge), all from `37368dc` |
+| Tested revisions | Suite `f5a9f9b` (H2.4 browser run), `30f0656` (Frige suite with R23) and `f7ec604` (platform suite and directory), on `program/handbook-mvp`. Igor `e8a5d4c` (`program/explicit-apply-skill`), `ddcc4c5` (`program/private-ops-move`) and the release candidate `173a101` (`program/release-candidate`, their merge), all from `37368dc` |
 | Accepted | H0.1; H0.3 as the public MVP target (spec only); H2.3 for paths A1–A3 and B1–B2; H2.4 at `f5a9f9b` (locally verified, independently reviewed; scripted gateway with real LuaLaTeX); H1.1 at `53d7376` as the initial wire specification (runtime conformance open) |
-| In progress | H1.2 Suite projects, first slice: accessible list, exact resolve, ambiguity as a choice |
+| Implemented and tested locally, independent review passed, waiting for the owner | H1.2 first slice (`dea4ad8`, fixes `f7ec604`): the read-only Suite project directory. Round 1 ACCEPT WITH FIXES, round 2 ACCEPT |
 | Backlog | H2.4 findings 4 and 6; H1.1 runtime conformance (BL-1 to BL-3 in the program) |
 | In review | H0.7 (public and private split, local only). The suite would pin Igor `173a101`; the move is deferred to a release the owner authorizes |
-| Remaining gates | Live-model verification; H2.5 (imports under Apply, before the house-style branch merges); the H0.7 pin move and release proof |
+| Remaining gates | Live-model verification; the owner's acceptance of the H1.2 first slice; Igor's admission to the directory (decide with H1.3); H2.5 (imports under Apply, before the house-style branch merges); the H0.7 pin move and release proof |
 | Never without the owner | Push, merge, deploy, pin move, paid calls, touching the owner's uncommitted Igor edits or `private/engineering-handbook` |
-| Next ready task | H1.3 (Python Igor backend) against the H1.2 resolve endpoint; H0.2, H0.4 and H0.5 |
+| Next ready task | H1.3 (Python Igor backend) with the H1.2 resolve endpoint as its first consumer; H1.2 project creation; H0.2, H0.4 and H0.5 |
 
 The next-wave program starts from the [reconciled baseline](../verification/next-wave-a-reconciliation.md)
 and the [resource and knowledge model](../architecture/resource-model.md).
