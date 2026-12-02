@@ -133,15 +133,32 @@ class Settings:
     workspace_widgets_path: Path = DEFAULT_WORKSPACE_WIDGETS
     # Suite project records: projects.json in this directory.
     projects_directory: Path = DEFAULT_PROJECTS_DIRECTORY
+    # Igor's credential authorizes only the hosted project directory reads.
+    project_directory_igor_secret: str | None = None
 
     def __post_init__(self) -> None:
-        """Reject invalid ports, bind hosts and engine origins during construction."""
+        """Reject invalid origins, binds and directory credentials during construction."""
         if self.host not in LOOPBACK_HOSTS and self.host != ALL_INTERFACES:
             raise ConfigurationError("STEX_PLATFORM_HOST must be a loopback address.")
         if not 0 < self.port < 65536:
             raise ConfigurationError("STEX_PLATFORM_PORT must be between 1 and 65535.")
         for engine, origin in self.engine_origins.items():
             loopback_origin(origin, f"{engine} origin", self.internal_hosts)
+        directory_secret = self.project_directory_igor_secret
+        if directory_secret is not None:
+            if len(directory_secret) < ACTOR_SECRET_MIN:
+                raise ConfigurationError(
+                    f"STEX_PROJECT_DIRECTORY_IGOR_SECRET must be at least {ACTOR_SECRET_MIN} characters."
+                )
+            if self.knowledge.actor_secret is None:
+                raise ConfigurationError(
+                    "STEX_PROJECT_DIRECTORY_IGOR_SECRET requires STEX_PLATFORM_ACTOR_SECRET."
+                )
+            if directory_secret in (self.knowledge.actor_secret, self.knowledge.igor_secret):
+                raise ConfigurationError(
+                    "STEX_PROJECT_DIRECTORY_IGOR_SECRET must differ from "
+                    "STEX_PLATFORM_ACTOR_SECRET and STEX_KNOWLEDGE_IGOR_SECRET."
+                )
 
     @classmethod
     def from_environment(cls, environment: Mapping[str, str] | None = None) -> Settings:
@@ -190,4 +207,5 @@ class Settings:
             projects_directory=Path(env["STEX_PROJECTS_DATA_DIR"]).resolve()
             if env.get("STEX_PROJECTS_DATA_DIR")
             else DEFAULT_PROJECTS_DIRECTORY,
+            project_directory_igor_secret=env.get("STEX_PROJECT_DIRECTORY_IGOR_SECRET") or None,
         )

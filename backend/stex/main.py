@@ -74,6 +74,7 @@ def create_app(
                 widget_registry, WorkspaceStore(resolved.workspace_directory)
             )
             app.state.directory = ProjectDirectory(ProjectStore(resolved.projects_directory))
+            app.state.project_directory_igor_secret = resolved.project_directory_igor_secret
             app.state.knowledge_igor_secret = knowledge.igor_secret
             app.state.knowledge_vault = knowledge.vault
             app.state.knowledge_owners = OwnerClient(

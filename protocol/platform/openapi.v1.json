@@ -82,7 +82,17 @@
           "503": {
             "description": "PROJECTS_MISCONFIGURED"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "x-stex-project-directory-token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Igor directory read credential for server-to-server requests. Send with the signed-in actor's x-stex-actor and x-stex-actor-role."
+          }
+        ]
       }
     },
     "/api/v1/directory/projects/{project_id}": {
@@ -102,6 +112,14 @@
               "type": "string",
               "title": "Project Id"
             }
+          },
+          {
+            "name": "x-stex-project-directory-token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Igor directory read credential for server-to-server requests. Send with the signed-in actor's x-stex-actor and x-stex-actor-role."
           }
         ],
         "responses": {
@@ -169,6 +187,14 @@
               "title": "Name"
             },
             "description": "The name or alias to resolve (1 to 200 characters)."
+          },
+          {
+            "name": "x-stex-project-directory-token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Igor directory read credential for server-to-server requests. Send with the signed-in actor's x-stex-actor and x-stex-actor-role."
           }
         ],
         "responses": {

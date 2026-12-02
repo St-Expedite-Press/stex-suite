@@ -22,8 +22,10 @@ see [the evidence](../docs/verification/separation-m1.md).
 
 It owns the Suite project records and serves their actor-scoped directory
 ([`stex.platform.project-directory.v1`](../protocol/platform/README.md#project-directory-v1),
-`stex.platform.projects.directory`, `/api/v1/directory`; H1.2 first slice, read-only). Membership decides
-discovery only and grants no source permission.
+`stex.platform.projects.directory`, `/api/v1/directory`). Membership decides
+discovery only and grants no source permission. Igor may assert the signed-in
+actor with its own credential on those three hosted GET routes. Keep that
+credential out of workspace, Knowledge and engine authorization.
 
 It also owns the actor-scoped [`stex.workspace.v1`](../protocol/workspace/README.md) records
 (`stex.workspace`, `/api/v1/workspaces`): presentation state only, validated against the widget registry.
@@ -52,8 +54,8 @@ It also owns the actor-scoped [`stex.workspace.v1`](../protocol/workspace/README
   first: a foreign `Host`, a cross-site fetch or a foreign `Origin` gets
   `403` (DNS-rebinding defence); never bypass it for tests, address the app
   with `conftest.local_client` instead. Secrets (`STEX_PLATFORM_ACTOR_SECRET`,
-  `STEX_KNOWLEDGE_IGOR_SECRET`) come only from ignored local configuration,
-  never code or docs. The knowledge routes are listed once in
+  `STEX_KNOWLEDGE_IGOR_SECRET`, `STEX_PROJECT_DIRECTORY_IGOR_SECRET`) come only
+  from ignored local configuration. Use fixtures for tests. The knowledge routes are listed once in
   `stex/knowledge/contract.py`; their payloads are the published schemas in
   `protocol/knowledge` and `protocol/frige/passages.v1.schema.json`, and
   `backend/tests/test_knowledge_contract.py` fails if the README tables, that
