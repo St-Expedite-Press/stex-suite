@@ -3,14 +3,14 @@
 ``projects.json`` in ``STEX_PROJECTS_DATA_DIR`` holds every ``stex.platform.project.v1`` record.
 A missing file means no projects yet. A file that is too large, is not UTF-8 JSON, or breaks the
 schema or the store rules (unique ids, a private project has no members) fails closed with
-``PROJECT_STORE_CORRUPT``; the directory never guesses or serves a partial list. This slice only
+``PROJECT_STORE_CORRUPT``. Records are validated strictly (no type coercion), so the model refuses
+what the published schema refuses; the directory never guesses or serves a partial list. This slice only
 reads: creating a project (idempotent by decision id) is the next H1.2 increment, which will write
 through a temporary file and ``os.replace``, as the workspace store does.
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -41,6 +41,7 @@ class ProjectStore:
         if size > MAX_FILE_BYTES:
             raise corrupt
         try:
-            return ProjectStoreDocument.model_validate(json.loads(self.path.read_bytes().decode("utf-8")))
+            # Strict JSON validation: invalid UTF-8, malformed JSON and wrong types are all refused here.
+            return ProjectStoreDocument.model_validate_json(self.path.read_bytes())
         except (OSError, ValueError, ValidationError, RecursionError) as error:
             raise corrupt from error

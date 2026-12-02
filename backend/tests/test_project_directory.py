@@ -108,6 +108,8 @@ def test_each_account_lists_only_the_projects_it_may_access_and_never_sees_other
         text = json.dumps(reply)
         assert '"members"' not in text and '"owner":' not in text and '"audience"' not in text
     assert "byron" not in json.dumps(ada), "ada never sees who else is a member"
+    for other in ("Ada", "ADA", " ada"):
+        assert dump(directory.list(other))["projects"] == [], "actor ids match exactly"
     assert ada["projects"][1]["reference"] == "stex://suite/project/fletcher"
     assert ada["projects"][1]["resources"] == [{"ref": "stex://frige/project/fletcher", "kind": "book"}]
 
@@ -174,8 +176,9 @@ def test_partial_matches_alone_are_a_choice_never_an_association(tmp_path: Path)
     assert [(c["projectId"], c["why"]) for c in alias["candidates"]] == [
         ("stex://suite/project/fletcher", "The approved alias “the poems” partly matches.")
     ]
-    # Too little to suggest anything: two characters.
-    assert dump(directory.resolve("ada", "no"))["outcome"] == "none"
+    # Too little to suggest anything: two characters, or only stop words (review finding 1).
+    for bare in ("no", "the", "The ", "my book", "the of"):
+        assert dump(directory.resolve("ada", bare))["outcome"] == "none", bare
 
 
 def test_unknown_and_inaccessible_projects_are_indistinguishable(tmp_path: Path) -> None:
@@ -269,6 +272,18 @@ def _seed() -> dict[str, Any]:
             json.dumps({**_seed(), "projects": [{**_seed()["projects"][1], "members": ["ada"]}]}).encode(),
         ),
         (
+            "a boolean revision",
+            json.dumps({**_seed(), "projects": [{**_seed()["projects"][0], "revision": True}]}).encode(),
+        ),
+        (
+            "a string revision",
+            json.dumps({**_seed(), "projects": [{**_seed()["projects"][0], "revision": "1"}]}).encode(),
+        ),
+        (
+            "a float revision",
+            json.dumps({**_seed(), "projects": [{**_seed()["projects"][0], "revision": 1.0}]}).encode(),
+        ),
+        (
             "a time without an offset",
             json.dumps(
                 {**_seed(), "projects": [{**_seed()["projects"][0], "updatedAt": "2026-12-01T09:00:00"}]}
@@ -291,7 +306,10 @@ def test_the_seed_and_the_models_agree_with_the_published_schemas() -> None:
     validate("stex.platform.project-store.v1", seed)
     for project in seed["projects"]:
         validate("stex.platform.project.v1", project)
-    assert ProjectStoreDocument.model_validate(seed).model_dump(mode="json", by_alias=True) == seed
+    assert (
+        ProjectStoreDocument.model_validate_json(SEED.read_bytes()).model_dump(mode="json", by_alias=True)
+        == seed
+    )
     registry, loaded = schemas()
     resolution = jsonschema.Draft202012Validator(
         loaded["stex.platform.project-directory.v1"], registry=registry
@@ -333,7 +351,10 @@ def test_hosted_routes_require_a_verified_actor(tmp_path: Path) -> None:
             for headers in ({}, actor("ada", token="x" * 40)):
                 reply = api.get(path, headers=headers)
                 assert reply.status_code == 401 and reply.json()["code"] == "SIGN_IN_REQUIRED"
-        listed = api.get("/api/v1/directory/projects", headers=actor("byron"))
+        # A hosted Pantheon's relay marker is expected in hosted mode and changes nothing.
+        listed = api.get(
+            "/api/v1/directory/projects", headers={**actor("byron"), "x-stex-knowledge-hosted": "1"}
+        )
         assert listed.status_code == 200 and listed.headers["cache-control"] == "no-store"
         validate("stex.platform.project-directory.v1", listed.json())
         assert [p["id"] for p in listed.json()["projects"]] == ["fletcher", "harbour-2026", "ledger"]

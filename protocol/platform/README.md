@@ -143,7 +143,9 @@ needs the person's explicit selection (MVP-14).
 Everything is computed over the caller's accessible projects only. An inaccessible project
 contributes to no list, lookup, candidate, count or `truncated` flag. So an unknown id and an
 inaccessible id get byte-identical `404` answers, and an unknown name and an inaccessible project's
-name or alias resolve to the same `none`. A malformed id is the same `404`.
+name or alias resolve to the same `none`. A malformed id that is one path segment is the same
+`404`. A path that is not one segment (for example an encoded `/` or `..`) never reaches the
+directory and gets the framework's plain `404`, identically whatever the id.
 
 ### Identity and failures
 

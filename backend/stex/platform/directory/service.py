@@ -7,7 +7,8 @@ record contributes to no list, lookup, candidate, count or ``truncated`` flag.
 Resolution (MVP-13, MVP-14). Names are compared after normalization: Unicode NFKC, case folding
 and collapsed whitespace. An *exact* match is the normalized title or an approved alias equal to the
 normalized query. A *suggestion* shares a contiguous run of words with the query (either contains the
-other, at word boundaries, at least three characters). Only one exact match yields ``exact``, the
+other, at word boundaries, including at least one word of three or more characters that is not a
+stop word such as "the"). Only one exact match yields ``exact``, the
 one outcome a caller may use to associate a conversation without asking. Several exact matches, or
 suggestions alone, yield ``choice``; nothing yields ``none``. At most eight candidates are returned.
 """
@@ -35,6 +36,10 @@ from stex.platform.directory.store import ProjectStore
 
 MAX_CANDIDATES = 8
 MIN_SUGGESTION_CHARACTERS = 3
+# Words that never make a suggestion on their own: a query like "the" or "my book" suggests nothing.
+STOP_WORDS = frozenset(
+    {"a", "an", "and", "at", "book", "by", "for", "in", "my", "of", "on", "or", "our", "the", "to", "with"}
+)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _WORD = re.compile(r"\w+")
 NOT_FOUND = DirectoryError(404, "PROJECT_NOT_FOUND", "No accessible project has that id.")
@@ -61,7 +66,8 @@ def _overlaps(name: str, query: str) -> bool:
     """A suggestion: one side's words appear contiguously in the other's, with enough substance."""
     name_words, query_words = _words(name), _words(query)
     shorter = name_words if len(name_words) <= len(query_words) else query_words
-    if sum(len(word) for word in shorter) < MIN_SUGGESTION_CHARACTERS:
+    # The shared run must hold at least one substantive word: three characters or more, not a stop word.
+    if not any(len(word) >= MIN_SUGGESTION_CHARACTERS and word not in STOP_WORDS for word in shorter):
         return False
     return _contains(name_words, query_words) or _contains(query_words, name_words)
 

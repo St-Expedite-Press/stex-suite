@@ -48,7 +48,10 @@ def valid_time(value: str) -> str:
 
 
 class _Record(BaseModel):
-    model_config = ConfigDict(frozen=True, alias_generator=to_camel, populate_by_name=True, extra="forbid")
+    # Strict: a stored `true`, `"1"` or `1.0` is never read as revision 1. Validate raw JSON (JSON mode).
+    model_config = ConfigDict(
+        frozen=True, alias_generator=to_camel, populate_by_name=True, extra="forbid", strict=True
+    )
 
 
 class Resource(_Record):
