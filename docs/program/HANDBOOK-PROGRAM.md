@@ -106,7 +106,7 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 | Development roles | Canonical roles in `docs/operations/`; thin `.claude/agents/` and `.codex/agents/` | `.codex/agents/` has explorer and reviewer only | H0.4 |
 | Workspace and commands | `STEX.code-workspace` template, `.vscode/`, `doctor`, `bootstrap`, `up`, `down`, `check`, `verify mvp` | `scripts/dev/` prerequisite checks and `dev-alpha.mjs` | H0.5 |
 | Wire contracts | Decision, association, retrieval, selection, job, receipt event | Specified with fixtures (H1.1, `53d7376`); no producer or consumer yet | H1.1 |
-| Suite projects | MVP-13, MVP-14, project record | Read-only directory: accessible list, exact resolve, choice on ambiguity (`f7ec604`). No creation, no consumer | H1.2 |
+| Suite projects | MVP-13, MVP-14, project record | Directory on `main`: accessible list, exact resolve, choice on ambiguity. Creation idempotent by decision id on the branch. No sharing, studio links or consumer yet | H1.2 |
 | Igor Python backend | MVP-100 | Igor and inference are Node | H1.3 |
 | Picker landing | MVP-10–MVP-12 | `/home/` command center | H1.4 |
 | Decisions and continuation | MVP-50–MVP-54, Job | None | H2.1, H2.2 |
@@ -129,7 +129,7 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 | H0.5 | Workspace template, `.vscode/` tasks, `doctor` and `bootstrap`, synthetic `up` and `down` | MVP-104 | H0.1 | READY |
 | H0.6 | Reconcile the Igor charter (two MVP profiles, Python, sibling checkout) | MVP-1, MVP-100 | H0.1. **Blocked:** `stex-igor/AGENTS.md` and `hermes/AGENTS.md` carry the owner's uncommitted edits | BLOCKED |
 | H1.1 | Wire contracts: decision, association, retrieval, selection, job, receipt event, with fixtures. Suite `53d7376`: eight schemas under `protocol/{igor,hermes,knowledge}/` with synthetic fixtures, checked with their cross-record rules by `backend/tests/test_mvp_contracts.py`. Specified only: nothing produces or consumes them yet. Runtime conformance stays open (backlog BL-3) | §4, §6, §8 | H0.3 | ACCEPTED (owner, 2026-12-01, as the initial wire specification) |
-| H1.2 | Suite projects: aliases, resource links, discovery and resolve, idempotent creation. **First slice** (`dea4ad8`, review fixes `f7ec604`): `stex.platform.project-directory.v1` lists the actor's accessible projects, resolves an exact name or approved alias, and returns a choice when several match or only partial matches exist; unknown and inaccessible are byte-identical. 30 tests over a synthetic seed, a real-server check, independent review round 1 ACCEPT WITH FIXES and round 2 ACCEPT ([evidence](../verification/h1.2-suite-projects.md)). Next increments: creation idempotent by decision id; Igor's admission, with H1.3 | MVP-13, MVP-14 | H1.1 (accepted) | IN PROGRESS (first slice in REVIEW: waiting for the owner) |
+| H1.2 | Suite projects: aliases, resource links, discovery and resolve, idempotent creation. **First slice** (`dea4ad8`, review fixes `f7ec604`): `stex.platform.project-directory.v1` lists the actor's accessible projects, resolves an exact name or approved alias, and returns a choice when several match or only partial matches exist; unknown and inaccessible are byte-identical. 30 tests over a synthetic seed, a real-server check, independent review round 1 ACCEPT WITH FIXES and round 2 ACCEPT ([evidence](../verification/h1.2-suite-projects.md)). On `main` since PR 35. **Second increment:** creation idempotent by decision id (private, no links; 23 tests, three mutations caught), on the branch, not pushed. Next: Igor's admission with H1.3; sharing and studio links later | MVP-13, MVP-14 | H1.1 (accepted) | IN PROGRESS (first slice waiting for the owner; creation in review) |
 | H1.3 | Python Igor backend scaffold with Node parity fixtures. Separate Igor worktree from `37368dc`; does not need the uncommitted edits. Its first consumer boundary is the H1.2 resolve endpoint | MVP-100 | H1.1 (accepted), H1.2 first slice | BLOCKED |
 | H1.4 | Picker landing; splash unchanged | MVP-10, MVP-94 | H1.2 | BLOCKED |
 | H2.1 | Durable association, decisions and continuation | MVP-50, MVP-51, Job | H1.3 | BLOCKED |
@@ -229,9 +229,18 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
     `1631740`, with a merge commit that keeps the history. CI was green on the pull request head `5693d33` (gate, and the full test job with private Igor verification) and green on `main` at `1631740`.
   - Not deployed. The Igor pin stays `37368dc`. The Igor branches
     (`e8a5d4c`, `ddcc4c5`, candidate `173a101`) stay local.
+- **2026-12-07, records merged and creation built:**
+  - Suite PR 36 (records only) merged as `78657b6` after green CI. Local
+    `main` is at `78657b6`.
+  - H1.2 creation, idempotent by decision id, was built on the branch and
+    is not pushed. It persists through the workspace store's atomic JSON
+    pattern, adding no database. The backend charter's PostgreSQL note and
+    the handbook's SQLite proposal still need a decision.
 - **Remaining gates:**
   - live-model verification of the workflow;
-  - the owner's acceptance of H1.2's first slice;
+  - the owner's acceptance of H1.2's first slice and of creation;
+  - the platform persistence decision (atomic JSON today; SQLite in the
+    handbook; PostgreSQL in the backend charter);
   - H2.5 (imports A4 and A5 under Apply, paired with Igor, before the
     house-style branch merges);
   - the pin move and release proof for H0.7;

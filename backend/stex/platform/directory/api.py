@@ -6,8 +6,9 @@ Transport only: actor resolution, one bounded query parameter, the ``{"error", "
 Identity (D-028, the workspace routes' rule): with ``STEX_PLATFORM_ACTOR_SECRET`` set, only a
 verified actor may use a route (otherwise ``401 SIGN_IN_REQUIRED``); without it, actor headers are
 ignored and the single user ``local`` is used, and a hosted relay is refused rather than served one
-shared directory. Igor's own server-to-server credential is not accepted here yet; that is decided
-with its first consumer (H1.3).
+shared directory. In hosted mode no account may create projects as ``local``, the local-mode owner
+(H1.2 review finding 4). Igor's own server-to-server credential is not accepted here yet; that is
+decided with its first consumer (H1.3).
 """
 
 from __future__ import annotations
@@ -20,22 +21,27 @@ from fastapi.responses import JSONResponse
 
 from stex.knowledge.actor import verified_actor
 from stex.platform.directory.errors import DirectoryError
-from stex.platform.directory.models import ProjectList, ProjectReply, Resolution
+from stex.platform.directory.models import ProjectCreated, ProjectList, ProjectReply, Resolution
 from stex.platform.directory.service import ProjectDirectory
 
 LOCAL_ACTOR = "local"
 # Set by a hosted Pantheon's relay; a platform without an actor secret refuses instead of sharing.
 HOSTED_HEADER = "x-stex-knowledge-hosted"
 _NO_STORE = {"cache-control": "no-store", "x-content-type-options": "nosniff"}
+MAX_BODY_BYTES = 16_384
 
 router = APIRouter(prefix="/api/v1/directory", tags=["directory"])
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
     code: {"description": text}
     for code, text in {
-        400: "PROJECT_QUERY_INVALID",
+        400: "PROJECT_QUERY_INVALID or PROJECT_REQUEST_INVALID",
         401: "SIGN_IN_REQUIRED",
+        403: "PROJECT_ACTOR_RESERVED",
         404: "PROJECT_NOT_FOUND (unknown and inaccessible projects are the same)",
+        409: "PROJECT_CONFLICT",
+        413: "PROJECT_REQUEST_TOO_LARGE",
+        422: "PROJECT_STORE_FULL",
         500: "PROJECT_STORE_CORRUPT",
         503: "PROJECTS_MISCONFIGURED",
     }.items()
@@ -69,8 +75,24 @@ def _directory(request: Request) -> ProjectDirectory:
     return directory
 
 
-def _reply(value: ProjectList | ProjectReply | Resolution) -> JSONResponse:
-    return JSONResponse(value.model_dump(mode="json", by_alias=True, exclude_none=True), headers=_NO_STORE)
+def _reply(
+    value: ProjectList | ProjectReply | Resolution | ProjectCreated, status: int = 200
+) -> JSONResponse:
+    return JSONResponse(
+        value.model_dump(mode="json", by_alias=True, exclude_none=True), status_code=status, headers=_NO_STORE
+    )
+
+
+async def body_of(request: Request) -> bytes:
+    """The request body, refused past 16 KiB while streaming."""
+    parts: list[bytes] = []
+    size = 0
+    async for part in request.stream():
+        size += len(part)
+        if size > MAX_BODY_BYTES:
+            raise DirectoryError(413, "PROJECT_REQUEST_TOO_LARGE", "Keep this request below 16 KiB.")
+        parts.append(part)
+    return b"".join(parts)
 
 
 @router.get("/projects", response_model=ProjectList, responses=_ERRORS)
@@ -109,5 +131,43 @@ async def resolve(
         if len(names) != 1:
             raise DirectoryError(400, "PROJECT_QUERY_INVALID", "Send exactly one name.")
         return _reply(await run_in_threadpool(_directory(request).resolve, who, names[0]))
+    except DirectoryError as error:
+        return refusal(error)
+
+
+@router.post(
+    "/projects",
+    response_model=ProjectCreated,
+    status_code=201,
+    responses={
+        **_ERRORS,
+        200: {"description": "An identical retry: the project it created", "model": ProjectCreated},
+    },
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": {
+                        "type": "object",
+                        "description": "stex.platform.project-create.v1 (protocol/platform/project-create.v1"
+                        ".schema.json)",
+                    }
+                }
+            },
+        }
+    },
+)
+async def create_project(request: Request) -> Any:
+    """Create the actor's private project for a confirmed decision (``stex.platform.project-create.v1``)."""
+    try:
+        who = actor_id(request)
+        if request.app.state.knowledge_secret is not None and who == LOCAL_ACTOR:
+            raise DirectoryError(
+                403, "PROJECT_ACTOR_RESERVED", "This account name is reserved; projects cannot be created."
+            )
+        body = await body_of(request)
+        result, created = await run_in_threadpool(_directory(request).create, who, body)
+        return _reply(result, 201 if created else 200)
     except DirectoryError as error:
         return refusal(error)

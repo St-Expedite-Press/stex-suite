@@ -19,7 +19,7 @@ Resume from the [handbook program](HANDBOOK-PROGRAM.md): its task graph,
 open owner questions and handoff take precedence over the earlier
 next-wave stages below. Those stages remain as history.
 
-| As of 2026-12-02 | |
+| As of 2026-12-07 | |
 | --- | --- |
 | Tested revisions | Suite `f5a9f9b` (H2.4 browser run), `30f0656` (Frige suite with R23) and `f7ec604` (platform suite and directory), on `program/handbook-mvp`. Igor `e8a5d4c` (`program/explicit-apply-skill`), `ddcc4c5` (`program/private-ops-move`) and the release candidate `173a101` (`program/release-candidate`, their merge), all from `37368dc` |
 | Accepted | H0.1; H0.3 as the public MVP target (spec only); H2.3 for paths A1–A3 and B1–B2; H2.4 at `f5a9f9b` (locally verified, independently reviewed; scripted gateway with real LuaLaTeX); H1.1 at `53d7376` as the initial wire specification (runtime conformance open) |
@@ -29,6 +29,7 @@ next-wave stages below. Those stages remain as history.
 | Remaining gates | Live-model verification; the owner's acceptance of the H1.2 first slice; Igor's admission to the directory (decide with H1.3); H2.5 (imports under Apply, before the house-style branch merges); the H0.7 pin move and release proof |
 | Merged | Suite PR 35: `program/handbook-mvp` into `main` as `1631740` (2026-12-02). CI was green on the pull request head `5693d33` (gate, and the full test job with private Igor verification) and green on `main` at `1631740`. Not deployed; Igor pin unchanged |
 | Never without the owner | Push, merge, deploy, pin move, paid calls, touching the owner's uncommitted Igor edits or `private/engineering-handbook` |
+| Built, not pushed | H1.2 creation, idempotent by decision id (`POST /api/v1/directory/projects`): 23 tests and a mutation check |
 | Next ready task | H1.3 (Python Igor backend) with the H1.2 resolve endpoint as its first consumer; H1.2 project creation; H0.2, H0.4 and H0.5 |
 
 The next-wave program starts from the [reconciled baseline](../verification/next-wave-a-reconciliation.md)

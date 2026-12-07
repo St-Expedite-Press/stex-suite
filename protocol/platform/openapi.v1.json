@@ -68,19 +68,99 @@
             }
           },
           "400": {
-            "description": "PROJECT_QUERY_INVALID"
+            "description": "PROJECT_QUERY_INVALID or PROJECT_REQUEST_INVALID"
           },
           "401": {
             "description": "SIGN_IN_REQUIRED"
           },
+          "403": {
+            "description": "PROJECT_ACTOR_RESERVED"
+          },
           "404": {
             "description": "PROJECT_NOT_FOUND (unknown and inaccessible projects are the same)"
+          },
+          "409": {
+            "description": "PROJECT_CONFLICT"
+          },
+          "413": {
+            "description": "PROJECT_REQUEST_TOO_LARGE"
+          },
+          "422": {
+            "description": "PROJECT_STORE_FULL"
           },
           "500": {
             "description": "PROJECT_STORE_CORRUPT"
           },
           "503": {
             "description": "PROJECTS_MISCONFIGURED"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "directory"
+        ],
+        "summary": "Create Project",
+        "description": "Create the actor's private project for a confirmed decision (``stex.platform.project-create.v1``).",
+        "operationId": "create_project_api_v1_directory_projects_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "stex.platform.project-create.v1 (protocol/platform/project-create.v1.schema.json)"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "PROJECT_QUERY_INVALID or PROJECT_REQUEST_INVALID"
+          },
+          "401": {
+            "description": "SIGN_IN_REQUIRED"
+          },
+          "403": {
+            "description": "PROJECT_ACTOR_RESERVED"
+          },
+          "404": {
+            "description": "PROJECT_NOT_FOUND (unknown and inaccessible projects are the same)"
+          },
+          "409": {
+            "description": "PROJECT_CONFLICT"
+          },
+          "413": {
+            "description": "PROJECT_REQUEST_TOO_LARGE"
+          },
+          "422": {
+            "description": "PROJECT_STORE_FULL"
+          },
+          "500": {
+            "description": "PROJECT_STORE_CORRUPT"
+          },
+          "503": {
+            "description": "PROJECTS_MISCONFIGURED"
+          },
+          "200": {
+            "description": "An identical retry: the project it created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCreated"
+                }
+              }
+            }
           }
         }
       }
@@ -116,29 +196,31 @@
             }
           },
           "400": {
-            "description": "PROJECT_QUERY_INVALID"
+            "description": "PROJECT_QUERY_INVALID or PROJECT_REQUEST_INVALID"
           },
           "401": {
             "description": "SIGN_IN_REQUIRED"
           },
+          "403": {
+            "description": "PROJECT_ACTOR_RESERVED"
+          },
           "404": {
             "description": "PROJECT_NOT_FOUND (unknown and inaccessible projects are the same)"
+          },
+          "409": {
+            "description": "PROJECT_CONFLICT"
+          },
+          "413": {
+            "description": "PROJECT_REQUEST_TOO_LARGE"
+          },
+          "422": {
+            "description": "PROJECT_STORE_FULL"
           },
           "500": {
             "description": "PROJECT_STORE_CORRUPT"
           },
           "503": {
             "description": "PROJECTS_MISCONFIGURED"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         }
       }
@@ -183,29 +265,31 @@
             }
           },
           "400": {
-            "description": "PROJECT_QUERY_INVALID"
+            "description": "PROJECT_QUERY_INVALID or PROJECT_REQUEST_INVALID"
           },
           "401": {
             "description": "SIGN_IN_REQUIRED"
           },
+          "403": {
+            "description": "PROJECT_ACTOR_RESERVED"
+          },
           "404": {
             "description": "PROJECT_NOT_FOUND (unknown and inaccessible projects are the same)"
+          },
+          "409": {
+            "description": "PROJECT_CONFLICT"
+          },
+          "413": {
+            "description": "PROJECT_REQUEST_TOO_LARGE"
+          },
+          "422": {
+            "description": "PROJECT_STORE_FULL"
           },
           "500": {
             "description": "PROJECT_STORE_CORRUPT"
           },
           "503": {
             "description": "PROJECTS_MISCONFIGURED"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         }
       }
@@ -2050,19 +2134,6 @@
         "title": "Geometry",
         "description": "A rectangle in grid cells. Bounds beyond the schema's are the owner's checks."
       },
-      "HTTPValidationError": {
-        "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "type": "array",
-            "title": "Detail"
-          }
-        },
-        "type": "object",
-        "title": "HTTPValidationError"
-      },
       "Health": {
         "properties": {
           "status": {
@@ -2234,6 +2305,30 @@
           "projects"
         ],
         "title": "PlatformProjects"
+      },
+      "ProjectCreated": {
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "stex.platform.project-directory.v1",
+            "title": "Schemaversion",
+            "default": "stex.platform.project-directory.v1"
+          },
+          "project": {
+            "$ref": "#/components/schemas/ProjectView"
+          },
+          "replayed": {
+            "type": "boolean",
+            "title": "Replayed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project",
+          "replayed"
+        ],
+        "title": "ProjectCreated",
+        "description": "A created project, or the one an identical retry already created (``replayed``)."
       },
       "ProjectList": {
         "properties": {
@@ -2508,46 +2603,6 @@
           "state"
         ],
         "title": "StudioAvailability"
-      },
-      "ValidationError": {
-        "properties": {
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Location"
-          },
-          "msg": {
-            "type": "string",
-            "title": "Message"
-          },
-          "type": {
-            "type": "string",
-            "title": "Error Type"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
-          }
-        },
-        "type": "object",
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
-        "title": "ValidationError"
       },
       "WidgetInstance": {
         "properties": {

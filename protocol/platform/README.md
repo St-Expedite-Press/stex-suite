@@ -88,9 +88,10 @@ meaning requires `stex.platform.projects.v2`, served alongside v1.
 ## Project directory v1
 
 `stex.platform.project-directory.v1` (handbook task H1.2, MVP-13 and MVP-14) is the Suite
-platform's directory of its own project records. **State: first slice, implemented and tested
-locally on `program/handbook-mvp`.** It reads only. Nothing consumes it yet, and Pantheon does not
-relay it. Creation (idempotent by decision id) and Igor's server-to-server admission come next.
+platform's directory of its own project records. **State:** the first slice (list, get, resolve)
+is on `main` since suite PR 35. Creation, idempotent by decision id, is implemented and tested on
+`program/handbook-mvp`. Nothing consumes the directory yet, and Pantheon does not relay it. Igor's
+server-to-server admission comes with its first consumer (H1.3).
 
 ### Records and ownership
 
@@ -118,6 +119,7 @@ never copy engine content.
 | `GET /api/v1/directory/projects` | The caller's accessible projects, by normalized title then id |
 | `GET /api/v1/directory/projects/{id}` | One accessible project, or `404 PROJECT_NOT_FOUND` |
 | `GET /api/v1/directory/resolve?name=` | The resolution of exactly one `name` (1 to 200 characters) |
+| `POST /api/v1/directory/projects` | Create the caller's private project for a confirmed decision (see *Creation*) |
 
 Each project appears as its member sees it: `id`, `reference`, `title`, `aliases`, the caller's
 `role` (`owner` or `member`), `resources`, `revision` and `updatedAt`. Other members, the owner's id
@@ -138,6 +140,33 @@ A partial match shares a contiguous run of words with the name, either way round
 characters. Only `exact` may associate a conversation without asking (MVP-13). A `choice` always
 needs the person's explicit selection (MVP-14).
 
+### Creation
+
+`POST /api/v1/directory/projects` takes a [`stex.platform.project-create.v1`](project-create.v1.schema.json)
+body: `decisionId` (the confirmed `stex.igor.decision.v1` id), `title` and optional `aliases`.
+
+- **Owner and audience.** The authenticated caller becomes the owner of a **private** project with
+  no members and no studio links. A body that names an owner, actor, audience, members or resources
+  is refused. Sharing and studio links are later increments; a studio link will be checked by its
+  owner.
+- **Idempotency.** The decision id is the key. The first request creates the project (`201`). The
+  same request again from the same caller returns it (`200`, `replayed: true`) and writes nothing.
+  Any other request under that decision id, from anyone, is `409 PROJECT_CONFLICT`. It names no
+  project and writes nothing.
+- **Stable id.** An ASCII slug of the title (`project` when there is none) and 12 hex digits of the
+  decision id's SHA-256. The id never depends on other people's projects, so creation cannot reveal
+  that one exists.
+- **The record** keeps `creation: {decisionId, requestDigest}`, where the digest covers the caller,
+  decision, title and aliases. One decision creates at most one project; a document breaking that
+  fails closed.
+- **Writes** replace `projects.json` atomically (temporary file, flush, `os.replace`) under a lock.
+  One platform process owns a data directory. A damaged document is never overwritten.
+- **The platform does not yet check the decision with Igor.** It trusts the authenticated caller.
+  Checking that the decision exists and was confirmed is runtime conformance for the first Igor
+  consumer (backlog BL-3).
+- In hosted mode, an account named `local`, the local-mode owner, cannot create projects
+  (`403 PROJECT_ACTOR_RESERVED`).
+
 ### Access and indistinguishability
 
 Everything is computed over the caller's accessible projects only. An inaccessible project
@@ -157,7 +186,12 @@ ignored and the caller is `local`, and a hosted relay (`x-stex-knowledge-hosted:
 | Status | Code | When |
 | --- | --- | --- |
 | 400 | `PROJECT_QUERY_INVALID` | No `name`, more than one, empty, longer than 200 characters, or containing control characters |
+| 400 | `PROJECT_REQUEST_INVALID` | A creation body that is not a valid `stex.platform.project-create.v1` |
+| 403 | `PROJECT_ACTOR_RESERVED` | Creation by the account `local` in hosted mode |
 | 404 | `PROJECT_NOT_FOUND` | Unknown, inaccessible or malformed id |
+| 409 | `PROJECT_CONFLICT` | The decision already created a different project, or another caller's |
+| 413 | `PROJECT_REQUEST_TOO_LARGE` | A creation body over 16 KiB |
+| 422 | `PROJECT_STORE_FULL` | 2,000 projects, or a document over 2 MB |
 | 500 | `PROJECT_STORE_CORRUPT` | The store is unreadable, too large (2 MB), off-schema, repeats an id, gives a private project members, or lists its owner as a member. Nothing is served or rewritten |
 
 ### Versioning

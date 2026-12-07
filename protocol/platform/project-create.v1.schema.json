@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stex.platform.project-create.v1",
+  "title": "Suite project creation request",
+  "description": "POST /api/v1/directory/projects (handbook task H1.2). The person confirmed creating a project in an Igor decision; `decisionId` is that decision's id and the idempotency key. The authenticated actor becomes the owner. The body never names an owner, actor, audience, members or resources: a new project is private and starts with no studio links. The first request for a decision creates the project (201); the same request from the same actor returns it (200, `replayed: true`) and writes nothing; anything else under that decision id is 409 PROJECT_CONFLICT.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "decisionId", "title"],
+  "properties": {
+    "schemaVersion": { "const": "stex.platform.project-create.v1" },
+    "decisionId": {
+      "description": "The confirmed stex.igor.decision.v1 id (a lowercase UUID).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "title": { "$ref": "stex.platform.project.v1#/$defs/name" },
+    "aliases": {
+      "description": "Aliases the person approved in the same choice.",
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": { "$ref": "stex.platform.project.v1#/$defs/name" }
+    }
+  }
+}

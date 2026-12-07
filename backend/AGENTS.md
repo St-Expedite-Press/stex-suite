@@ -22,8 +22,9 @@ see [the evidence](../docs/verification/separation-m1.md).
 
 It owns the Suite project records and serves their actor-scoped directory
 ([`stex.platform.project-directory.v1`](../protocol/platform/README.md#project-directory-v1),
-`stex.platform.directory`, `/api/v1/directory`; H1.2 first slice, read-only). Membership decides
-discovery only and grants no source permission.
+`stex.platform.directory`, `/api/v1/directory`; H1.2: list, get, resolve, and creation idempotent by
+decision id). Membership decides discovery only and grants no source permission. Project records are
+an atomic JSON document, like the workspace records; no database has been introduced.
 
 It also owns the actor-scoped [`stex.workspace.v1`](../protocol/workspace/README.md) records
 (`stex.workspace`, `/api/v1/workspaces`): presentation state only, validated against the widget registry.

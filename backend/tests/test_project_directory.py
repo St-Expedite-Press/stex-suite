@@ -307,7 +307,9 @@ def test_the_seed_and_the_models_agree_with_the_published_schemas() -> None:
     for project in seed["projects"]:
         validate("stex.platform.project.v1", project)
     assert (
-        ProjectStoreDocument.model_validate_json(SEED.read_bytes()).model_dump(mode="json", by_alias=True)
+        ProjectStoreDocument.model_validate_json(SEED.read_bytes()).model_dump(
+            mode="json", by_alias=True, exclude_none=True
+        )
         == seed
     )
     registry, loaded = schemas()
