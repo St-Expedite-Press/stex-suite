@@ -32,20 +32,22 @@ MAX_BODY_BYTES = 16_384
 
 router = APIRouter(prefix="/api/v1/directory", tags=["directory"])
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    code: {"description": text}
-    for code, text in {
-        400: "PROJECT_QUERY_INVALID or PROJECT_REQUEST_INVALID",
-        401: "SIGN_IN_REQUIRED",
-        403: "PROJECT_ACTOR_RESERVED",
-        404: "PROJECT_NOT_FOUND (unknown and inaccessible projects are the same)",
-        409: "PROJECT_CONFLICT",
-        413: "PROJECT_REQUEST_TOO_LARGE",
-        422: "PROJECT_STORE_FULL",
-        500: "PROJECT_STORE_CORRUPT",
-        503: "PROJECTS_MISCONFIGURED",
-    }.items()
+_DESCRIPTIONS: dict[int, str] = {
+    400: "PROJECT_QUERY_INVALID or PROJECT_REQUEST_INVALID",
+    401: "SIGN_IN_REQUIRED",
+    403: "PROJECT_ACTOR_RESERVED",
+    404: "PROJECT_NOT_FOUND (unknown and inaccessible projects are the same)",
+    409: "PROJECT_CONFLICT",
+    413: "PROJECT_REQUEST_TOO_LARGE",
+    422: "PROJECT_STORE_FULL",
+    500: "PROJECT_STORE_CORRUPT",
+    503: "PROJECTS_MISCONFIGURED or PROJECT_STORE_UNAVAILABLE",
 }
+
+
+def _errors(*codes: int) -> dict[int | str, dict[str, Any]]:
+    """The OpenAPI responses for the refusals one route can return."""
+    return {code: {"description": _DESCRIPTIONS[code]} for code in codes}
 
 
 def refusal(error: DirectoryError) -> JSONResponse:
@@ -95,7 +97,7 @@ async def body_of(request: Request) -> bytes:
     return b"".join(parts)
 
 
-@router.get("/projects", response_model=ProjectList, responses=_ERRORS)
+@router.get("/projects", response_model=ProjectList, responses=_errors(401, 500, 503))
 async def list_projects(request: Request) -> Any:
     """The projects the actor may access, by title."""
     try:
@@ -105,7 +107,7 @@ async def list_projects(request: Request) -> Any:
         return refusal(error)
 
 
-@router.get("/projects/{project_id}", response_model=ProjectReply, responses=_ERRORS)
+@router.get("/projects/{project_id}", response_model=ProjectReply, responses=_errors(401, 404, 500, 503))
 async def read_project(request: Request, project_id: str) -> Any:
     """One accessible project; any other id is ``404 PROJECT_NOT_FOUND``."""
     try:
@@ -115,7 +117,7 @@ async def read_project(request: Request, project_id: str) -> Any:
         return refusal(error)
 
 
-@router.get("/resolve", response_model=Resolution, responses=_ERRORS)
+@router.get("/resolve", response_model=Resolution, responses=_errors(400, 401, 500, 503))
 async def resolve(
     request: Request,
     name: Annotated[
@@ -140,7 +142,7 @@ async def resolve(
     response_model=ProjectCreated,
     status_code=201,
     responses={
-        **_ERRORS,
+        **_errors(400, 401, 403, 409, 413, 422, 500, 503),
         200: {"description": "An identical retry: the project it created", "model": ProjectCreated},
     },
     openapi_extra={

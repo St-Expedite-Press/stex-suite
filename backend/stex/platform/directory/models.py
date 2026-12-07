@@ -136,7 +136,7 @@ class ProjectRecord(_Record):
 
 
 class ProjectStoreDocument(_Record):
-    """The stored document: every project, with unique ids and at most one project per decision."""
+    """The stored document: unique ids, and at most one project per owner and decision."""
 
     schema_version: Literal["stex.platform.project-store.v1"]
     projects: tuple[ProjectRecord, ...] = Field(max_length=MAX_PROJECTS)
@@ -147,9 +147,11 @@ class ProjectStoreDocument(_Record):
         ids = [project.id for project in self.projects]
         if len(set(ids)) != len(ids):
             raise ValueError("project ids are unique")
-        decisions = [project.creation.decision_id for project in self.projects if project.creation]
+        decisions = [
+            (project.owner, project.creation.decision_id) for project in self.projects if project.creation
+        ]
         if len(set(decisions)) != len(decisions):
-            raise ValueError("one decision creates at most one project")
+            raise ValueError("one decision creates at most one project per owner")
         return self
 
 

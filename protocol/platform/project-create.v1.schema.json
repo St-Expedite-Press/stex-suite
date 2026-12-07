@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "stex.platform.project-create.v1",
   "title": "Suite project creation request",
-  "description": "POST /api/v1/directory/projects (handbook task H1.2). The person confirmed creating a project in an Igor decision; `decisionId` is that decision's id and the idempotency key. The authenticated actor becomes the owner. The body never names an owner, actor, audience, members or resources: a new project is private and starts with no studio links. The first request for a decision creates the project (201); the same request from the same actor returns it (200, `replayed: true`) and writes nothing; anything else under that decision id is 409 PROJECT_CONFLICT.",
+  "description": "POST /api/v1/directory/projects (handbook task H1.2). The person confirmed creating a project in an Igor decision; `decisionId` is that decision's id and the idempotency key. The authenticated actor becomes the owner. The body never names an owner, actor, audience, members or resources: a new project is private and starts with no studio links. Idempotency is keyed by the actor and the decision: the first request creates the project (201); the same request again returns it (200, `replayed: true`) and writes nothing; a different request by the same actor under that decision is 409 PROJECT_CONFLICT. Another actor's request never meets it.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "decisionId", "title"],

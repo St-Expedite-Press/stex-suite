@@ -149,18 +149,22 @@ body: `decisionId` (the confirmed `stex.igor.decision.v1` id), `title` and optio
   no members and no studio links. A body that names an owner, actor, audience, members or resources
   is refused. Sharing and studio links are later increments; a studio link will be checked by its
   owner.
-- **Idempotency.** The decision id is the key. The first request creates the project (`201`). The
-  same request again from the same caller returns it (`200`, `replayed: true`) and writes nothing.
-  Any other request under that decision id, from anyone, is `409 PROJECT_CONFLICT`. It names no
-  project and writes nothing.
-- **Stable id.** An ASCII slug of the title (`project` when there is none) and 12 hex digits of the
-  decision id's SHA-256. The id never depends on other people's projects, so creation cannot reveal
-  that one exists.
+- **Idempotency.** The key is the caller and the decision id. The first request creates the
+  project (`201`). The same request again returns it (`200`, `replayed: true`) and writes nothing.
+  A different request by the same caller under that decision is `409 PROJECT_CONFLICT`; it names no
+  project and writes nothing. Another person's request never meets yours, so nobody can learn that
+  your decision id was used, or claim it first.
+- **Stable id.** An ASCII slug of the title (`project` when there is none) and 12 hex digits of
+  SHA-256 over the caller and the decision id. The id never depends on other people's projects, so
+  creation cannot reveal that one exists.
 - **The record** keeps `creation: {decisionId, requestDigest}`, where the digest covers the caller,
-  decision, title and aliases. One decision creates at most one project; a document breaking that
-  fails closed.
-- **Writes** replace `projects.json` atomically (temporary file, flush, `os.replace`) under a lock.
-  One platform process owns a data directory. A damaged document is never overwritten.
+  decision, title and aliases. One decision creates at most one project per owner; a document
+  breaking that fails closed.
+- **Reads and writes** share one lock in the platform process, and one process owns a data
+  directory. Writes replace `projects.json` atomically (temporary file, flush, `os.replace`). A
+  damaged document is never overwritten. If the operating system refuses a read or the replace (for
+  example another program holding the file open on Windows; the replace is retried briefly first),
+  the answer is `503 PROJECT_STORE_UNAVAILABLE` and the document is unchanged.
 - **The platform does not yet check the decision with Igor.** It trusts the authenticated caller.
   Checking that the decision exists and was confirmed is runtime conformance for the first Igor
   consumer (backlog BL-3).
@@ -189,9 +193,10 @@ ignored and the caller is `local`, and a hosted relay (`x-stex-knowledge-hosted:
 | 400 | `PROJECT_REQUEST_INVALID` | A creation body that is not a valid `stex.platform.project-create.v1` |
 | 403 | `PROJECT_ACTOR_RESERVED` | Creation by the account `local` in hosted mode |
 | 404 | `PROJECT_NOT_FOUND` | Unknown, inaccessible or malformed id |
-| 409 | `PROJECT_CONFLICT` | The decision already created a different project, or another caller's |
+| 409 | `PROJECT_CONFLICT` | This caller's decision already created a different project |
 | 413 | `PROJECT_REQUEST_TOO_LARGE` | A creation body over 16 KiB |
 | 422 | `PROJECT_STORE_FULL` | 2,000 projects, or a document over 2 MB |
+| 503 | `PROJECT_STORE_UNAVAILABLE` | The operating system refused a read or write; nothing changed |
 | 500 | `PROJECT_STORE_CORRUPT` | The store is unreadable, too large (2 MB), off-schema, repeats an id, gives a private project members, or lists its owner as a member. Nothing is served or rewritten |
 
 ### Versioning

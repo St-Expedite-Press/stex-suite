@@ -71,8 +71,9 @@ def test_the_actor_owns_a_new_private_project_and_the_seed_is_untouched(tmp_path
     validate("stex.platform.project-directory.v1", reply)
     assert fresh and reply["replayed"] is False
     project = reply["project"]
-    assert project["id"] == project_id_for("Night Ferry", DECISION)
-    assert project["id"] == "night-ferry-" + hashlib.sha256(DECISION.encode()).hexdigest()[:12]
+    assert project["id"] == project_id_for("ada", "Night Ferry", DECISION)
+    expected = hashlib.sha256(json.dumps(["ada", DECISION]).encode()).hexdigest()[:12]
+    assert project["id"] == "night-ferry-" + expected
     assert (project["role"], project["resources"], project["aliases"]) == ("owner", [], ["the ferry poems"])
     document = stored(path)
     validate("stex.platform.project-store.v1", document)
@@ -101,9 +102,8 @@ def test_an_identical_retry_returns_the_same_project_and_writes_nothing(tmp_path
     [
         ("ada", request(title="Day Ferry")),
         ("ada", request(aliases=["another alias"])),
-        ("byron", request()),
     ],
-    ids=["another title", "other aliases", "another actor"],
+    ids=["another title", "other aliases"],
 )
 def test_anything_else_under_the_same_decision_is_a_conflict_that_writes_nothing(
     tmp_path: Path, who: str, body: bytes
@@ -159,10 +159,105 @@ def test_the_id_never_depends_on_other_peoples_projects(tmp_path: Path) -> None:
     assert (
         dump(with_seed.create("ada", request(title="Ledger"))[0])["project"]["id"]
         == dump(empty.create("ada", request(title="Ledger"))[0])["project"]["id"]
-        == project_id_for("Ledger", DECISION)
+        == project_id_for("ada", "Ledger", DECISION)
     )
-    assert project_id_for("詩集", DECISION).startswith("project-"), "a title with no ASCII letters"
-    assert len(project_id_for("x" * 200, DECISION)) <= 64
+    assert project_id_for("ada", "詩集", DECISION).startswith("project-"), "a title with no ASCII letters"
+    assert len(project_id_for("ada", "x" * 200, DECISION)) <= 64
+
+
+def test_another_actors_request_never_meets_yours(tmp_path: Path) -> None:
+    """Review finding 2: the same decision id from someone else is neither a conflict nor a replay."""
+    path = seeded(tmp_path)
+    directory = ProjectDirectory(ProjectStore(path))
+    mine = dump(directory.create("ada", request())[0])["project"]
+    theirs, fresh = directory.create("byron", request())
+    assert fresh and dump(theirs)["project"]["id"] != mine["id"], "no oracle, no squatting, no shared id"
+    assert dump(directory.get("ada", mine["id"]))["project"]["role"] == "owner"
+    assert [p["id"] for p in dump(directory.list("byron"))["projects"]].count(mine["id"]) == 0
+
+
+def test_reads_during_writes_neither_fail_nor_lose_a_project(tmp_path: Path) -> None:
+    """Review finding 1: readers share the writers' lock, so no read sees a half-replaced document."""
+    path = seeded(tmp_path)
+    directory = ProjectDirectory(ProjectStore(path))
+    errors: list[str] = []
+    stop = threading.Event()
+
+    def read() -> None:
+        while not stop.is_set():
+            try:
+                directory.list("ada")
+                directory.resolve("ada", "Atlas")
+            except DirectoryError as error:
+                errors.append(error.code)
+
+    readers = [threading.Thread(target=read) for _ in range(3)]
+    for reader in readers:
+        reader.start()
+    try:
+        for index in range(40):
+            decision = f"00000000-0000-4000-8000-{index:012x}"
+            directory.create("ada", request(decision=decision, title=f"Atlas {index}"))
+    finally:
+        stop.set()
+        for reader in readers:
+            reader.join()
+    assert errors == []
+    assert len([p for p in stored(path)["projects"] if "creation" in p]) == 40
+
+
+def test_an_operating_system_failure_is_unavailable_and_keeps_the_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review finding 1: a refused replace is 503, retried first, and the old document stays."""
+    path = seeded(tmp_path)
+    before = (path / FILE_NAME).read_bytes()
+    attempts: list[int] = []
+
+    def refuse(*_args: Any) -> None:
+        attempts.append(1)
+        raise PermissionError("held open by another program")
+
+    monkeypatch.setattr("stex.platform.directory.store.os.replace", refuse)
+    monkeypatch.setattr("stex.platform.directory.store.time.sleep", lambda _seconds: None)
+    with pytest.raises(DirectoryError) as caught:
+        ProjectDirectory(ProjectStore(path)).create("ada", request())
+    assert (caught.value.status, caught.value.code) == (503, "PROJECT_STORE_UNAVAILABLE")
+    assert len(attempts) == 5
+    assert (path / FILE_NAME).read_bytes() == before
+    assert sorted(entry.name for entry in path.iterdir()) == [FILE_NAME]
+    monkeypatch.undo()
+
+    def unreadable(*_args: Any) -> bytes:
+        raise PermissionError("locked")
+
+    monkeypatch.setattr("pathlib.Path.read_bytes", unreadable)
+    with pytest.raises(DirectoryError) as caught:
+        ProjectDirectory(ProjectStore(path)).list("ada")
+    assert caught.value.code == "PROJECT_STORE_UNAVAILABLE", "a refused read is not corruption"
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["\ufeff", "\u0085", "\u00a0", "\u2028", "\u3000", "a\u0085b", "\u200b", "x"],
+)
+def test_the_schema_and_the_model_agree_on_edge_names(tmp_path: Path, title: str) -> None:
+    """Review finding 3: under Python, the published schema and the model accept the same titles."""
+    import jsonschema
+
+    body = json.loads(request(title=title))
+    try:
+        validate("stex.platform.project-create.v1", body)
+        schema_accepts = True
+    except jsonschema.ValidationError:
+        schema_accepts = False
+    try:
+        ProjectDirectory(ProjectStore(tmp_path / "p")).create("ada", json.dumps(body).encode())
+        model_accepts = True
+    except DirectoryError as error:
+        assert error.code == "PROJECT_REQUEST_INVALID"
+        model_accepts = False
+    assert schema_accepts == model_accepts, repr(title)
 
 
 def test_a_damaged_store_is_never_overwritten(tmp_path: Path) -> None:
@@ -221,8 +316,10 @@ def test_over_http_creation_is_201_then_200_and_needs_a_verified_actor(tmp_path:
         replay = api.post(route, content=request(), headers=actor("ada"))
         assert replay.status_code == 200 and replay.json()["replayed"] is True
         assert replay.json()["project"] == created.json()["project"]
-        conflict = api.post(route, content=request(), headers=actor("byron"))
+        conflict = api.post(route, content=request(title="Another"), headers=actor("ada"))
         assert conflict.status_code == 409 and set(conflict.json()) == {"error", "code"}
+        theirs = api.post(route, content=request(), headers=actor("byron"))
+        assert theirs.status_code == 201, "another actor's request never meets ada's"
         assert (
             api.get(f"{route}/{created.json()['project']['id']}", headers=actor("byron")).status_code == 404
         )

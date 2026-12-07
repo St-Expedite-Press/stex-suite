@@ -14,10 +14,12 @@ suggestions alone, yield ``choice``; nothing yields ``none``. At most eight cand
 
 Creation (idempotent by decision id). The authenticated actor becomes the owner of a new *private*
 project; the body never names an owner, an audience, members or resources. The id is a slug of the
-title plus a digest of the decision id, so it never depends on other people's projects and creation
-cannot reveal that one exists. The first request for a decision creates the project. The same
-request again, from the same actor, returns it (``replayed``) and writes nothing. Anything else under
-that decision id is ``409 PROJECT_CONFLICT``, which names no project.
+title plus a digest of the actor and the decision id, so it never depends on other people's
+projects and creation cannot reveal that one exists. Idempotency is keyed by (actor, decision): the
+first request creates the project; the same request again returns it (``replayed``) and writes
+nothing; a different request by the same actor under that decision is ``409 PROJECT_CONFLICT``,
+which names no project. Another actor's request never meets yours, so it cannot learn that your
+decision id was used, or claim it first.
 """
 
 from __future__ import annotations
@@ -70,11 +72,12 @@ SLUG_LENGTH = 40
 _NOT_SLUG = re.compile(r"[^a-z0-9]+")
 
 
-def project_id_for(title: str, decision_id: str) -> str:
-    """A stable id: an ASCII slug of the title and 12 hex digits of the decision id's SHA-256."""
+def project_id_for(actor: str, title: str, decision_id: str) -> str:
+    """A stable id: an ASCII slug of the title and 12 hex digits of SHA-256 over (actor, decision)."""
     ascii_title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode("ascii").lower()
     slug = _NOT_SLUG.sub("-", ascii_title).strip("-")[:SLUG_LENGTH].strip("-") or "project"
-    return f"{slug}-{hashlib.sha256(decision_id.encode('ascii')).hexdigest()[:12]}"
+    key = json.dumps([actor, decision_id]).encode("utf-8")
+    return f"{slug}-{hashlib.sha256(key).hexdigest()[:12]}"
 
 
 def request_digest(actor: str, request: CreateProject) -> str:
@@ -182,7 +185,10 @@ class ProjectDirectory:
     def _accessible(self, actor: str) -> list[tuple[ProjectRecord, Role]]:
         """The actor's projects with their role, ordered by normalized title then id."""
         visible = []
-        for record in self._store.load().projects:
+        # The same lock as writers: on Windows a read holding the file open can make a replace fail.
+        with self._lock:
+            records = self._store.load().projects
+        for record in records:
             role = record.role_of(actor)
             if role is not None:
                 visible.append((record, role))
@@ -233,8 +239,9 @@ class ProjectDirectory:
         """Create ``actor``'s private project for a confirmed decision; ``True`` when newly created.
 
         Raises 400 ``PROJECT_REQUEST_INVALID`` for a body that is not a valid
-        ``stex.platform.project-create.v1``, 409 ``PROJECT_CONFLICT`` when the decision already
-        created something else, 422 ``PROJECT_STORE_FULL`` and 500 ``PROJECT_STORE_CORRUPT``.
+        ``stex.platform.project-create.v1``, 409 ``PROJECT_CONFLICT`` when this actor's decision
+        already created something else, 422 ``PROJECT_STORE_FULL``, 500 ``PROJECT_STORE_CORRUPT`` and
+        503 ``PROJECT_STORE_UNAVAILABLE``.
         """
         try:
             request = CreateProject.model_validate_json(body)
@@ -246,8 +253,12 @@ class ProjectDirectory:
         with self._lock:
             document = self._store.load()
             for record in document.projects:
-                if record.creation is not None and record.creation.decision_id == request.decision_id:
-                    if record.owner == actor and record.creation.request_digest == digest:
+                if (
+                    record.creation is not None
+                    and record.owner == actor
+                    and record.creation.decision_id == request.decision_id
+                ):
+                    if record.creation.request_digest == digest:
                         return ProjectCreated(project=ProjectView.of(record, "owner"), replayed=True), False
                     raise CONFLICT
             if len(document.projects) >= MAX_PROJECTS:
@@ -255,7 +266,7 @@ class ProjectDirectory:
             now = _now()
             record = ProjectRecord(
                 schema_version=RECORD_SCHEMA,
-                id=project_id_for(request.title, request.decision_id),
+                id=project_id_for(actor, request.title, request.decision_id),
                 title=request.title,
                 aliases=request.aliases,
                 owner=actor,
@@ -268,7 +279,7 @@ class ProjectDirectory:
                 creation=Creation(decision_id=request.decision_id, request_digest=digest),
             )
             if any(existing.id == record.id for existing in document.projects):
-                # Only another decision whose digest prefix collides; refused like any other conflict.
+                # Only a 48-bit digest-prefix collision; refused like any other conflict.
                 raise CONFLICT
             self._store.save(
                 ProjectStoreDocument(schema_version=STORE_SCHEMA, projects=(*document.projects, record))
