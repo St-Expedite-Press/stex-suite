@@ -206,7 +206,7 @@ function forwardedFrom(value) {
 
 /**
  * Reads the optional `layout` field of a scope-turn reply: one proposed layout
- * change for the conversation's own section or piece. Only its shape is
+ * change for the conversation's own book, section or piece. Only its shape is
  * checked here; the engine validates every value before it becomes a contract.
  * The STEX gateway produces it from the director's proposal block in a
  * section or piece conversation (program Wave 4, D-017).
@@ -218,8 +218,8 @@ export function layoutFrom(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const summary = typeof value.summary === 'string' ? { summary: value.summary.slice(0, 500) } : {};
   if (value.clear === true) return { clear: true, ...summary };
-  // An override has four settings; a reply with many keys is malformed, not a proposal.
-  if (value.set && typeof value.set === 'object' && !Array.isArray(value.set) && Object.keys(value.set).length <= 8) return { set: value.set, ...summary };
+  // A book has ten settings a conversation may change, an override four; a reply with many more keys is malformed.
+  if (value.set && typeof value.set === 'object' && !Array.isArray(value.set) && Object.keys(value.set).length <= 12) return { set: value.set, ...summary };
   return null;
 }
 

@@ -1,0 +1,208 @@
+/**
+ * Book design by conversation: a book conversation reads the book, may propose the book's own
+ * settings (trim, type, heads, folios, recto openers and the movement composition), and the author
+ * applies or undoes the proposal with a bound Apply (D-038). Also the composition the proposals can
+ * set: a movement's title alone on a recto with its epigraph on the facing verso (or a blank verso),
+ * a piece that opens on a verso, and the 6.14 x 9.21 in trim, proved with a real LuaLaTeX build.
+ *
+ * Every book here is synthetic, in a disposable directory.
+ */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { ProjectStore } from '../src/project-store-vault.mjs';
+import { assembleBook, buildBook } from '../src/book-assembler.mjs';
+import { BOOK_LAYOUT_KEYS, MOVEMENT_OPENINGS, designHash, validateDesign } from '../src/design-settings.mjs';
+import { TRIM_SIZES } from '../src/lualatex.mjs';
+import { expectedOf } from '../src/change-contract.mjs';
+import { violations } from './schema-check.mjs';
+
+const contractSchema = async () => JSON.parse(await readFile(new URL('../../../protocol/frige/change-contract.v1.schema.json', import.meta.url), 'utf8'));
+
+const hasLuaLaTeX = spawnSync('lualatex', ['--version'], { windowsHide: true }).status === 0;
+const verse = (title, lines = 6) => `# ${title}\n\n${Array.from({ length: lines }, (_, line) => `Line ${line + 1} of ${title}.`).join('\n')}\n`;
+
+/**
+ * A synthetic book shaped like a movement-based collection: front matter (title page, epigraph,
+ * preface), a movement whose section note carries an epigraph, and one whose note says it has none.
+ */
+async function movementBook(context) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'frige-book-design-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const files = {
+    '00_Front_Matter/Title Page.md': '# The Synthetic Book\n',
+    '00_Front_Matter/Epigraph.md': 'An epigraph line, for the verso.\n',
+    '00_Front_Matter/Preface.md': verse('Preface', 4),
+    '01_I_First/00_Section_Note.md': '# I. First Movement\n\nThe movement epigraph, first line.\nIts second line.\n',
+    '01_I_First/Opening Poem.md': verse('Opening Poem'),
+    '01_I_First/Second Poem.md': verse('Second Poem'),
+    '02_II_Second/00_Section_Note.md': '# II. Second Movement\n\n*(no epigraph — see Programme)*\n',
+    '02_II_Second/Closing Poem.md': verse('Closing Poem'),
+  };
+  for (const [relative, source] of Object.entries(files)) {
+    await mkdir(path.join(root, 'manuscript', path.dirname(relative)), { recursive: true });
+    await writeFile(path.join(root, 'manuscript', relative), source);
+  }
+  const links = Object.keys(files).map((relative) => `- [[${relative.slice(0, -3)}|${path.basename(relative, '.md')}]]`).join('\n');
+  await writeFile(path.join(root, 'manuscript', 'Programme.md'), `# Programme\n\n${links}\n`);
+  const store = new ProjectStore(root);
+  const graph = await store.initialize();
+  const id = (relative) => graph.nodes.find((node) => node.relativePath === relative)?.id;
+  return { root, store, graph, id };
+}
+
+/** Proposes a book-level layout change through the same path a book conversation's reply takes. */
+const proposeBook = async (store, set, summary = 'House style.') => store.createChangeSet('book', { commentary: 'Book design.', changes: [], layout: { set, summary } }, (await store.scopeContext('book')).sources);
+/** The author's bound Apply on the book conversation's current contract. */
+const applyBook = (store, record) => store.decideChanges('book', record.id, { decision: 'accept', approval: { actor: 'local', expected: expectedOf(record.changes.filter((change) => change.status === 'pending')) } });
+
+test('a book conversation reads the book: its table of contents, then every piece in reading order', async (context) => {
+  const { store, graph } = await movementBook(context);
+  const { sources, withheld } = await store.scopeContext('book');
+  assert.equal(sources[0].relativePath, 'Programme.md');
+  assert.deepEqual(sources.slice(1).map((entry) => entry.nodeId), graph.readingOrder.filter((nodeId) => nodeId !== graph.book.tableOfContentsNodeId));
+  assert.deepEqual(withheld, []);
+  assert.ok(sources.every((entry) => typeof entry.source === 'string' && entry.hash), 'each piece carries its text and hash');
+});
+
+test('a book too large for one turn offers what fits and names the rest, never dropping a piece silently', async (context) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'frige-book-large-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, 'manuscript', '01_A'), { recursive: true });
+  const names = Array.from({ length: 90 }, (_, index) => `Piece ${String(index + 1).padStart(2, '0')}`);
+  for (const name of names) await writeFile(path.join(root, 'manuscript', '01_A', `${name}.md`), verse(name, 2));
+  await writeFile(path.join(root, 'manuscript', 'Programme.md'), names.map((name) => `- [[01_A/${name}|${name}]]`).join('\n') + '\n');
+  const store = new ProjectStore(root);
+  const graph = await store.initialize();
+  const { sources, withheld } = await store.scopeContext('book');
+  assert.equal(sources.length, 80, 'the inference bound');
+  assert.equal(sources[0].nodeId, graph.book.tableOfContentsNodeId, 'the table of contents comes first');
+  assert.equal(sources.length + withheld.length, graph.readingOrder.length + 1, 'every piece is offered or named, plus the table of contents');
+  assert.ok(withheld.every((entry) => entry.title), 'every piece left out is named');
+});
+
+test('the design settings: the new trim, movement openings and verso pieces validate, and an untouched book keeps its hash', () => {
+  assert.deepEqual(TRIM_SIZES.get('6.14 × 9.21 in'), ['6.14in', '9.21in']);
+  assert.deepEqual(MOVEMENT_OPENINGS, ['standard', 'title-recto-epigraph-verso']);
+  assert.ok(BOOK_LAYOUT_KEYS.includes('movementOpening') && BOOK_LAYOUT_KEYS.includes('trimSize'));
+  const { design } = validateDesign({ trimSize: '6.14 × 9.21 in', movementOpening: 'title-recto-epigraph-verso', nodes: { 'node-abcdef': { opensVerso: true } } });
+  assert.equal(design.trimSize, '6.14 × 9.21 in');
+  assert.equal(design.movementOpening, 'title-recto-epigraph-verso');
+  assert.deepEqual(design.nodes, { 'node-abcdef': { opensVerso: true } });
+  assert.ok(Number.parseFloat(design.margins.inner) > 0, 'house margins follow the new trim');
+  assert.match(validateDesign({ movementOpening: 'sideways' }).errors.join(' '), /Movement opening must be one of/);
+  assert.match(validateDesign({ nodes: { 'node-abcdef': { opensVerso: 'yes' } } }).errors.join(' '), /Opening on a verso must be on or off/);
+  assert.match(validateDesign({ nodes: { 'node-abcdef': { opensRecto: true, opensVerso: true } } }).errors.join(' '), /cannot open on both/);
+  assert.match(validateDesign({ sections: { '01_A': { opensVerso: true } } }).errors.join(' '), /opensVerso cannot be set for a section/);
+  // `standard` is stored as absent, so books that never set it keep the hash their proofs were made with.
+  assert.equal(designHash({ movementOpening: 'standard' }), designHash({}));
+  assert.equal(validateDesign({}).design.movementOpening, undefined);
+});
+
+test('a book conversation proposes book settings; nothing changes until the author applies it, and the undo restores the exact profile', async (context) => {
+  const { store } = await movementBook(context);
+  const before = await store.design();
+  const beforeHash = designHash(before);
+  const { changeSet, dropped } = await proposeBook(store, { trimSize: '6.14 × 9.21 in', movementOpening: 'title-recto-epigraph-verso', runningHeads: true, folios: true });
+  assert.deepEqual(dropped, []);
+  const [change] = changeSet.changes;
+  assert.deepEqual([change.kind, change.level, change.target, change.status], ['set-layout', 'book', 'book', 'pending']);
+  assert.equal(change.baseHash, beforeHash);
+  assert.equal(change.after.trimSize, '6.14 × 9.21 in');
+  assert.notDeepEqual(change.after.margins, change.before.margins, 'margins the book never saved follow the new trim');
+  assert.equal(designHash(await store.design()), beforeHash, 'proposing writes nothing');
+  assert.deepEqual(violations(await contractSchema(), changeSet), [], 'the pending contract conforms');
+
+  // An Apply that names another profile is refused and writes nothing.
+  await assert.rejects(store.decideChanges('book', changeSet.id, { decision: 'accept', approval: { actor: 'local', expected: [{ nodeId: null, baseHash: change.baseHash, afterHash: 'f'.repeat(16) }] } }), { code: 'REVIEW_REQUIRED' });
+  assert.equal(designHash(await store.design()), beforeHash);
+
+  const decided = await applyBook(store, changeSet);
+  assert.equal(decided.changes[0].status, 'accepted');
+  assert.deepEqual(decided.changes[0].decidedBy, { actor: 'local', via: 'author' });
+  const applied = await store.design();
+  assert.deepEqual([applied.trimSize, applied.movementOpening, applied.runningHeads, applied.folios], ['6.14 × 9.21 in', 'title-recto-epigraph-verso', true, true]);
+  assert.equal(designHash(applied), change.afterHash);
+  assert.deepEqual(violations(await contractSchema(), decided), [], 'the applied contract conforms');
+
+  // Undo is the author's bound rollback and restores the profile exactly.
+  await assert.rejects(store.revertChanges(decided.id), { code: 'REVIEW_REQUIRED' });
+  await store.revertChanges(decided.id, { approval: { actor: 'local', expected: expectedOf(decided.changes) } });
+  assert.equal(designHash(await store.design()), beforeHash);
+  assert.deepEqual(await store.design(), before);
+});
+
+test('book proposals refuse unknown keys, invalid values and no-ops, and a profile changed since is stale', async (context) => {
+  const { store } = await movementBook(context);
+  for (const [set, reason] of [
+    [{ opensRecto: true }, /not a book setting/],
+    [{ nodes: {} }, /not a book setting/],
+    [{ trimSize: 'A4' }, /Trim size must be one of/],
+    [{ fontSize: '40pt' }, /Body size must be between/],
+    [{ movementOpening: 'sideways' }, /Movement opening must be one of/],
+    [{ folios: false }, /would change nothing/],
+  ]) {
+    const result = await proposeBook(store, set);
+    assert.equal(result.changeSet, null, JSON.stringify(set));
+    assert.match(result.dropped[0].reason, reason, JSON.stringify(set));
+  }
+  const { changeSet } = await proposeBook(store, { folios: true });
+  await store.saveDesign({ runningHeads: true });
+  const decided = await applyBook(store, changeSet);
+  assert.equal(decided.changes[0].status, 'stale', 'a profile changed since the proposal is not overwritten');
+  assert.equal((await store.design()).folios, false);
+});
+
+test('the movement opening composes title, epigraph and blank verso in the typeset document, and names the marker it did not print', async (context) => {
+  const { store, id } = await movementBook(context);
+  await store.saveDesign({ movementOpening: 'title-recto-epigraph-verso', nodes: { [id('00_Front_Matter/Epigraph.md')]: { opensVerso: true } } });
+  const assembled = await assembleBook(store, { scopeId: 'book', mode: 'prefix' });
+  const doc = assembled.document;
+  const first = id('01_I_First/00_Section_Note.md');
+  const second = id('02_II_Second/00_Section_Note.md');
+  const block = (nodeId) => doc.slice(doc.indexOf(`% texgraph-node:${nodeId}`), doc.indexOf('\\clearpage', doc.indexOf(`\\tgmark{end}{${nodeId}}`)));
+  assert.match(block(first), /\(movement opening\)\n\\tgrecto\n[\s\S]*First Movement[\s\S]*\\clearpage[\s\S]*epigraph, first line[\s\S]*\\tgmark\{end\}/);
+  assert.match(block(second), /\\tgblankpage\n\\tgmark\{end\}/);
+  assert.doesNotMatch(doc, /no epigraph/, 'the marker is not printed');
+  assert.match(assembled.composition.warnings.join(' '), /02_II_Second\/00_Section_Note\.md: its .*composition instruction/);
+  assert.match(doc, new RegExp(`% texgraph-node:${id('01_I_First/Opening Poem.md')}\\n\\\\tgrecto`), 'the first poem opens on the recto');
+  assert.match(doc, new RegExp(`% texgraph-node:${id('00_Front_Matter/Epigraph.md')}\\n\\\\tgverso`), 'the epigraph opens on a verso');
+  const unit = assembled.units.find((entry) => entry.nodeId === first);
+  assert.deepEqual([unit.layout.composition, unit.layout.epigraph], ['title-recto-epigraph-verso', 'verso']);
+  assert.equal(assembled.units.find((entry) => entry.nodeId === second).layout.epigraph, 'blank');
+});
+
+test('a real proof places the title on a recto, the epigraph on the facing verso, a blank verso without one, and the first poem on the recto, at 6.14 x 9.21 in', { skip: !hasLuaLaTeX && 'lualatex is not on PATH' }, async (context) => {
+  const { store, id } = await movementBook(context);
+  await store.saveDesign({ trimSize: '6.14 × 9.21 in', rectoOpeners: true, movementOpening: 'title-recto-epigraph-verso', nodes: { [id('00_Front_Matter/Epigraph.md')]: { opensVerso: true } } });
+  const build = await store.recordBuild(await buildBook(store));
+  assert.equal(build.ok, true, build.error || build.log);
+  assert.equal(build.pageMap.pagination.verified, true, build.pageMap.pagination.warnings.join(' '));
+  const pages = build.pageMap.pages;
+  const node = (relative) => build.pageMap.nodes.find((entry) => entry.nodeId === id(relative));
+  const side = (page) => pages.find((entry) => entry.bookPage === page)?.side;
+  // Front matter: title page recto, epigraph on the facing verso, preface on the recto after it.
+  const title = node('00_Front_Matter/Title Page.md'); const epigraph = node('00_Front_Matter/Epigraph.md'); const preface = node('00_Front_Matter/Preface.md');
+  assert.equal(side(title.firstPage), 'recto');
+  assert.deepEqual([side(epigraph.firstPage), epigraph.firstPage], ['verso', title.lastPage + 1], 'the epigraph faces what follows it');
+  assert.deepEqual([side(preface.firstPage), preface.firstPage], ['recto', epigraph.lastPage + 1]);
+  // Movement I: title recto, epigraph verso, first poem recto.
+  const opening = node('01_I_First/00_Section_Note.md'); const poem = node('01_I_First/Opening Poem.md');
+  assert.equal(side(opening.firstPage), 'recto');
+  assert.deepEqual([opening.lastPage, side(opening.lastPage)], [opening.firstPage + 1, 'verso'], 'title alone, epigraph on the next page');
+  assert.deepEqual([poem.firstPage, side(poem.firstPage)], [opening.lastPage + 1, 'recto']);
+  // Movement II: title recto, a blank verso, its poem on the recto.
+  const bare = node('02_II_Second/00_Section_Note.md'); const closing = node('02_II_Second/Closing Poem.md');
+  assert.equal(side(bare.firstPage), 'recto');
+  assert.equal(closing.firstPage, bare.firstPage + 2);
+  assert.equal(side(closing.firstPage), 'recto');
+  assert.match(build.pageMap.compositionWarnings.join(' '), /composition instruction/);
+  // The trim: 6.14 x 9.21 in is 442.08 x 663.12 bp.
+  const pdf = (await readFile(store.previewPath())).toString('latin1');
+  const box = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(pdf);
+  assert.ok(box, 'the PDF names its page box');
+  assert.ok(Math.abs(Number(box[1]) - 442.08) < 1 && Math.abs(Number(box[2]) - 663.12) < 1, `page box ${box[1]} x ${box[2]}`);
+});

@@ -11,6 +11,8 @@ export const TRIM_SIZES = new Map([
   ['5 × 8 in', ['5in', '8in']],
   ['5.5 × 8.5 in', ['5.5in', '8.5in']],
   ['6 × 9 in', ['6in', '9in']],
+  // A common print-on-demand trim (156 × 234 mm), asked for by the Programme's print note.
+  ['6.14 × 9.21 in', ['6.14in', '9.21in']],
   ['8.5 × 11 in', ['8.5in', '11in']],
 ]);
 

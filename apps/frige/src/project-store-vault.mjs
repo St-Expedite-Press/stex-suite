@@ -17,7 +17,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { renameWithRetry, writeAtomic } from './project-store.mjs';
 import { parseManuscript } from './document/parser.mjs';
-import { designHash, designOverrides, normalizeDesign, resolveLayout, validateDesign } from './design-settings.mjs';
+import { designHash, designOverrides, normalizeDesign, resolveLayout, validateDesign, BOOK_LAYOUT_KEYS } from './design-settings.mjs';
 import { EditorialJournal, editorialPath } from './editorial-journal.mjs';
 import { readAttachmentManifest } from './attachment-manifest.mjs';
 import { LOCAL_ACTOR } from './actor.mjs';
@@ -39,6 +39,8 @@ const OUTLINE_BUDGET = 20_000;
 /** Most accepted contracts offered with a turn as approved context. */
 const MAX_APPROVED_CONTRACTS = 8;
 const SCOPE_SOURCE_BUDGET = 60_000;
+// The inference service reads at most 80 offered sources (and 80 withheld titles) per turn.
+const SCOPE_SOURCE_LIMIT = 80;
 const NODE_ID = /^[a-z][a-z0-9-]{5,80}$/;
 /** Computes the exact source revision digest. */
 /** A text change replaces one piece; layout and import changes have their own acceptance and rollback. */
@@ -154,6 +156,8 @@ const OPENER_KINDS = ['front-matter', 'section-note', 'cycle-note'];
  * @returns {{ level: 'section' | 'node', field: 'sections' | 'nodes', key: string, nodeId: string | null, sectionKey: string | null, section: object | undefined, pieces: string[] } | null}
  */
 function layoutTargetOf(graph, scope) {
+  // The book's own settings: a book conversation may propose them, as the Design panel sets them.
+  if (scope.kind === 'book') return { level: 'book', field: null, key: 'book', nodeId: null, sectionKey: null, section: null, pieces: graph.readingOrder.slice() };
   if (scope.kind === 'node' && graph.readingOrder.includes(scope.id)) {
     const section = graph.book.sections.find((entry) => entry.nodeIds.includes(scope.id));
     return { level: 'node', field: 'nodes', key: scope.id, nodeId: scope.id, sectionKey: section?.folder || null, section, pieces: [scope.id] };
@@ -1485,16 +1489,19 @@ export class ProjectStore {
   releaseAnswer(reservation) { this.answering.delete(reservation.key); }
   /** Records the answer to a reviewed prompt. */
   async recordAnswer(scopeId, promptId, values, conversationId = MAIN_CONVERSATION) { return this.commitAnswer(await this.reserveAnswer(scopeId, promptId, values, conversationId)); }
-  // What the director is shown for a scope: the book offers its table of contents,
-  // a section or page each of its nodes, within a size budget.
+  // What the director is shown for a scope: the book offers its table of contents and then every
+  // piece in reading order, so a book conversation can read the book; a section or page offers each
+  // of its nodes. All within the size budget and the inference service's 80-source bound: whatever
+  // does not fit is listed as withheld, by title, never dropped silently.
   /** Builds the bounded source and design context for a turn. */
   async scopeContext(scopeId) {
     const graph = await this.graph({ refresh: true }); const scope = scopeFromGraph(graph, scopeId === 'book' ? 'book' : this.nodePath(scopeId));
-    const ids = scope.kind === 'book' ? [graph.book.tableOfContentsNodeId].filter(Boolean) : scope.nodeIds;
+    const contents = graph.book.tableOfContentsNodeId;
+    const ids = scope.kind === 'book' ? [contents, ...graph.readingOrder.filter((id) => id !== contents)].filter(Boolean) : scope.nodeIds;
     const sources = []; const withheld = []; let budget = SCOPE_SOURCE_BUDGET;
     for (const id of ids) {
       const node = await this.node(id);
-      if (node.source.length > budget) { withheld.push({ nodeId: node.id, title: node.title }); continue; }
+      if (node.source.length > budget || sources.length >= SCOPE_SOURCE_LIMIT) { withheld.push({ nodeId: node.id, title: node.title }); continue; }
       budget -= node.source.length;
       sources.push({ nodeId: node.id, relativePath: node.relativePath, title: node.title, kind: node.kind, hash: node.hash, source: node.source });
     }
@@ -1830,8 +1837,9 @@ export class ProjectStore {
   async #layoutChange(scope, proposal) {
     const graph = await this.graph({ refresh: true });
     const target = layoutTargetOf(graph, scope);
-    if (!target) return { reason: 'A layout change applies to a section or a piece in the table of contents; the whole book’s settings are changed in the Design panel.' };
+    if (!target) return { reason: 'A layout change applies to the book, a section or a piece in the table of contents.' };
     if (!proposal || typeof proposal !== 'object') return { reason: 'The proposed layout change is invalid.' };
+    if (target.level === 'book') return this.#bookLayoutChange(scope, target, proposal);
 
     const current = await this.design();
     /** Checks whether the object itself supplies the requested key. */
@@ -1869,6 +1877,50 @@ export class ProjectStore {
   }
 
   /**
+   * A book-level layout change from a book conversation: some of the book's own settings
+   * (`BOOK_LAYOUT_KEYS`, validated exactly as the Design panel validates them). A `null` value
+   * returns that setting to the house. Margins and leading the book never saved follow the
+   * house for a new trim or body size, as they would in the Design panel. `before` and `after`
+   * hold every book-level setting, so Apply and Undo replace them as a whole and are bound to
+   * the whole profile's hash (D-038). Section and piece overrides are kept.
+   *
+   * @returns {Promise<{ change?: import('./change-contract.mjs').LayoutChange, reason?: string }>}
+   */
+  async #bookLayoutChange(scope, target, proposal) {
+    if (proposal.clear) return { reason: 'A book layout change sets values; the book has no override to clear.' };
+    const set = proposal.set;
+    if (!set || typeof set !== 'object' || Array.isArray(set) || !Object.keys(set).length) return { reason: 'The proposed book layout change is invalid.' };
+    for (const key of Object.keys(set)) {
+      if (['__proto__', 'constructor', 'prototype'].includes(key)) return { reason: 'The proposed book layout change is invalid.' };
+      if (!BOOK_LAYOUT_KEYS.includes(key)) return { reason: `“${String(key).slice(0, 40)}” is not a book setting a conversation may change.` };
+    }
+    const current = await this.design();
+    const stored = (await this.rawDesign()) || {};
+    const bookOf = (design) => Object.fromEntries(Object.entries(design).filter(([key]) => key !== 'sections' && key !== 'nodes'));
+    const next = bookOf(current);
+    // Values the book never saved are re-derived by the house from the trim and size in force.
+    if (!Object.hasOwn(stored, 'margins') && !Object.hasOwn(set, 'margins')) delete next.margins;
+    if (!Object.hasOwn(stored, 'leading') && !Object.hasOwn(set, 'leading')) delete next.leading;
+    for (const [key, value] of Object.entries(set)) {
+      if (value === null) delete next[key];
+      else if (key === 'margins' && value && typeof value === 'object' && !Array.isArray(value)) next.margins = { ...(current.margins || {}), ...value };
+      else next[key] = value;
+    }
+    const { design, errors } = validateDesign({ ...next, ...(current.sections ? { sections: current.sections } : {}), ...(current.nodes ? { nodes: current.nodes } : {}) });
+    if (!design) return { reason: `The proposed book layout change is not valid: ${errors.join(' ')}`.slice(0, 1000) };
+    if (designHash(design) === designHash(current)) return { reason: 'The proposed book layout change would change nothing.' };
+    return {
+      change: {
+        kind: LAYOUT_CHANGE, level: 'book', target: 'book', nodeId: null,
+        title: `Book design · ${scope.title}`, before: bookOf(current), after: bookOf(design),
+        baseHash: designHash(current), afterHash: designHash(design),
+        pieces: target.pieces, inherited: null,
+        summary: String(proposal.summary || '').slice(0, 500), status: 'pending',
+      },
+    };
+  }
+
+  /**
    * Writes one target's override, only if the profile still has the expected
    * hash. Runs inside the store lock (from a decision or a rollback).
    *
@@ -1883,6 +1935,14 @@ export class ProjectStore {
   async #writeLayout(change, override, expectedHash, { requireTarget = false, resultHash = null } = {}) {
     const current = await this.design();
     if (designHash(current) !== expectedHash) throw codedError('The publication profile changed after this suggestion, so it was not applied.', 'STALE_SOURCE');
+    if (change.level === 'book') {
+      // The book's own settings are replaced as a whole (`override` is every book-level setting); overrides stay.
+      const { design, errors } = validateDesign({ ...override, ...(current.sections ? { sections: current.sections } : {}), ...(current.nodes ? { nodes: current.nodes } : {}) });
+      if (!design) throw codedError(errors.join(' '), 'INVALID_DESIGN');
+      if (resultHash && designHash(design) !== resultHash) throw integrityError(change);
+      await writeAtomic(path.join(this.stateDirectory, 'design.json'), `${JSON.stringify(designOverrides(design, await this.rawDesign()), null, 2)}\n`);
+      return;
+    }
     if (requireTarget) {
       const graph = await this.graph({ refresh: true });
       const present = change.level === 'node' ? graph.readingOrder.includes(change.target) : graph.book.sections.some((section) => section.folder === change.target);

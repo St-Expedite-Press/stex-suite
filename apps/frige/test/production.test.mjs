@@ -225,9 +225,9 @@ test('overrides validate strictly, drop individually when read, and leave an ove
 
 test('the nearest level that sets a value wins: element, then section, then book', () => {
   const design = { fontSize: '11pt', leading: '13.6pt', sections: { '01_A': { fontSize: '10pt', leading: '12pt', opensRecto: true, headText: 'A' } }, nodes: { 'node-beta00': { fontSize: '9pt', leading: '11pt', opensRecto: false } } };
-  assert.deepEqual(resolveLayout(design, { sectionKey: '01_A', nodeId: 'node-beta00' }), { fontSize: '9pt', leading: '11pt', sizeFrom: 'element', nodeOpensRecto: false, sectionOpensRecto: true, headText: 'A' });
-  assert.deepEqual(resolveLayout(design, { sectionKey: '01_A', nodeId: 'node-alpha0' }), { fontSize: '10pt', leading: '12pt', sizeFrom: 'section', nodeOpensRecto: undefined, sectionOpensRecto: true, headText: 'A' });
-  assert.deepEqual(resolveLayout(design, { sectionKey: '02_B', nodeId: 'node-gamma0' }), { fontSize: '11pt', leading: '13.6pt', sizeFrom: 'book', nodeOpensRecto: undefined, sectionOpensRecto: undefined, headText: null });
+  assert.deepEqual(resolveLayout(design, { sectionKey: '01_A', nodeId: 'node-beta00' }), { fontSize: '9pt', leading: '11pt', sizeFrom: 'element', nodeOpensRecto: false, nodeOpensVerso: false, sectionOpensRecto: true, headText: 'A' });
+  assert.deepEqual(resolveLayout(design, { sectionKey: '01_A', nodeId: 'node-alpha0' }), { fontSize: '10pt', leading: '12pt', sizeFrom: 'section', nodeOpensRecto: undefined, nodeOpensVerso: false, sectionOpensRecto: true, headText: 'A' });
+  assert.deepEqual(resolveLayout(design, { sectionKey: '02_B', nodeId: 'node-gamma0' }), { fontSize: '11pt', leading: '13.6pt', sizeFrom: 'book', nodeOpensRecto: undefined, nodeOpensVerso: false, sectionOpensRecto: undefined, headText: null });
 });
 
 test('saving overrides merges by key, clears with null, and refuses targets that are not in the book', async (context) => {

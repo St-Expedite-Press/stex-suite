@@ -110,8 +110,24 @@ const margin = (side, value) => { const size = length(value); const pts = size ?
  */
 const OVERRIDE_KEYS = Object.freeze({
   section: Object.freeze(['fontSize', 'leading', 'opensRecto', 'headText']),
-  node: Object.freeze(['fontSize', 'leading', 'opensRecto']),
+  // `opensVerso` places a piece on the next left-hand page, for example an epigraph facing the preface.
+  node: Object.freeze(['fontSize', 'leading', 'opensRecto', 'opensVerso']),
 });
+
+/**
+ * How a section opened by a section note is composed (book setting `movementOpening`).
+ *
+ * - `standard`: the section note prints like any piece. Stored as absent, so books that never set it keep
+ *   their design hash.
+ * - `title-recto-epigraph-verso`: the note's heading prints alone on a recto; the rest of the note (its
+ *   epigraph) prints on the facing verso, or that verso stays blank when there is none; the section's first
+ *   piece then opens on the recto. A note whose remaining content is only a `*(no epigraph …)*` marker has
+ *   no epigraph: the marker is an instruction, reported in the proof's warnings and not printed.
+ */
+export const MOVEMENT_OPENINGS = Object.freeze(['standard', 'title-recto-epigraph-verso']);
+
+/** Book settings a book conversation may propose changing (a book-level layout change); each is validated as in the Design panel. */
+export const BOOK_LAYOUT_KEYS = Object.freeze(['trimSize', 'margins', 'bodyFont', 'fontSize', 'leading', 'runningHeads', 'folios', 'rectoOpeners', 'headTitle', 'movementOpening']);
 
 /** A section is named by its top-level folder: one path segment, no control characters, at most 255 characters as file systems allow. */
 const SECTION_KEY = /^(?!\.{1,2}$)[^/\\\u0000-\u001f]{1,255}$/;
@@ -147,6 +163,8 @@ function validateOverride(level, input) {
     if (override.fontSize && override.leading && points(override.leading) < points(override.fontSize)) errors.push('Leading cannot be smaller than the body size.');
   }
   if ('opensRecto' in input) { if (typeof input.opensRecto === 'boolean') override.opensRecto = input.opensRecto; else errors.push('Opening on a recto must be on or off.'); }
+  if ('opensVerso' in input && OVERRIDE_KEYS[level].includes('opensVerso')) { if (typeof input.opensVerso === 'boolean') override.opensVerso = input.opensVerso; else errors.push('Opening on a verso must be on or off.'); }
+  if (override.opensRecto === true && override.opensVerso === true) errors.push('A piece cannot open on both a recto and a verso.');
   if ('headText' in input && OVERRIDE_KEYS[level].includes('headText')) {
     const text = typeof input.headText === 'string' ? input.headText.trim() : null;
     // A line break would end the TeX argument it is set in and stop the build.
@@ -198,6 +216,10 @@ function validateBook(input) {
   const proportional = marginsForTrim(design.trimSize);
   for (const side of ['top', 'bottom', 'inner', 'outer']) take(margin(side, input.margins?.[side] ?? proportional[side]), (value) => { design.margins[side] = value; });
   if (!errors.length && points(design.leading) < points(design.fontSize)) errors.push('Leading cannot be smaller than the body size.');
+  // Stored only when not standard, so a book that never sets it keeps its design hash.
+  const opening = input.movementOpening ?? 'standard';
+  if (!MOVEMENT_OPENINGS.includes(opening)) errors.push(`Movement opening must be one of ${MOVEMENT_OPENINGS.join(', ')}.`);
+  else if (opening !== 'standard') design.movementOpening = opening;
   return { design: errors.length ? null : design, errors };
 }
 
@@ -263,7 +285,7 @@ export function resolveLayout(design, { sectionKey = null, nodeId = null } = {})
   const [sized, sizeFrom] = node?.fontSize ? [node, 'element'] : section?.fontSize ? [section, 'section'] : [profile, 'book'];
   return {
     fontSize: sized.fontSize, leading: sized.leading, sizeFrom,
-    nodeOpensRecto: node?.opensRecto, sectionOpensRecto: section?.opensRecto,
+    nodeOpensRecto: node?.opensRecto, nodeOpensVerso: node?.opensVerso === true, sectionOpensRecto: section?.opensRecto,
     headText: section?.headText ?? null,
   };
 }
@@ -288,6 +310,7 @@ export function designOverrides(design, stored) {
   const margins = {};
   for (const side of ['top', 'bottom', 'inner', 'outer']) if ((had.margins && Object.hasOwn(had.margins, side)) || design.margins[side] !== house.margins[side]) margins[side] = design.margins[side];
   if (Object.keys(margins).length) overrides.margins = margins;
+  if (design.movementOpening) overrides.movementOpening = design.movementOpening;
   if (design.sections) overrides.sections = design.sections;
   if (design.nodes) overrides.nodes = design.nodes;
   return overrides;

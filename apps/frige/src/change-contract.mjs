@@ -250,7 +250,7 @@ export function isContractRecord(record, id) {
     if (!change || typeof change !== 'object') return false;
     // A layout change acts on the profile: its before and after are override objects, or null for none.
     if (change.kind === LAYOUT_CHANGE) {
-      return ['section', 'node'].includes(change.level) && ['target', 'status', 'baseHash', 'afterHash'].every((field) => text(change[field]))
+      return ['section', 'node', 'book'].includes(change.level) && ['target', 'status', 'baseHash', 'afterHash'].every((field) => text(change[field]))
         && override(change.before) && override(change.after);
     }
     // An import creates files from a converted upload and appends them to the Programme (D-036).
@@ -282,12 +282,12 @@ export const LAYOUT_CHANGE = 'set-layout';
  *
  * @typedef {object} LayoutChange
  * @property {'set-layout'} kind
- * @property {'section' | 'node'} level
- * @property {string} target          Section folder, or node id.
+ * @property {'section' | 'node' | 'book'} level  `book`: the whole book's settings (proposed in a book conversation).
+ * @property {string} target          Section folder, node id, or `book`.
  * @property {string | null} nodeId   The piece, for a piece's override; `null` for a section.
  * @property {string} title           What the author sees the change is about.
- * @property {object | null} before   The target's own override before; `null` for none.
- * @property {object | null} after    The proposed override; `null` clears it.
+ * @property {object | null} before   The target's own override before; `null` for none. For `book`, every book-level setting before.
+ * @property {object | null} after    The proposed override; `null` clears it. For `book`, every book-level setting after.
  * @property {string} baseHash        Profile hash the change was proposed against.
  * @property {string} afterHash       Profile hash once accepted; rollback requires it.
  * @property {string[]} pieces        Pieces in the reading order the override applies to, when proposed; a proof must typeset all of them.

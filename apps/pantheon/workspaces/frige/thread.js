@@ -108,6 +108,7 @@ function contractTerms(changeSet) {
  * @returns {HTMLElement}
  */
 function layoutDiff(change) {
+  if (change.level === 'book') return bookLayoutDiff(change);
   const before = change.before || {}; const after = change.after || {};
   const inherited = change.inherited || {};
   /** Formats the enabled state for a layout change. */
@@ -131,9 +132,44 @@ function layoutDiff(change) {
   return list;
 }
 
+/** Plain names for the book settings a book conversation may propose. */
+const BOOK_SETTING_NAMES = {
+  trimSize: 'Trim', margins: 'Margins', bodyFont: 'Body font', fontSize: 'Body size', leading: 'Leading',
+  runningHeads: 'Running heads', folios: 'Page numbers', rectoOpeners: 'Openers on a recto', headTitle: 'Verso running head',
+  movementOpening: 'Section openings', frontMatter: 'House front matter', colophonDeclaration: 'Colophon declaration', printing: 'Printed in',
+};
+/** A book setting's value in words. */
+export function bookSettingText(key, value) {
+  if (key === 'movementOpening') return value === 'title-recto-epigraph-verso' ? 'title alone on a recto, epigraph on the facing verso' : 'like any piece';
+  if (key === 'margins' && value && typeof value === 'object') return ['top', 'bottom', 'inner', 'outer'].map((side) => `${side} ${value[side]}`).join(' · ');
+  if (typeof value === 'boolean') return value ? 'on' : 'off';
+  if (value === undefined || value === null || value === '') return key === 'headTitle' ? 'the book title' : 'not set';
+  return String(value);
+}
+
+/**
+ * The book's settings a book-level proposal changes, before → after. Unchanged settings are left out:
+ * `before` and `after` hold every book setting, so the author sees only what Apply would change.
+ *
+ * @param {{ before?: object | null, after?: object | null }} change  A book-level `set-layout` change.
+ * @returns {HTMLElement}
+ */
+export function bookLayoutDiff(change) {
+  const before = change.before || {}; const after = change.after || {};
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))
+    .sort((a, b) => Object.keys(BOOK_SETTING_NAMES).indexOf(a) - Object.keys(BOOK_SETTING_NAMES).indexOf(b));
+  const list = element('dl', 'change-layout');
+  for (const key of keys) {
+    list.append(element('dt', '', BOOK_SETTING_NAMES[key] || key), element('dd', 'changed', `${bookSettingText(key, before[key])} → ${bookSettingText(key, after[key])}`));
+  }
+  return list;
+}
+
 // Pending changes as line diffs, each with its own decision.
 /** Builds review cards for the offered editorial changes. */
-function changeCards(changeSet, onDecide, applyLabel = 'Accept') {
+// Since D-038 every decision that writes is the author's explicit Apply, so the button says so.
+function changeCards(changeSet, onDecide, applyLabel = 'Apply') {
   const pending = changeSet.changes.filter((change) => change.status === 'pending');
   const box = element('section', 'changes');
   const header = element('div', 'changes-header');
@@ -155,11 +191,11 @@ function changeCards(changeSet, onDecide, applyLabel = 'Accept') {
       const pieces = importPieces({ changes: [change] });
       summary.append(element('strong', '', change.title), element('small', '', `${plural(pieces.length, 'new piece')} · ${plural(change.lines?.after ?? 0, 'line')}`));
       const actions = element('div', 'change-actions');
-      actions.append(button('accept', 'Accept', () => onDecide(change.nodeId, 'accept')), button('reject', 'Reject', () => onDecide(change.nodeId, 'reject')));
+      actions.append(button('accept', applyLabel, () => onDecide(change.nodeId, 'accept')), button('reject', 'Reject', () => onDecide(change.nodeId, 'reject')));
       card.append(summary, ...(change.summary ? [element('p', 'change-summary', change.summary)] : []), pieceList(document, pieces), actions);
       return card;
     }
-    summary.append(element('strong', '', change.title), element('small', '', layout ? `${change.level === 'node' ? 'This piece' : 'This section'}’s own settings` : `manuscript/${change.relativePath}${change.lines ? ` · +${change.lines.added} −${change.lines.removed}` : ''}`));
+    summary.append(element('strong', '', change.title), element('small', '', layout ? (change.level === 'book' ? 'The book’s settings' : `${change.level === 'node' ? 'This piece' : 'This section'}’s own settings`) : `manuscript/${change.relativePath}${change.lines ? ` · +${change.lines.added} −${change.lines.removed}` : ''}`));
     const actions = element('div', 'change-actions');
     actions.append(button('accept', applyLabel, () => onDecide(change.nodeId, 'accept')), button('reject', 'Reject', () => onDecide(change.nodeId, 'reject')));
     const reason = change.summary ? [element('p', 'change-summary', change.summary)] : [];

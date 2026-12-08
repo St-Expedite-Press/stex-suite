@@ -76,6 +76,8 @@ const COMPOSITION_MACROS = String.raw`\makeatletter
 \newwrite\tg@map\immediate\openout\tg@map=\jobname.tgmap
 \newcommand\tgmark[2]{\write\tg@map{#1 #2 \the\ReadonlyShipoutCounter\space\thepage}}
 \newcommand\tgrecto{\clearpage\ifodd\value{page}\else\null\write\tg@map{blank \the\ReadonlyShipoutCounter}\thispagestyle{empty}\newpage\fi}
+\newcommand\tgverso{\clearpage\ifodd\value{page}\null\write\tg@map{blank \the\ReadonlyShipoutCounter}\thispagestyle{empty}\newpage\fi}
+\newcommand\tgblankpage{\null\write\tg@map{blank \the\ReadonlyShipoutCounter}\thispagestyle{empty}}
 \newcommand\tgstanza{\par\addvspace{\baselineskip}}
 % Verse is never justified or hyphenated: lines are ragged, and a line too long for the measure takes a hanging continuation instead of arbitrary relineation.
 \newcommand\tgline[2]{{\raggedright\hyphenpenalty=10000\exhyphenpenalty=10000\noindent\hangindent=\dimexpr#1+2em\relax\hangafter=1\hspace*{#1}#2\par}}
@@ -98,6 +100,9 @@ function isolatedStart(reference, preceding, firstNodeId, currentDesign) {
 
 // The verso running head: the profile's title, else the settings ticket's, else the folder name.
 /** Resolves a running head through the publishing title settings. */
+/** A section note's lone `*(no epigraph …)*` line: an instruction to leave the facing verso blank (movement openings). */
+const NO_EPIGRAPH = /^\*\(\s*no epigraph\b[^)]*\)\*$/i;
+
 export async function resolveHeadTitle(store, graph, design) {
   const ticket = await store.settingsTicket();
   return design.headTitle || ticket?.identity?.title || graph.book?.title || '';
@@ -146,6 +151,9 @@ export async function assembleBook(store, { scopeId = 'book', mode = 'prefix', r
   /** Resolves the owning section for a manuscript unit. */
   const sectionOf = (nodeId) => graph.book?.sections?.find((section) => section.nodeIds.includes(nodeId));
   let markedSection = null;
+  // Set after a movement opening (title recto, epigraph verso): the section's next printed piece opens on the recto.
+  let rectoAfterOpening = false;
+  const compositionWarnings = [];
   for (const node of nodes) {
     const blocks = parsed.get(node.id);
     const unit = { nodeId: node.id, kind: node.kind, sourcePath: `manuscript/${node.relativePath}`, printable: blocks.some((block) => block.type === 'heading' || block.type === 'stanza') };
@@ -161,10 +169,15 @@ export async function assembleBook(store, { scopeId = 'book', mode = 'prefix', r
     // print (a note-only piece) has already been skipped above. A folder split into
     // separate runs in the reading order is a separate section each time.
     const opensSection = Boolean(section) && section !== markedSection;
-    const opensRecto = layout.nodeOpensRecto ?? (opensSection ? layout.sectionOpensRecto : undefined)
-      ?? (settings.rectoOpeners && (node.kind === 'front-matter' || node.kind === 'section-note' || node.kind === 'cycle-note'));
+    // A movement opening composes a section-opening section note as title recto + epigraph verso (book setting).
+    const movement = settings.movementOpening === 'title-recto-epigraph-verso' && opensSection && node.kind === 'section-note'
+      && blocks[0]?.type === 'heading';
+    const opensVerso = !movement && layout.nodeOpensVerso === true;
+    const opensRecto = movement || (!opensVerso && (layout.nodeOpensRecto ?? (rectoAfterOpening ? true : undefined) ?? (opensSection ? layout.sectionOpensRecto : undefined)
+      ?? (settings.rectoOpeners && (node.kind === 'front-matter' || node.kind === 'section-note' || node.kind === 'cycle-note'))));
+    rectoAfterOpening = false;
     // The page map records the settings each piece was typeset with.
-    unit.layout = { fontSize: layout.fontSize, leading: layout.leading, sizeFrom: layout.sizeFrom, opensRecto };
+    unit.layout = { fontSize: layout.fontSize, leading: layout.leading, sizeFrom: layout.sizeFrom, opensRecto, ...(opensVerso ? { opensVerso: true } : {}), ...(movement ? { composition: 'title-recto-epigraph-verso' } : {}) };
     // The recto running head names the section a page belongs to: the section's
     // override text if set, else the section opener's own heading (so head and
     // opener agree), else the section title.
@@ -174,16 +187,29 @@ export async function assembleBook(store, { scopeId = 'book', mode = 'prefix', r
     if (section) markedSection = section;
     // A size set by a section or the piece applies inside a group around that
     // piece only. Values come from the validated profile, never from text.
-    const body = manuscriptBody(blocks, node.kind);
-    const typeset = layout.sizeFrom === 'book' ? body : `{\\fontsize{${layout.fontSize}}{${layout.leading}}\\selectfont\n${body}\n\\par}`;
-    sections.push(`% texgraph-node:${node.id}\n${opensRecto ? '\\tgrecto\n' : ''}\\tgmark{start}{${node.id}}${mark}\n${typeset}\n\\tgmark{end}{${node.id}}\n\\clearpage`);
+    /** Typesets blocks in this piece's size: the book's, or its own group. */
+    const sized = (body) => (layout.sizeFrom === 'book' ? body : `{\\fontsize{${layout.fontSize}}{${layout.leading}}\\selectfont\n${body}\n\\par}`);
+    if (movement) {
+      // Title alone on the recto; the rest of the note on the facing verso, or a blank verso without one.
+      const rest = blocks.slice(1);
+      const marker = rest.length === 1 && rest[0].type === 'stanza' && rest[0].lines.length === 1 && NO_EPIGRAPH.test(rest[0].lines[0].text.trim());
+      if (marker) compositionWarnings.push(`${node.relativePath}: its “(no epigraph …)” line is a composition instruction, so it was not printed; the facing verso is blank.`);
+      const printable = !marker && rest.some((block) => block.type === 'heading' || block.type === 'stanza');
+      const verso = printable ? sized(manuscriptBody(rest, node.kind)) : '\\tgblankpage';
+      unit.layout.epigraph = printable ? 'verso' : 'blank';
+      sections.push(`% texgraph-node:${node.id} (movement opening)\n\\tgrecto\n\\tgmark{start}{${node.id}}${mark}\n${sized(manuscriptBody(blocks.slice(0, 1), node.kind))}\n\\clearpage\n${verso}\n\\tgmark{end}{${node.id}}\n\\clearpage`);
+      rectoAfterOpening = true;
+      continue;
+    }
+    const typeset = sized(manuscriptBody(blocks, node.kind));
+    sections.push(`% texgraph-node:${node.id}\n${opensRecto ? '\\tgrecto\n' : opensVerso ? '\\tgverso\n' : ''}\\tgmark{start}{${node.id}}${mark}\n${typeset}\n\\tgmark{end}{${node.id}}\n\\clearpage`);
   }
   // The colophon closes a whole-book proof only: a partial proof is not the edition it would describe.
   if (houseMatter && scope.kind === 'book') sections.push(colophonTeX(settings));
   const headTitle = await resolveHeadTitle(store, graph, settings);
   const document = designDocument(settings, { title: headTitle }).replace('%TEXGRAPH-BODY%', () => `${COMPOSITION_MACROS}\n${sections.join('\n')}`);
   const sourceHashes = Object.fromEntries(nodes.map((node) => [node.id, typesetHashes.get(node.id)]));
-  return { document, units, graph, settings, headTitle, designHash: designId, scope, mode: isolated ? 'isolated' : 'prefix', numbering, includedNodeIds: nodes.map((node) => node.id), sourceHashes, houseMatter: { composed: houseMatter, colophon: houseMatter && scope.kind === 'book', warnings: frontMatterWarnings } };
+  return { document, units, graph, settings, headTitle, designHash: designId, scope, mode: isolated ? 'isolated' : 'prefix', numbering, includedNodeIds: nodes.map((node) => node.id), sourceHashes, houseMatter: { composed: houseMatter, colophon: houseMatter && scope.kind === 'book', warnings: frontMatterWarnings }, composition: { warnings: compositionWarnings } };
 }
 
 // Builds the page map only from compiler output. Anything inconsistent is
@@ -296,7 +322,7 @@ export async function buildBook(store, { scopeId = 'book', mode = 'prefix' } = {
     const marks = await readFile(path.join(directory, 'document.tgmap'), 'utf8').catch(() => '');
     const compiled = paginationFromCompiler({ marks, log: result.log, units: assembled.units, pageOffset: assembled.numbering.startPage - 1 });
     const compiler = compilerFindings({ log: result.log, document: assembled.document, units: assembled.units });
-    const manifest = { schemaVersion: 3, mode: assembled.mode, numbering: assembled.numbering, design: assembled.settings, designHash: assembled.designHash, headTitle: assembled.headTitle, compiler, builtAt: new Date().toISOString(), tableOfContentsPath: assembled.graph.tableOfContentsPath || assembled.graph.programmePath, programmePath: assembled.graph.programmePath, targetScope: assembled.scope, includedNodeIds: assembled.includedNodeIds, sourceHashes: assembled.sourceHashes, pdfSha256: result.pdfSha256, ...compiled };
+    const manifest = { schemaVersion: 3, mode: assembled.mode, numbering: assembled.numbering, design: assembled.settings, designHash: assembled.designHash, headTitle: assembled.headTitle, compiler, builtAt: new Date().toISOString(), tableOfContentsPath: assembled.graph.tableOfContentsPath || assembled.graph.programmePath, programmePath: assembled.graph.programmePath, targetScope: assembled.scope, includedNodeIds: assembled.includedNodeIds, sourceHashes: assembled.sourceHashes, pdfSha256: result.pdfSha256, ...(assembled.composition.warnings.length ? { compositionWarnings: assembled.composition.warnings } : {}), ...compiled };
     await writeAtomic(path.join(directory, 'page-map.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     await store.activateBuild(directory, manifest);
     // A verified book-order proof is the reference for later isolated page numbering.

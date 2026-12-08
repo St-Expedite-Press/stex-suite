@@ -533,13 +533,15 @@
                 "const": "set-layout"
               },
               "level": {
+                "description": "section or node: that target's own override; book: the whole book's settings, proposed in a book conversation.",
                 "enum": [
                   "section",
-                  "node"
+                  "node",
+                  "book"
                 ]
               },
               "target": {
-                "description": "Section folder, or node id.",
+                "description": "Section folder, node id, or book.",
                 "type": "string",
                 "maxLength": 255
               },
@@ -554,14 +556,14 @@
                 "type": "string"
               },
               "before": {
-                "description": "The target's own override before the change; null for none. Its settings are validated by the publication profile rules, not by this schema.",
+                "description": "The target's own override before the change; null for none. For book, every book-level setting before. Its settings are validated by the publication profile rules, not by this schema.",
                 "type": [
                   "object",
                   "null"
                 ]
               },
               "after": {
-                "description": "The proposed override; null clears it.",
+                "description": "The proposed override; null clears it. For book, every book-level setting after.",
                 "type": [
                   "object",
                   "null"
@@ -578,8 +580,11 @@
                 "pattern": "^[a-f0-9]{16}$"
               },
               "inherited": {
-                "description": "What applies to the target without its own override.",
-                "type": "object",
+                "description": "What applies to the target without its own override; null for book.",
+                "type": [
+                  "object",
+                  "null"
+                ],
                 "additionalProperties": false,
                 "required": [
                   "fontSize",
