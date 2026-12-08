@@ -223,7 +223,8 @@ export class GrantStore {
    *
    * @param {string} operation  The grant operation the decision needs (`revise-source`).
    * @param {string} actorId
-   * @returns {Promise<import('./project-store-vault.mjs').GrantAuthority | null>}  `null` when no active grant holds the operation.
+   * @returns {Promise<{ actor: string, grantId: string, assertActive: () => Promise<void> } | null>}  `null` when no active grant
+   *   holds the operation. Since D-038 it only lets Igor prepare (read the source, prepare an undo); it never decides a change.
    */
   async authority(operation, actorId) {
     const grant = await this.active();

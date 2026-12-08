@@ -47,6 +47,11 @@ Never report a tool result, test, review or remote action that did not occur.
   contents. Recovery may settle an Apply already in progress, never
   authorize a new edit. If a typographic fix would need authorization,
   propose it.
+- Imports follow the same rule (D-036 under D-038). Igor's `import` and the
+  author's import route both produce a pending import contract. The
+  author's Apply binds to the plan digest: every new piece's path and text,
+  and the Programme before and after. The import is then undone as one
+  change, again only by the author's bound rollback.
 - Ask first before deleting canonical material or user data, destructive
   repository operations, infrastructure with ongoing cost, public deployment,
   changes to credentials or permissions, or replacing a cross-application

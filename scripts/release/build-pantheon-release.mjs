@@ -41,7 +41,7 @@ if (!/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(sha)) throw new Error('STEX_RELEASE_SH
 const generationText = (process.env.STEX_RELEASE_GENERATION ?? '').trim() || '0';
 if (!/^\d{1,15}$/.test(generationText)) throw new Error('STEX_RELEASE_GENERATION must be a non-negative integer.');
 // Only the packaged paths decide whether this release differs from its commit.
-const packaged = ['apps/pantheon', 'apps/frige/server.mjs', 'apps/frige/src', 'apps/frige/public', 'apps/frige/package.json', 'services/knowledge/src', 'protocol', 'packages/design-system', 'pnpm-lock.yaml'];
+const packaged = ['apps/pantheon', 'apps/frige/server.mjs', 'apps/frige/src', 'apps/frige/public', 'apps/frige/house', 'apps/frige/package.json', 'services/knowledge/src', 'protocol', 'packages/design-system', 'pnpm-lock.yaml'];
 const dirty = git('status', '--porcelain', '--', ...packaged) !== '';
 const name = `stex-pantheon-${sha.slice(0, 12)}${dirty ? '-dirty' : ''}`;
 const stage = path.join(outRoot, name);
@@ -61,7 +61,7 @@ const copy = (from, to = from) => cp(path.isAbsolute(from) ? from : path.join(ro
 // Pantheon shell. Tests, local projects and TypeScript sources stay behind.
 for (const part of ['server.mjs', 'package.json', 'src', 'public', 'workspaces/frige', 'dist']) await copy(`apps/pantheon/${part}`);
 // Frige engine, without books (protected manuscripts are host state, not code).
-for (const part of ['server.mjs', 'package.json', 'src', 'public']) await copy(`apps/frige/${part}`);
+for (const part of ['server.mjs', 'package.json', 'src', 'public', 'house']) await copy(`apps/frige/${part}`);
 await copy('services/knowledge/src');
 await copy('services/knowledge/package.json');
 await copy('protocol');

@@ -338,7 +338,8 @@ try {
   // Layout change contract (Wave 3b): proposed in the piece's conversation, accepted, typeset, rolled back.
   await showMode('thread'); await input('#message', 'Simulate layout: 14pt/17pt'); await click('#turn-form [type="submit"]');
   await until(() => evaluate(`!!document.querySelector('.change-layout')`), 'layout change card');
-  assert.match(await evaluate(`document.querySelector('.change-layout').textContent`), /as its section \(13pt \/ 13\.6pt\) → 14pt \/ 17pt/);
+  // The inherited leading follows the house rule (1.3 × the size in force, D-037): 13pt sets 16.9pt.
+  assert.match(await evaluate(`document.querySelector('.change-layout').textContent`), /as its section \(13pt \/ 16\.9pt\) → 14pt \/ 17pt/);
   await capture('layout-proposal.png', { reveal: '.change-layout' });
   assert.equal((await api('/project/design?book=fixture-book')).design.nodes, undefined, 'the proposal changes nothing');
   await click('.changes .accept');

@@ -19,10 +19,12 @@ import { ProjectStore } from './src/project-store-vault.mjs';
 import { LOCAL_ACTOR, actorRefused, resolveActor } from './src/actor.mjs';
 import { MAIN_CONVERSATION } from './src/editorial-sessions.mjs';
 import { runOperations } from './src/igor-operations.mjs';
+import { parseImportRequest } from './src/manuscript-import.mjs';
 import { parseGrantRequest } from './src/grants.mjs';
 import { buildPage, TRIM_SIZES } from './src/lualatex.mjs';
 import { buildBook, resolveHeadTitle } from './src/book-assembler.mjs';
 import { designHash } from './src/design-settings.mjs';
+import { HOUSE, HOUSE_TEXT_FAMILY } from './src/house-style.mjs';
 import { PASSAGE_ACTIONS, parseApproval, resolvePassage } from './src/change-contract.mjs';
 import { runPreflight } from './src/preflight.mjs';
 import { createDocumentConverter } from './src/document-converter.mjs';
@@ -466,11 +468,12 @@ async function scopeTurn(store, scopeId, payload, { conversationId = MAIN_CONVER
     ({ turn: userTurn } = await store.beginTurn(scopeId, conversationId, actor, { role: 'user', message: payload.message.trim(), ...(passage ? { passage } : {}) }));
   }
   try {
-    const [priorTurns, approvedSourceExcerpts, settings, sessionSummaries] = await Promise.all([store.turns(scopeId, 12, conversationId), store.approvedSourceExcerpts(), store.settingsTicket(), store.sessionSummariesFor(scopeId, conversationId)]);
+    // `attachments`: outlines of the uploads the author approved as context, so the director can see where pieces start (D-036).
+    const [priorTurns, approvedSourceExcerpts, settings, sessionSummaries, attachments] = await Promise.all([store.turns(scopeId, 12, conversationId), store.approvedSourceExcerpts(), store.settingsTicket(), store.sessionSummariesFor(scopeId, conversationId), store.approvedAttachmentOutlines()]);
     // Context from the levels around the scope (outline, settings in force, approved contracts), labelled by category.
     const hierarchy = await store.hierarchy(context.scope, context.graph);
     const graph = { readingOrder: context.graph.readingOrder, sections: context.graph.book.sections.map(({ id, kind, title, nodeIds }) => ({ id, kind, title, nodeIds })), nodes: context.graph.nodes.map(({ id, title, kind, relativePath }) => ({ id, title, kind, relativePath })), diagnostics: context.graph.diagnostics.slice(0, 40) };
-    const result = await requestScopeTurn({ book: { id: path.basename(store.root), title: context.graph.book.title, settings }, scope: context.scope, sources: context.sources, withheld: context.withheld, graph, hierarchy, approvedSourceExcerpts, turns: reservation ? priorTurns : priorTurns.slice(0, -1), message: (reservation || userTurn).message, answer: reservation ? { promptId: reservation.partId, values: reservation.values } : null, passage, sessionSummaries });
+    const result = await requestScopeTurn({ book: { id: path.basename(store.root), title: context.graph.book.title, settings }, scope: context.scope, sources: context.sources, withheld: context.withheld, graph, hierarchy, approvedSourceExcerpts, turns: reservation ? priorTurns : priorTurns.slice(0, -1), message: (reservation || userTurn).message, answer: reservation ? { promptId: reservation.partId, values: reservation.values } : null, passage, sessionSummaries, attachments });
     if (reservation) {
       // Hermes did not receive the answer: leave the question open and say why.
       if (result.availability !== 'available') throw Object.assign(new Error(result.commentary.replace(/\s*Your message was saved.*$/s, '')), { code: 'HERMES_UNAVAILABLE' });
@@ -496,7 +499,13 @@ async function scopeTurn(store, scopeId, payload, { conversationId = MAIN_CONVER
     const proposes = result.changes.length || result.layout;
     // Any action on a passage except a plain question may change only that passage.
     const bounds = passage && passage.action !== 'ask' ? { nodeId: passage.nodeId, start: passage.start, end: passage.end } : null;
-    const { changeSet, dropped } = proposes ? await store.createChangeSet(scopeId, { commentary: result.commentary, changes: result.changes, layout: result.layout, bounds }, context.sources, provenance) : { changeSet: null, dropped: [] };
+    let { changeSet, dropped } = proposes ? await store.createChangeSet(scopeId, { commentary: result.commentary, changes: result.changes, layout: result.layout, bounds }, context.sources, provenance) : { changeSet: null, dropped: [] };
+    // A split plan for a converted upload (D-036) becomes a pending import contract, never applied here. A turn
+    // proposes one kind of change, and a passage turn proposes only text inside the passage, so the plan is set aside then.
+    if (result.import && !proposes && !passage) {
+      try { changeSet = (await store.importPieces({ attachment: result.import.attachment, pieces: result.import.pieces, commentary: result.commentary }, { scopeId, provenance })).record; }
+      catch (error) { if (typeof error.code !== 'string') throw error; dropped = [{ nodeId: '', reason: String(error.message).slice(0, 300) }]; }
+    } else if (result.import) dropped = [...dropped, { nodeId: '', reason: 'A turn proposes one kind of change; the import was set aside.' }];
     const stored = await store.storeParts(scopeId, result.parts, result.meta);
     const assistantTurn = await store.appendTurn(scopeId, { role: 'assistant', commentary: result.commentary, availability: result.availability, parts: stored.parts, droppedParts: [...result.droppedParts, ...stored.dropped], meta: result.meta, failure: result.failure || null, graphSuggestions: result.graphSuggestions || [], changeSetId: changeSet?.id || null, droppedChanges: dropped, ...(sessionSummaries.length ? { offered: { sessionSummaries: provenance.sessionSummaries.map((entry) => ({ ...entry, category: 'session-summary' })) } } : {}) }, conversationId);
     return { userTurn, assistantTurn, changeSet, availability: result.availability };
@@ -525,13 +534,22 @@ async function artifactResponse(response, store, id, content, download) {
 /** Handles graph, source and proof routes for the selected manuscript store. */
 async function vaultApi(request, response, url, store) {
   const id = nodeId(url);
-  const attachment = url.pathname.match(/^\/api\/project\/attachments\/([a-f0-9]{16})\/(approve|excerpt|convert)$/);
+  const attachment = url.pathname.match(/^\/api\/project\/attachments\/([a-f0-9]{16})\/(approve|excerpt|convert|outline)$/);
   if (request.method === 'GET' && url.pathname === '/api/project/attachments') return json(response, 200, await readAttachmentManifest(store.root));
   if (request.method === 'POST' && url.pathname === '/api/project/attachments') {
     const payload = await body(request);
     return json(response, 201, await mutateAttachments(store.root, () => saveAttachments(store, payload)));
   }
   if (request.method === 'GET' && attachment?.[2] === 'excerpt') return json(response, 200, await attachmentPreview(store, attachment[1]));
+  // Likely piece openings of a converted upload, for the author's import dialog (D-036).
+  if (request.method === 'GET' && attachment?.[2] === 'outline') return json(response, 200, await store.attachmentOutline(attachment[1]));
+  // The author's own import (D-036) is planned and stored as a pending contract to review. The pieces are added only by the
+  // author's Apply on that contract, bound to its plan digest, through the usual decide route (D-038, H2.5).
+  if (request.method === 'POST' && url.pathname === '/api/project/import') {
+    const { attachment: source, pieces, idempotency } = parseImportRequest(await body(request));
+    const { record, replayed } = await store.importPieces({ attachment: source, pieces, commentary: 'Imported by the author.' }, { provenance: { request: 'The author added pieces from an upload.', idempotency } });
+    return json(response, replayed ? 200 : 201, record);
+  }
   if (request.method === 'POST' && attachment?.[2] === 'convert') return json(response, 200, await convertAttachment(store, attachment[1]));
   if (request.method === 'POST' && attachment?.[2] === 'approve') {
     const payload = await body(request);
@@ -551,7 +569,10 @@ async function vaultApi(request, response, url, store) {
     });
     return json(response, 200, report);
   }
-  if (request.method === 'GET' && url.pathname === '/api/project/design') { const design = await store.design(); return json(response, 200, { design, hash: designHash(design), defaultHash: designHash({}), trimSizes: [...TRIM_SIZES.keys()] }); }
+  if (request.method === 'GET' && url.pathname === '/api/project/design') { const design = await store.design(); return json(response, 200, { design, hash: designHash(design), defaultHash: designHash({}), trimSizes: [...TRIM_SIZES.keys()], house: { name: HOUSE.name, version: HOUSE.version, textFamily: HOUSE_TEXT_FAMILY }, canRestorePrevious: await store.hasPreviousDesign() }); }
+  // Author-initiated: clear the book's overrides so it follows the St. Expedite Press house style (D-037); the previous profile stays restorable.
+  if (request.method === 'POST' && url.pathname === '/api/project/design/house') { const { design, restorable } = await store.applyHouseStyle(); return json(response, 200, { design, hash: designHash(design), canRestorePrevious: restorable }); }
+  if (request.method === 'POST' && url.pathname === '/api/project/design/restore') { const design = await store.restorePreviousDesign(); return json(response, 200, { design, hash: designHash(design), canRestorePrevious: false }); }
   if (request.method === 'PUT' && url.pathname === '/api/project/design') { const design = await store.saveDesign(await body(request)); return json(response, 200, { design, hash: designHash(design) }); }
   if (request.method === 'GET' && url.pathname === '/api/inference/health') return json(response, 200, await inferenceHealth());
   if (request.method === 'GET' && url.pathname === '/api/project/artifacts') return json(response, 200, await store.artifacts());
@@ -712,9 +733,12 @@ async function api(request, response, url, store) {
  * @type {Record<string, number>}
  */
 const STATUS_BY_CODE = {
-  STALE_SOURCE: 409, STALE_DESIGN: 409, CONTRACT_INTEGRITY: 409, REVIEW_REQUIRED: 409, OPERATION_CONFLICT: 409, STALE_PROPOSAL: 409, ALREADY_ANSWERED: 409, NOTHING_TO_REVERT: 409, PASSAGE_STALE: 409,
+  STALE_SOURCE: 409, STALE_DESIGN: 409, NO_PREVIOUS_DESIGN: 409, CONTRACT_INTEGRITY: 409, REVIEW_REQUIRED: 409, OPERATION_CONFLICT: 409, STALE_PROPOSAL: 409, ALREADY_ANSWERED: 409, NOTHING_TO_REVERT: 409, PASSAGE_STALE: 409,
   INVALID_PASSAGE: 400,
   CONTRACT_NOT_FOUND: 404, HERMES_UNAVAILABLE: 503,
+  // Importing pieces from a converted upload (D-036).
+  INVALID_IMPORT: 400, ATTACHMENT_NOT_FOUND: 404, ATTACHMENT_NOT_CONVERTED: 409, START_NOT_FOUND: 422, START_AMBIGUOUS: 422, START_OUT_OF_ORDER: 422,
+  PIECE_EXISTS: 409, PIECE_TOO_LARGE: 422, PATH_UNSAFE: 422,
   // Standing grants and Igor's operations (D-034).
   GRANTS_UNAVAILABLE: 503, INVALID_GRANT: 400, GRANT_NOT_FOUND: 404, IDEMPOTENCY_CONFLICT: 409, GRANT_REVOKED: 409, INVALID_OPERATIONS: 400, OPERATION_CONFLICT: 409,
   // Editorial sessions (D-027) and the platform actor (D-028).

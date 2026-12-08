@@ -112,8 +112,8 @@ h1, h2, h3, p { margin-top: 0; }
 .view-switch button[aria-selected="true"] { background: var(--stex-surface-raised); color: var(--stex-text); box-shadow: inset 0 -2px 0 var(--stex-accent); }
 .view-switch button:focus-visible { outline: 2px solid var(--stex-focus); outline-offset: -2px; }
 .source-panel { flex: 1 1 0; display: flex; flex-direction: column; gap: var(--stex-space-2); min-height: 0; }
-:is(#source-history, #attachment-review, #session-name, #session-summary, #confirm-action) { box-sizing: border-box; width: min(46rem, calc(100% - 2rem)); max-height: 88dvh; overflow: auto; padding: var(--stex-space-4); background: var(--stex-surface); color: var(--stex-text); border: var(--frige-rule); }
-:is(#source-history, #attachment-review, #session-name, #session-summary, #confirm-action)::backdrop { background: color-mix(in srgb, var(--stex-bg) 80%, transparent); }
+:is(#source-history, #attachment-review, #session-name, #session-summary, #confirm-action, #import-dialog) { box-sizing: border-box; width: min(46rem, calc(100% - 2rem)); max-height: 88dvh; overflow: auto; padding: var(--stex-space-4); background: var(--stex-surface); color: var(--stex-text); border: var(--frige-rule); }
+:is(#source-history, #attachment-review, #session-name, #session-summary, #confirm-action, #import-dialog)::backdrop { background: color-mix(in srgb, var(--stex-bg) 80%, transparent); }
 #confirm-action { width: min(28rem, calc(100% - 2rem)); }
 .history-heading { display: flex; justify-content: space-between; align-items: start; gap: var(--stex-space-2); }
 .history-list { display: grid; gap: var(--stex-space-2); padding-inline-start: var(--stex-space-4); }
@@ -467,3 +467,12 @@ h1, h2, h3, p { margin-top: 0; }
 #session-name-status.failed, #session-summary-status.failed { color: var(--stex-error); }
 #session-name-form button, .session-form-actions button { justify-self: start; }
 #message:disabled { cursor: not-allowed; opacity: .6; }
+
+/* Add to manuscript (D-036): selectable piece starts with editable titles. */
+.import-section { display: grid; gap: var(--stex-space-1); margin-block: var(--stex-space-3); }
+.import-rows, .import-pieces { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--stex-space-2); max-height: 22rem; overflow: auto; }
+.import-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--stex-space-1) var(--stex-space-2); align-items: center; padding-block: var(--stex-space-1); border-block-end: var(--frige-rule); }
+.import-line { font: 0.85rem/1.4 var(--stex-font-mono); overflow-wrap: anywhere; }
+.import-title { grid-column: 2; min-width: 0; }
+.import-pieces small { color: var(--stex-text-secondary); overflow-wrap: anywhere; }
+.import-actions { display: flex; flex-wrap: wrap; gap: var(--stex-space-2); margin-block-start: var(--stex-space-3); }

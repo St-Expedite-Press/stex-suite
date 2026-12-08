@@ -19,7 +19,9 @@ only. Frige owns source, hashes, proposals, builds, attachments and preflight.
 | GET | `/nodes/<id>/revisions`, `/nodes/<id>/revisions/<revision>` | List revision metadata / read a historical source |
 | POST | `/nodes/<id>/revisions/<revision>/restore` | Restore exact source as a new revision: an explicit Apply naming `{baseHash, baseRevisionId, afterHash, operationId}` (H2.4) |
 | GET / POST | `/nodes/<id>/decisions` | List recorded decisions / record a reason against the current source |
-| GET / PUT | `/project/design` | Read or validate/save the publication profile, including section and piece overrides (below) |
+| GET / PUT | `/project/design` | Read (the effective design: house plus the book's overrides, with `house`, `defaultHash` and `canRestorePrevious`) or validate/save the publication profile, including section and piece overrides (below). Only values differing from the house are stored. The house constitution itself is [`house-style.v1`](house-style.v1.schema.json), shipped with Frige, never copied into a book |
+| POST | `/project/design/house` | Author-initiated: clear the book-level overrides so the book follows the house style (D-037); the previous profile is kept. Replies `{ design, hash, canRestorePrevious }` |
+| POST | `/project/design/restore` | Restore the profile saved before the last house-style application; `409 NO_PREVIOUS_DESIGN` when none |
 | GET / POST | `/project/build` | Read build state / compile `{scopeId,mode}` with LuaLaTeX |
 | GET | `/project/preview`, `/project/preflight` | Read the existing PDF / diagnostic preflight |
 | GET / POST | `/project/live-build` | Read staging state / explicitly stage a current verified book-order proof |
@@ -27,6 +29,8 @@ only. Frige owns source, hashes, proposals, builds, attachments and preflight.
 | GET | `/project/attachments/<id>/excerpt` | Preview the exact bounded excerpt and its hash |
 | POST | `/project/attachments/<id>/approve` | Approve the previewed excerpt using `{hash}` |
 | POST | `/project/attachments/<id>/convert` | Convert a stored attachment that has no text yet. With a converter, uploads return `awaiting-extraction` and are converted one by one this way (503 without a converter, 409 once it has text) |
+| GET | `/project/attachments/<id>/outline` | Likely piece openings of a converted upload: `{id, name, chars, outline: [{text, offset}]}` (see [Importing pieces](#importing-pieces-from-a-converted-upload-d-036)) |
+| POST | `/project/import` | The author's own import of pieces from a converted upload, applied at once (same section) |
 | GET | `/artifacts/<id>` or `/artifacts/<id>/content` | Read artifact metadata / inert content, optionally `?download=1` |
 | GET | `/scopes/<id>/turns`, `/scopes/<id>/changes` | Read that scope's editorial thread (its first conversation) / current change contract |
 | | `/scopes/<id>/conversations…` | A scope's named conversations, summaries and continue: see [Editorial sessions](#editorial-sessions) |
@@ -521,13 +525,14 @@ text. A refused operation gives `200`, with one of these codes:
 `NODE_NOT_FOUND`, `PROGRAMME_PROTECTED`, `NODE_TOO_LARGE`, `STALE_SOURCE`,
 `EDITS_UNRESOLVED`, `ACCEPT_FAILED`, `GRANT_REQUIRED`, `SIMULATED_REFUSED`,
 `BUILD_FAILED`, `NOTHING_TO_REVERT`, `CONTRACT_NOT_FOUND`,
-`OPERATION_FAILED` or `GRANTS_UNAVAILABLE`. Every completed batch is
+`OPERATION_FAILED` or `GRANTS_UNAVAILABLE`. An `import` can also be refused with `INVALID_OPERATIONS` (whole batch, 400), `ATTACHMENT_NOT_FOUND`, `ATTACHMENT_NOT_CONVERTED`, `START_NOT_FOUND`, `START_AMBIGUOUS`, `START_OUT_OF_ORDER`, `PIECE_EXISTS`, `PIECE_TOO_LARGE`, `PATH_UNSAFE`, `STALE_SOURCE` (the Programme changed) or `IMPORT_FAILED`. Every completed batch is
 remembered, refusals included, so a retry needs a new operation id.
 
 | Operation | Rule |
 | --- | --- |
 | `revise` | Frige creates a change contract through the same path as a scope turn: the node must exist and the edits must resolve (`applyEdits`), with stale refusal at the base hash. The contract is always `pending` for the author's explicit Apply, whatever grant is active (D-038) |
 | `proof` | Builds the whole book with the real compiler (`POST /project/build`). The result carries `{ok, pdfSha256?}`. It is a preview, so no grant is needed |
+| `import` | Proposes adding pieces from a converted upload (D-036; see [Importing pieces](#importing-pieces-from-a-converted-upload-d-036)). Igor gives only `{attachment, pieces: [{title, start, section?}]}`. Frige plans the import and stores it as a pending contract (`{contract, pieces}`), whether or not a grant exists (D-038): only the author's Apply, bound to the plan digest, adds the pieces |
 | `revert` | Prepares an undo. It needs an active grant holding `revise-source` and a non-simulated origin, and checks that the contract has an accepted text change whose piece still holds `afterHash` (otherwise `NOTHING_TO_REVERT` or `STALE_SOURCE`). It returns `pending` with `APPLY_REQUIRED` and writes nothing. The author's rollback Apply restores the text |
 
 **Audit and undo.**
@@ -548,6 +553,72 @@ remembered, refusals included, so a retry needs a new operation id.
 - Simulated output never changes source implicitly.
 - The operation id is remembered for the book (the last 256), so a resent
   batch returns the original results.
+
+### Importing pieces from a converted upload (D-036)
+
+A new book holds only its title page, and a converted upload could only be
+excerpted as context. An import creates pieces from a converted upload.
+Whoever proposes it (the author, Igor, or the Frige agent) names only a
+**split plan**: each piece's `title` and the exact `start` text where it
+begins in the conversion. Frige, never the model, copies the text.
+
+**The plan.** `{attachment, pieces: [{title, start, section?}]}`, 1 to 60 pieces
+in document order. `title` is 1 to 120 characters, `start` 1 to 400, `section`
+a plain folder name (`^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$`, default `Imported`).
+The upload must have converted text that is not rejected
+(`pending-review` or `approved`); `ATTACHMENT_NOT_CONVERTED` otherwise.
+
+**The cut.** Each `start` must occur exactly once in the conversion
+(overlapping occurrences count) and the starts must follow document order,
+none inside the start before it. A piece is the exact slice from its start to
+the next piece's start, or to the end of the document. No Unicode, indentation
+or line ending is normalized. Text before the first start is not imported.
+
+**The files.** Each piece is written to `manuscript/<section>/<NN> <Title>.md`
+(`NN` continues after the highest number the folder already uses; the title is
+sanitized for a file name). An existing file is never overwritten, a section
+folder that is not an ordinary folder is refused, and no path leaves
+`manuscript/`. The pieces are appended to the Programme in the style it
+already uses (a list of wiki-links `[[Section/NN Title|Title]]`, or Markdown
+links), after its last link item.
+
+**The contract.** An import is an ordinary change contract
+([`change-contract.v1`](change-contract.v1.schema.json)) with exactly one
+change of `kind: "import-pieces"` (additive). It records the attachment, the
+exact bytes and hash of every new file, and the Programme before and after.
+Its `baseHash` and `afterHash` are hashes of the Programme.
+
+| Phase | Behaviour |
+| --- | --- |
+| Accept | Atomic and all or nothing. The Programme must still hold its base hash and no target file may exist, else the change is `stale` and nothing is written. An `applying` record is saved first. Files are created with `wx`, each journaled in the editorial history (an empty baseline, then a `save` whose provenance is the author, or the grant under which Igor applied it). A failure takes back every file written (only while it still holds the bytes written) and the Programme, and the change is `failed`. A stopped process is settled on the next start the same way |
+| Revert | `POST /contracts/<id>/revert`. Refused `STALE_SOURCE`, with nothing touched, unless the Programme still holds the text the import wrote and every created file still holds the bytes it was written with. The Programme is restored first, then the files are removed and any folder the import made is removed if empty. Under a grant, only an import a grant applied can be reverted by Igor |
+| Pending | A `pending` import is decided like any proposal (`POST /scopes/<id>/changes/decide`, with no `nodeId`), is superseded by a newer proposal of its scope, and is made `stale` by an edit of the Programme or a file at a target |
+
+| Method and path | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /project/attachments/<id>/outline` | none | `200 {id, name, chars, outline: [{text, offset}]}`: at most 200 likely piece openings (Markdown headings, `CHAPTER`/`PART`/`BOOK`/`ACT`-style lines, roman numerals, short all-capital lines and short title-like lines between blank lines), each `text` at most 160 characters and **unique in the document** at `offset` (a repeated line is extended with the lines after it, or left out), so it can be used as a `start` | `404 ATTACHMENT_NOT_FOUND`, `409 ATTACHMENT_NOT_CONVERTED` |
+| `POST /project/import` | `{attachment, pieces, idempotencyKey}` (key required: 8 to 96 of `[A-Za-z0-9_-]`) | `201` the accepted `ChangeContract` (`200` when the same key and plan were already stored). The author's own import, applied at once; the verified actor (hosted) or the local actor, and the project password, apply as for any write | `400 INVALID_IMPORT`, `401 ACTOR_REQUIRED`, `404 ATTACHMENT_NOT_FOUND`, `409 ATTACHMENT_NOT_CONVERTED`, `409 PIECE_EXISTS`, `409 IDEMPOTENCY_CONFLICT`, `409 STALE_SOURCE` or `409 IMPORT_FAILED` (body `{error, code, contract}`), `422 START_NOT_FOUND`, `422 START_AMBIGUOUS`, `422 START_OUT_OF_ORDER`, `422 PIECE_TOO_LARGE`, `422 PATH_UNSAFE` |
+
+The same key with the same plan returns the stored contract and writes
+nothing twice (`idempotency: {key, digest}` on the record); the same key with
+another plan is `409 IDEMPOTENCY_CONFLICT`.
+
+**Through a scope turn.** The inference service may answer a scope turn with
+an optional legacy-reply field `import`, `{attachment, pieces: [{title, start,
+section?}]}`. Frige validates it and records a **pending** import contract in the
+turn's scope, for the author to decide in the workstation (never applied by the
+turn). A turn proposes one kind of change: with text or layout changes, or a
+selected passage, the import is set aside and reported in `droppedChanges`.
+In return, Frige sends the scope-turn request an additive `attachments` field,
+`[{id, name, chars, outline: [{text, offset}]}]` (at most 10 uploads and 200
+entries each), **only for uploads whose excerpt the author approved**: approval
+is the author's consent to use that text as context, and an outline is made of
+its lines. The same rule governs the workspace page, which sends the same
+outlines in the `attachments` field of `stex.workspace.context.v1`.
+
+**Grant scope.** A `revise-source` grant lets Igor apply an import, which also
+appends to the Programme. That is the decision in D-036; layout changes remain
+outside every grant.
 
 ## Change contracts v1
 
@@ -606,7 +677,7 @@ turns that offered no such context.
 setting or clearing the [override](#layout-overrides) of the conversation's
 own section or piece. A whole-book conversation cannot propose one; the
 book's settings are changed in the Design panel. Its change entry is
-`{kind: "set-layout", level: "section" | "node", target, nodeId, title, before, after, baseHash, afterHash, pieces, inherited, summary, status}`:
+`{kind: "import-pieces", nodeId: null, attachmentId, attachmentName, sourceHash, files: [{title, section, relativePath, hash, lines, source}], programme: {relativePath, before, source}, baseHash, afterHash, createdDirectories, status, …}` (additive, D-036; a contract holds exactly one; a history listing returns each file without its `source`; see [Importing pieces](#importing-pieces-from-a-converted-upload-d-036)), or `{kind: "set-layout", level: "section" | "node", target, nodeId, title, before, after, baseHash, afterHash, pieces, inherited, summary, status}`:
 
 - `target` is the section folder or node id, and `nodeId` is the piece, or
   `null` for a section. A section's settings apply to every run of its folder

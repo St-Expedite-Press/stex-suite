@@ -24,7 +24,32 @@
   },
   "$defs": {
     "nodeId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{5,80}$" },
-    "operation": { "oneOf": [{ "$ref": "#/$defs/revise" }, { "$ref": "#/$defs/proof" }, { "$ref": "#/$defs/revert" }] },
+    "operation": { "oneOf": [{ "$ref": "#/$defs/revise" }, { "$ref": "#/$defs/proof" }, { "$ref": "#/$defs/revert" }, { "$ref": "#/$defs/import" }] },
+    "import": {
+      "description": "Add pieces to the manuscript from a converted upload (D-036). Igor names only the split: each piece's title and the exact text where it starts in the conversion. Frige copies the bytes itself, from each start to the next piece's start (or the document's end), into new files, and appends them to the Programme's reading order. Never a retyping by the model.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "attachment", "pieces"],
+      "properties": {
+        "op": { "const": "import" },
+        "attachment": { "type": "string", "pattern": "^[a-f0-9]{16}$" },
+        "pieces": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 60,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "start"],
+            "properties": {
+              "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "start": { "type": "string", "minLength": 1, "maxLength": 400, "description": "Exact text occurring once in the conversion, where this piece begins. Pieces are given in document order." },
+              "section": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$", "description": "Manuscript folder (section) for the piece; default Imported." }
+            }
+          }
+        }
+      }
+    },
     "revise": {
       "description": "Anchored edits to one piece at its base hash (the change-contract `edits` form: each `find` occurs exactly once).",
       "type": "object",

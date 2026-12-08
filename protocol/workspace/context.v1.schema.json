@@ -69,6 +69,34 @@
         "grant": { "type": "string", "pattern": "^grant_[A-Za-z0-9_-]{8,40}$" }
       }
     },
+    "attachments": {
+      "description": "Converted uploads of the active Frige book (D-036), each with a bounded outline of likely piece openings (heading lines and their offsets), so Igor can propose an import split without receiving the whole text.",
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "chars", "outline"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-f0-9]{16}$" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "chars": { "type": "integer", "minimum": 0 },
+          "outline": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["text", "offset"],
+              "properties": {
+                "text": { "type": "string", "minLength": 1, "maxLength": 160 },
+                "offset": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        }
+      }
+    },
     "lastChange": {
       "description": "The most recent change on the focused node, so Igor can compare or undo it.",
       "type": "object",
