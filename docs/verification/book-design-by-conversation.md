@@ -78,12 +78,13 @@ layout proposal over HTTP was refused with `400`. Store-level tests bypass the p
 
 - **Live-model verification is not run.** The scripted and stub gateways prove the boundaries, not
   a real model's proposals.
-- **Igor's workspace conversation cannot propose design yet.** Its operation contract has no design
-  operation; adding one is the next additive step.
+- **Igor's workspace conversation** proposes design through the additive `design` operation
+  (Part 3).
 - **Composition is lexical.** Movement openings apply to a section opened by a section note, and the
   only "no epigraph" instruction recognized is the `*(no epigraph …)*` line.
-- **Not deployed.** The hosted site runs Igor generation 34 and Pantheon generation 6; this needs a
-  coordinated release.
+- **Released.** Parts 1 and 2 in Igor generation 35 and Pantheon generation 7; Part 3 in Igor
+  generation 36 and Pantheon generation 8 (2026-12-08). See the
+  [rollout ledger](production-rollout-ledger.md).
 
 ## Independent review
 
@@ -123,5 +124,5 @@ operation, `{op: "design", set, summary?}`.
 
 Tests: `book-design.test.mjs` (the operation: schema, parse refusals, pending even with a grant,
 Apply and Undo with the result's hashes, a refused value), `workspace-m3.test.mjs` (R7 restated, and
-the design body and wording), and the inference and Igor validator tests. Release: with the next
-coordinated release.
+the design body and wording), and the inference and Igor validator tests. Released 2026-12-08 in
+Igor generation 36 (`f7b437b`) and Pantheon generation 8 (`9a27b0c`).
