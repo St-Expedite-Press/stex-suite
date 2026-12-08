@@ -162,9 +162,9 @@ async function revise(store, operation, { origin, request }) {
 }
 
 /**
- * `import` (D-036): copies the spans a split plan names from a converted upload into new pieces and the Programme.
- * Applied at once under an active revise-source grant for the same actor and a real (not simulated) reply;
- * otherwise a pending proposal for the author. The model names only titles and start text; Frige copies the bytes.
+ * `import`: proposes adding pieces from a converted upload (D-036). Always a pending contract,
+ * with or without a grant (D-038, H2.5): only the author's Apply, bound to the plan digest, adds
+ * the pieces. Returns `{ op: 'import', status: 'pending', code: 'APPLY_REQUIRED', contract, pieces }`.
  */
 async function importPieces(store, operation, { origin, request }) {
   const provenance = { request: request.slice(0, 200), userTurnId: null, igor: origin };

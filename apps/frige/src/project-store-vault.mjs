@@ -1940,7 +1940,16 @@ export class ProjectStore {
       const { design, errors } = validateDesign({ ...override, ...(current.sections ? { sections: current.sections } : {}), ...(current.nodes ? { nodes: current.nodes } : {}) });
       if (!design) throw codedError(errors.join(' '), 'INVALID_DESIGN');
       if (resultHash && designHash(design) !== resultHash) throw integrityError(change);
-      await writeAtomic(path.join(this.stateDirectory, 'design.json'), `${JSON.stringify(designOverrides(design, await this.rawDesign()), null, 2)}\n`);
+      const stored = (await this.rawDesign()) || {};
+      const overrides = { ...(stored.sections ? { sections: stored.sections } : {}), ...(stored.nodes ? { nodes: stored.nodes } : {}) };
+      const bookOnly = (raw) => Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'sections' && key !== 'nodes'));
+      // An undo writes back the stored profile its Apply replaced, so settings the book had left to the house
+      // follow the house again; it is used only while it still produces the hash the undo is bound to.
+      const undoing = expectedHash === change.afterHash && resultHash === change.baseHash;
+      const restored = undoing && change.storedBefore && typeof change.storedBefore === 'object' ? { ...change.storedBefore, ...overrides } : null;
+      const raw = restored && designHash(normalizeDesign(restored)) === designHash(design) ? restored : designOverrides(design, stored);
+      if (!undoing) change.storedBefore = bookOnly(stored);
+      await writeAtomic(path.join(this.stateDirectory, 'design.json'), `${JSON.stringify(raw, null, 2)}\n`);
       return;
     }
     if (requireTarget) {
@@ -2290,7 +2299,7 @@ export class ProjectStore {
    */
   importPieces(input, options = {}) { return this.exclusive(() => this.#importPieces(input, options)); }
 
-  /** Plans, stores and optionally accepts one import under the store lock. */
+  /** Plans and stores one import as a pending contract, under the store lock. */
   async #importPieces({ attachment, pieces, commentary = '' }, { scopeId = 'book', provenance = {} } = {}) {
     await this.#settleLegacyWrites();
     await this.#loadEditorial();

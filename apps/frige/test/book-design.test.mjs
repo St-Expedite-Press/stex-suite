@@ -271,3 +271,45 @@ test('by conversation: a book turn reads the pieces, its design proposal waits i
   assert.equal(undone.status, 200);
   assert.equal((await design()).hash, before.hash, 'Undo restores the book');
 });
+
+test('review: a movement note loses nothing: heading notes stay with the title, and a note with nothing to print stays on the title page', async (context) => {
+  const { store, root, id } = await movementBook(context);
+  // Movement I: an editorial note on its heading, then its epigraph. Movement II: only a break and a note after the title.
+  await writeFile(path.join(root, 'manuscript', '01_I_First', '00_Section_Note.md'), '# I. First Movement\n\n## Editorial note\n\n> On the title.\n\nThe movement epigraph, first line.\n');
+  await writeFile(path.join(root, 'manuscript', '02_II_Second', '00_Section_Note.md'), '# II. Second Movement\n\n---\n\n## Editorial note\n\n> Kept with the title.\n');
+  await store.graph({ refresh: true });
+  await store.saveDesign({ movementOpening: 'title-recto-epigraph-verso' });
+  const assembled = await assembleBook(store, { scopeId: 'book', mode: 'prefix' });
+  const doc = assembled.document;
+  const block = (nodeId) => doc.slice(doc.indexOf(`% texgraph-node:${nodeId}`), doc.indexOf('\\clearpage', doc.indexOf(`\\tgmark{end}{${nodeId}}`)));
+  const first = block(id('01_I_First/00_Section_Note.md'));
+  const titlePage = first.slice(0, first.indexOf('\\clearpage'));
+  assert.match(titlePage, /First Movement[\s\S]*On the title\./, 'the heading note prints with the title');
+  assert.match(first.slice(first.indexOf('\\clearpage')), /movement epigraph/, 'the epigraph is on the verso');
+  const second = block(id('02_II_Second/00_Section_Note.md'));
+  assert.match(second, /Kept with the title\./, 'a note with nothing else to print is not dropped');
+  assert.match(second, /\\tgblankpage/);
+});
+
+test('review: undo restores the stored profile the Apply replaced, so unsaved settings follow the house again', async (context) => {
+  const { store } = await movementBook(context);
+  const stored = async () => JSON.parse(await readFile(path.join(store.stateDirectory, 'design.json'), 'utf8').catch(() => '{}'));
+  const before = await stored();
+  const { changeSet } = await proposeBook(store, { trimSize: '6.14 × 9.21 in', folios: true, movementOpening: 'title-recto-epigraph-verso' });
+  const decided = await applyBook(store, changeSet);
+  assert.equal((await stored()).trimSize, '6.14 × 9.21 in');
+  await store.revertChanges(decided.id, { approval: { actor: 'local', expected: expectedOf(decided.changes) } });
+  assert.deepEqual(await stored(), before, 'nothing the Apply wrote stays pinned');
+});
+
+test('review: a 16-digit hash never stands for a text change', async (context) => {
+  const { store, id } = await movementBook(context);
+  const nodeId = id('01_I_First/Opening Poem.md');
+  const node = await store.node(nodeId);
+  const { changeSet } = await store.createChangeSet(nodeId, { commentary: 'x', changes: [{ nodeId, source: `${node.source}One more line.\n` }] }, (await store.scopeContext(nodeId)).sources);
+  const [change] = changeSet.changes;
+  for (const expected of [[{ nodeId, baseHash: change.baseHash.slice(0, 16), afterHash: change.afterHash }], [{ nodeId, baseHash: change.baseHash, afterHash: change.afterHash.slice(0, 16) }]]) {
+    await assert.rejects(store.decideChanges(nodeId, changeSet.id, { decision: 'accept', approval: { actor: 'local', expected } }), { code: 'REVIEW_REQUIRED' });
+  }
+  assert.equal((await store.node(nodeId)).hash, node.hash, 'nothing written');
+});

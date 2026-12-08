@@ -714,6 +714,13 @@
                 "description": "Why an acceptance or rollback did not write.",
                 "type": "string"
               },
+              "storedBefore": {
+                "description": "Book level only: the stored profile (without section and piece overrides) that the Apply replaced, so the undo restores exactly what the book had saved.",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "pieces": {
                 "description": "Pieces in the reading order the override applied to when proposed. A build proves the change only if it typeset all of them that are still in the book.",
                 "type": "array",

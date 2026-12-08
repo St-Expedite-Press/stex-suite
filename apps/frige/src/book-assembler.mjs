@@ -190,14 +190,20 @@ export async function assembleBook(store, { scopeId = 'book', mode = 'prefix', r
     /** Typesets blocks in this piece's size: the book's, or its own group. */
     const sized = (body) => (layout.sizeFrom === 'book' ? body : `{\\fontsize{${layout.fontSize}}{${layout.leading}}\\selectfont\n${body}\n\\par}`);
     if (movement) {
-      // Title alone on the recto; the rest of the note on the facing verso, or a blank verso without one.
-      const rest = blocks.slice(1);
+      // Title on the recto with the editorial notes that follow it (they print as its footnotes); the rest of
+      // the note, its epigraph, on the facing verso, or a blank verso without one. Nothing is dropped: a rest
+      // with nothing to print (a break, notes) stays with the title; only the `*(no epigraph …)*` instruction is
+      // left out, and it is always reported.
+      let split = 1;
+      while (blocks[split]?.type === 'note') split += 1;
+      const rest = blocks.slice(split);
       const marker = rest.length === 1 && rest[0].type === 'stanza' && rest[0].lines.length === 1 && NO_EPIGRAPH.test(rest[0].lines[0].text.trim());
       if (marker) compositionWarnings.push(`${node.relativePath}: its “(no epigraph …)” line is a composition instruction, so it was not printed; the facing verso is blank.`);
       const printable = !marker && rest.some((block) => block.type === 'heading' || block.type === 'stanza');
+      const title = printable || marker ? blocks.slice(0, split) : blocks;
       const verso = printable ? sized(manuscriptBody(rest, node.kind)) : '\\tgblankpage';
       unit.layout.epigraph = printable ? 'verso' : 'blank';
-      sections.push(`% texgraph-node:${node.id} (movement opening)\n\\tgrecto\n\\tgmark{start}{${node.id}}${mark}\n${sized(manuscriptBody(blocks.slice(0, 1), node.kind))}\n\\clearpage\n${verso}\n\\tgmark{end}{${node.id}}\n\\clearpage`);
+      sections.push(`% texgraph-node:${node.id} (movement opening)\n\\tgrecto\n\\tgmark{start}{${node.id}}${mark}\n${sized(manuscriptBody(title, node.kind))}\n\\clearpage\n${verso}\n\\tgmark{end}{${node.id}}\n\\clearpage`);
       rectoAfterOpening = true;
       continue;
     }
