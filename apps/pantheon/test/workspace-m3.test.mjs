@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { createFrigeSession } from '../public/workspace/frige-session.js';
 import { frigeUrl } from '../public/workspace/frige-api.js';
 import {
-  activeGrant, attachmentsFromOwner, buildContext, buildHashes, changeForNode, decisionText, deriveCapabilities, describeFrigeResult, frigeBatch, frigeOperationId,
+  activeGrant, attachmentsFromOwner, buildContext, buildHashes, changeForNode, decisionText, deriveCapabilities, describeFrigeResult, designApplyBody, designSettingText, designUndoBody, frigeBatch, frigeOperationId,
   envelopeAttachments, frigeResultsChanged, grantAllows, lastChangeOf, latestChangeFromOwner, latestContractFor, MAX_ENVELOPE_BYTES, passageFor, proofState, selectFrigeSubmissions,
 } from '../public/workspace/model.js';
 import { createStore } from '../public/workspace/store.js';
@@ -233,7 +233,19 @@ test('R7 (A2, D-038): an arriving reply only queues a pending proposal; Pantheon
   const strip = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
   const relay = strip(readFileSync(path.join(workspace, 'widget-igor.js'), 'utf8'));
   assert.match(relay, /postFrigeOperations\(/, 'the relay posts to the operations route');
-  assert.doesNotMatch(relay, /changes\/decide|\/revert|decision:/, 'the relay never accepts or rolls back');
+  // A design proposal (D-039) is applied or undone in the conversation, but only by the author's click on
+  // it, naming the two hashes shown. Everything else in the relay never accepts or rolls back.
+  const start = relay.indexOf('function designItem(');
+  const end = relay.indexOf('function frigeLine(');
+  assert.ok(start > 0 && end > start, 'the design item is one function');
+  const designItem = relay.slice(start, end);
+  assert.doesNotMatch(relay.slice(0, start) + relay.slice(end), /changes\/decide|\/revert|decision:/, 'outside the design item, the relay never accepts or rolls back');
+  for (const route of ['changes/decide', '/revert']) {
+    const calls = designItem.split(String.fromCharCode(10)).filter((line) => line.includes(route));
+    assert.equal(calls.length, 1, `${route} once, in the design item`);
+    assert.match(calls[0], /designApplyBody\(result\)|designUndoBody\(result\)/, `${route} names the reviewed change`);
+  }
+  assert.ok(designItem.indexOf("addEventListener('click'") < designItem.indexOf('changes/decide'), 'only inside the click handler');
   assert.match(relay, /'Send for review'/, 'a historical reply\'s book changes are sent for review, not "applied"');
   // Only the author's click in the revision widget applies or undoes, naming exactly the change it shows.
   const revision = strip(readFileSync(path.join(workspace, 'widget-revision.js'), 'utf8'));
@@ -361,3 +373,14 @@ test('the Igor widget describes import results', () => {
   assert.deepEqual(describeFrigeResult({ op: 'import', status: 'refused', code: 'START_AMBIGUOUS' }), { state: 'refused', text: 'Import: refused START_AMBIGUOUS' });
   assert.equal(frigeResultsChanged([{ op: 'import', status: 'accepted' }]), true);
 });
+
+test('a design proposal in the conversation shows its settings in words and applies only what was shown (D-039)', () => {
+  const result = { op: 'design', status: 'pending', contract: '6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7', scope: 'book', baseHash: 'a'.repeat(16), afterHash: 'b'.repeat(16) };
+  assert.equal(describeFrigeResult(result).text, 'Book design: waiting for your Apply here');
+  assert.deepEqual(designApplyBody(result), { changeSetId: result.contract, nodeId: null, decision: 'accept', expected: [{ nodeId: null, baseHash: result.baseHash, afterHash: result.afterHash }] });
+  assert.deepEqual(designUndoBody(result), { expected: [{ nodeId: null, baseHash: result.baseHash, afterHash: result.afterHash }] });
+  assert.equal(designSettingText('movementOpening', 'title-recto-epigraph-verso'), 'title alone on a recto, epigraph on the facing verso');
+  assert.equal(designSettingText('folios', true), 'on');
+  assert.equal(designSettingText('margins', { inner: '0.9in' }), 'inner 0.9in');
+});
+

@@ -108,3 +108,21 @@ Info notes: `storedBefore` is trusted like every stored `before`, guarded by the
 is recorded even on an Apply that then fails its hash check, which is harmless.
 
 `test:frige` after the fixes: 271 (270 pass, 1 existing skip).
+
+## Part 3: design from Igor's workspace conversation (2026-12-08)
+
+The owner asked that design work happen wherever they talk to Igor. Igor's workspace conversation
+(`/workspace/`) can now propose the same book settings with an additive `stex.frige.operations.v1`
+operation, `{op: "design", set, summary?}`.
+
+| Layer | What it does |
+| --- | --- |
+| Igor and the inference service (stex-igor `dc7316b`) | Accept the operation only with book settings and valid values, require `frige.revise`, and teach Igor to propose rather than send the author to a panel |
+| Frige | Stores a pending book-level layout change and returns the settings it changes, before and after, with the profile hashes |
+| Workspace Igor chat | Shows the settings in words with **Apply**; after Apply, **Undo**. Each sends the author's decision bound to the hashes shown. The D-038 guard test (R7) now checks that only those two click handlers decide or roll back, and nothing else in the relay does |
+
+Tests: `book-design.test.mjs` (the operation: schema, parse refusals, pending even with a grant,
+Apply and Undo with the result's hashes, a refused value), `workspace-m3.test.mjs` (R7 restated, and
+the design body and wording), and the inference and Igor validator tests. Release: with the next
+coordinated release.
+

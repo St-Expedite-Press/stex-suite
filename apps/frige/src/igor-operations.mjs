@@ -28,6 +28,7 @@
  * (`replayed: true`) and the same id with another body is `409 OPERATION_CONFLICT`.
  * An unreadable ledger fails closed (`503 GRANTS_UNAVAILABLE`).
  */
+import { BOOK_LAYOUT_KEYS } from './design-settings.mjs';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -98,7 +99,13 @@ export function parseOperations(payload) {
       only(operation, ['op', 'attachment', 'pieces'], where);
       if (!isAttachmentId(operation.attachment)) throw invalid(`${where}: attachment must be an upload id (16 hex digits).`);
       try { validatePieces(operation.pieces); } catch (error) { throw invalid(`${where}: ${error.message}`); }
-    } else throw invalid(`${where}: op must be revise, proof, revert or import.`);
+    } else if (operation.op === 'design') {
+      // The book's own settings (D-039); every value is validated again by the design rules when proposed.
+      only(operation, ['op', 'set', 'summary'], where);
+      if (!isObject(operation.set) || !Object.keys(operation.set).length || Object.keys(operation.set).length > BOOK_LAYOUT_KEYS.length) throw invalid(`${where}: set holds 1 to ${BOOK_LAYOUT_KEYS.length} book settings.`);
+      for (const key of Object.keys(operation.set)) if (!BOOK_LAYOUT_KEYS.includes(key)) throw invalid(`${where}: ${key.slice(0, 40)} is not a book setting.`);
+      if (operation.summary !== undefined && (typeof operation.summary !== 'string' || operation.summary.length > 500)) throw invalid(`${where}: summary is at most 500 characters.`);
+    } else throw invalid(`${where}: op must be revise, proof, revert, import or design.`);
   });
   return /** @type {any} */ (payload);
 }
@@ -174,6 +181,27 @@ async function importPieces(store, operation, { origin, request }) {
   return { op: 'import', status: 'pending', code: 'APPLY_REQUIRED', contract: record.id, pieces: record.changes[0].files.length };
 }
 
+/**
+ * `design`: proposes the book's own settings from Igor's workspace conversation (D-039), exactly as a
+ * book conversation's layout proposal: a pending book-level layout change the author applies, or rolls
+ * back, with a bound Apply (D-038). A grant never applies it. The result lists the settings it changes,
+ * before and after, and the profile hashes the Apply binds to, so the conversation can show the Apply.
+ *
+ * @returns {Promise<object>}  `{ op: 'design', status: 'pending', code: 'APPLY_REQUIRED', contract, scope, baseHash, afterHash, settings }`, or a refusal.
+ */
+async function design(store, operation, { origin, request }) {
+  const { sources } = await store.scopeContext('book');
+  const provenance = { request: request.slice(0, 200), userTurnId: null, igor: origin };
+  const summary = typeof operation.summary === 'string' ? operation.summary : '';
+  const { changeSet, dropped } = await store.createChangeSet('book', { commentary: summary || 'Proposed by Igor.', changes: [], layout: { set: operation.set, summary } }, sources, provenance);
+  if (!changeSet) return refused('design', 'DESIGN_REFUSED', dropped[0]?.reason || 'The design change was not valid.');
+  const [change] = changeSet.changes;
+  const keys = [...new Set([...Object.keys(change.before || {}), ...Object.keys(change.after || {})])];
+  const settings = keys.filter((key) => JSON.stringify(change.before?.[key]) !== JSON.stringify(change.after?.[key]))
+    .map((key) => ({ key, before: change.before?.[key] ?? null, after: change.after?.[key] ?? null }));
+  return { op: 'design', status: 'pending', code: 'APPLY_REQUIRED', contract: changeSet.id, scope: changeSet.scopeId, baseHash: change.baseHash, afterHash: change.afterHash, settings };
+}
+
 /** `proof`: builds the whole book with the real compiler and records the build like `POST /project/build`. */
 async function proof(store) {
   const record = await store.recordBuild(await buildBook(store, { scopeId: 'book', mode: 'prefix' }));
@@ -220,6 +248,7 @@ async function execute(store, batch, actor) {
     try {
       if (operation.op === 'revise') result = await revise(store, operation, { origin: batch.origin, request: `Igor revised a piece (${batch.operationId}).` });
       else if (operation.op === 'import') result = await importPieces(store, operation, { origin: batch.origin, request: `Igor proposed importing pieces (${batch.operationId}).` });
+      else if (operation.op === 'design') result = await design(store, operation, { origin: batch.origin, request: `Igor proposed book design (${batch.operationId}).` });
       else if (operation.op === 'proof') result = await proof(store);
       else result = await revert(store, operation, { origin: batch.origin, actor });
     } catch (error) { result = refusal(operation.op, error); }

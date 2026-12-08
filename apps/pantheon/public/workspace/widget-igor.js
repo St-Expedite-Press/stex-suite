@@ -23,8 +23,8 @@
  * in the revision view (D-038), so the button for them says "Send for review", not "Apply".
  */
 import { el, link, preserveFocus, showState } from './dom.js';
-import { describeFrigeResult, frigeBatch, frigeBookId, frigeResultsChanged, igorBatch, selectFrigeSubmissions, selectSubmissions } from './model.js';
-import { postFrigeOperations } from './frige-api.js';
+import { DESIGN_SETTING_NAMES, describeFrigeResult, designApplyBody, designSettingText, designUndoBody, frigeBatch, frigeBookId, frigeResultsChanged, igorBatch, selectFrigeSubmissions, selectSubmissions } from './model.js';
+import { frige, postFrigeOperations } from './frige-api.js';
 
 const API = '/igor/api/conversations';
 const POLL_MS = 1_000;
@@ -106,13 +106,56 @@ export function mountIgor(root, ctx) {
   /** True when the message carries operations of a kind (`workspace` or `frige`). */
   const hasOperations = (message, kind) => Array.isArray(message[kind]?.operations) && message[kind].operations.length > 0;
 
+  /** What the author decided on each design proposal shown here, kept across re-renders: `applied`, `undone` or an error text. */
+  const designDecisions = new Map();
+
+  /**
+   * A design proposal in the conversation (D-039): the settings it changes, before → after, with Apply and,
+   * once applied, Undo. Each sends the author's explicit decision bound to the hashes shown (D-038).
+   */
+  function designItem(message, result, index, line) {
+    const key = `${message.id}:${index}`;
+    const book = frigeBookId(message.frige?.project);
+    const decided = designDecisions.get(key);
+    const settings = el('dl', { class: 'ws-design-settings' });
+    for (const setting of result.settings) {
+      settings.append(el('dt', {}, DESIGN_SETTING_NAMES[setting.key] || setting.key), el('dd', {}, `${designSettingText(setting.key, setting.before)} → ${designSettingText(setting.key, setting.after)}`));
+    }
+    const status = el('p', { class: 'ws-meta', role: 'status' }, decided === 'applied' ? 'Applied to the book.' : decided === 'undone' ? 'Undone. The book is back to its earlier settings.' : decided || '');
+    const item = el('li', { class: 'ws-frige-result', 'data-state': decided === 'applied' ? 'accepted' : line.state }, decided ? (decided === 'applied' ? 'Book design: applied' : decided === 'undone' ? 'Book design: undone' : line.text) : line.text, settings, status);
+    if (decided === 'undone') return item;
+    const button = decided === 'applied'
+      ? el('button', { class: 'ws-button', type: 'button', 'data-focus-key': `design-undo:${key}`, 'aria-label': 'Undo this book design change' }, 'Undo')
+      : el('button', { class: 'ws-button', type: 'button', 'data-focus-key': `design-apply:${key}`, 'aria-label': 'Apply this book design change' }, 'Apply');
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        if (decided === 'applied') {
+          await frige(`/contracts/${encodeURIComponent(result.contract)}/revert`, book, { method: 'POST', body: designUndoBody(result) });
+          designDecisions.set(key, 'undone');
+        } else {
+          const outcome = await frige(`/scopes/${encodeURIComponent(result.scope || 'book')}/changes/decide`, book, { method: 'POST', body: designApplyBody(result) });
+          const change = outcome?.changes?.[0];
+          designDecisions.set(key, change?.status === 'accepted' ? 'applied' : change?.status === 'stale' ? 'The book\u2019s settings changed since this was proposed, so nothing was applied. Ask Igor again.' : 'It was not applied.');
+        }
+        current.shared?.refresh(['manuscript', 'revision', 'proof']);
+      } catch (error) {
+        designDecisions.set(key, `Not done: ${error?.message || error?.code || 'the request failed'}.`);
+      }
+      renderLog();
+    });
+    item.append(button);
+    return item;
+  }
+
   /** Draws the Frige result lines (one per operation) for an assistant message. */
   function frigeLine(message, badge) {
     const verdict = frigeVerdicts.get(message.id) || frigeUnsent.get(message.id);
     if (!verdict) return el('p', { class: 'ws-verdict', 'data-ok': 'false', 'data-kind': 'frige' }, 'Submitting book changes…', badge);
     if (verdict.error) return el('p', { class: 'ws-verdict', 'data-ok': 'false', 'data-kind': 'frige' }, `Book changes not applied: ${verdict.error}`, badge);
-    const lines = (verdict.results || []).map((result) => {
+    const lines = (verdict.results || []).map((result, index) => {
       const line = describeFrigeResult(result);
+      if (result?.op === 'design' && result.status === 'pending' && Array.isArray(result.settings)) return designItem(message, result, index, line);
       return el('li', { class: 'ws-frige-result', 'data-state': line.state }, line.text);
     });
     return el('div', { class: 'ws-verdict ws-frige', 'data-kind': 'frige', 'data-ok': lines.length && lines.every((item) => ['accepted', 'pending', 'built', 'reverted'].includes(item.dataset.state)) ? 'true' : 'false' },

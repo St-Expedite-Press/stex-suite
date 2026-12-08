@@ -24,7 +24,33 @@
   },
   "$defs": {
     "nodeId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{5,80}$" },
-    "operation": { "oneOf": [{ "$ref": "#/$defs/revise" }, { "$ref": "#/$defs/proof" }, { "$ref": "#/$defs/revert" }, { "$ref": "#/$defs/import" }] },
+    "operation": { "oneOf": [{ "$ref": "#/$defs/revise" }, { "$ref": "#/$defs/proof" }, { "$ref": "#/$defs/revert" }, { "$ref": "#/$defs/import" }, { "$ref": "#/$defs/design" }] },
+    "design": {
+      "description": "Propose the book's own settings (D-039): trim, margins, body font, size, leading, running heads, folios, recto openers, verso head title and the movement opening. Frige validates every value with the design rules and stores a pending book-level layout change; only the author's bound Apply writes it (D-038). Additive to v1.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "set"],
+      "properties": {
+        "op": { "const": "design" },
+        "set": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "trimSize": { "type": ["string", "null"], "maxLength": 40 },
+            "margins": { "type": ["object", "null"], "additionalProperties": false, "properties": { "top": { "type": "string", "maxLength": 20 }, "bottom": { "type": "string", "maxLength": 20 }, "inner": { "type": "string", "maxLength": 20 }, "outer": { "type": "string", "maxLength": 20 } } },
+            "bodyFont": { "type": ["string", "null"], "maxLength": 120 },
+            "fontSize": { "type": ["string", "null"], "maxLength": 20 },
+            "leading": { "type": ["string", "null"], "maxLength": 20 },
+            "runningHeads": { "type": ["boolean", "null"] },
+            "folios": { "type": ["boolean", "null"] },
+            "rectoOpeners": { "type": ["boolean", "null"] },
+            "headTitle": { "type": ["string", "null"], "maxLength": 120 },
+            "movementOpening": { "enum": ["standard", "title-recto-epigraph-verso", null] }
+          }
+        },
+        "summary": { "type": "string", "maxLength": 500 }
+      }
+    },
     "import": {
       "description": "Add pieces to the manuscript from a converted upload (D-036). Igor names only the split: each piece's title and the exact text where it starts in the conversion. Frige copies the bytes itself, from each start to the next piece's start (or the document's end), into new files, and appends them to the Programme's reading order. Never a retyping by the model.",
       "type": "object",
