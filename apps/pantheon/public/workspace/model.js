@@ -508,13 +508,13 @@ export function selectFrigeSubmissions(messages, handled) {
  * @returns {{ state: string, text: string }}
  */
 export function describeFrigeResult(result) {
-  const name = { revise: 'Revision', proof: 'Proof', revert: 'Undo', import: 'Import' }[result?.op] || 'Operation';
+  const name = { revise: 'Revision', proof: 'Proof', revert: 'Undo', import: 'Import', design: 'Book design' }[result?.op] || 'Operation';
   // An import says how many pieces it adds (D-036).
   const pieces = result?.op === 'import' && Number.isInteger(result.pieces) ? ` ${result.pieces} piece${result.pieces === 1 ? '' : 's'}` : '';
   switch (result?.status) {
     case 'accepted': return { state: 'accepted', text: result?.op === 'import' ? `${name}: added${pieces || ' pieces'} to the book` : `${name}: accepted` };
     // Since D-038 nothing Igor sends is applied: the author applies (or undoes) in the revision view.
-    case 'pending': return { state: 'pending', text: `${name}: waiting for your Apply in the revision view${pieces ? ` (${pieces.trim()})` : ''}` };
+    case 'pending': return { state: 'pending', text: result?.op === 'design' ? `${name}: waiting for your Apply here` : `${name}: waiting for your Apply in the revision view${pieces ? ` (${pieces.trim()})` : ''}` };
     case 'built': return { state: 'built', text: `${name}: built` };
     case 'reverted': return { state: 'reverted', text: `${name}: reverted` };
     case 'refused': return { state: 'refused', text: `${name}: refused ${result.code || 'UNKNOWN'}` };
@@ -525,3 +525,40 @@ export function describeFrigeResult(result) {
 
 /** True when a Frige batch changed what the other widgets show. @param {Array<{ status?: string }>} results */
 export const frigeResultsChanged = (results) => Array.isArray(results) && results.some((result) => ['accepted', 'pending', 'built', 'reverted'].includes(result?.status));
+
+/** Plain names for the book settings a design proposal may change (D-039). */
+export const DESIGN_SETTING_NAMES = Object.freeze({
+  trimSize: 'Trim', margins: 'Margins', bodyFont: 'Body font', fontSize: 'Body size', leading: 'Leading',
+  runningHeads: 'Running heads', folios: 'Page numbers', rectoOpeners: 'Openers on a recto', headTitle: 'Verso running head',
+  movementOpening: 'Section openings',
+});
+
+/**
+ * A book setting's value in words, for a design proposal shown in the conversation.
+ * @param {string} key
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function designSettingText(key, value) {
+  if (!Object.hasOwn(DESIGN_SETTING_NAMES, key)) return typeof value === 'string' ? value : JSON.stringify(value ?? null);
+  if (key === 'movementOpening') return value === 'title-recto-epigraph-verso' ? 'title alone on a recto, epigraph on the facing verso' : 'like any piece';
+  if (key === 'margins' && value && typeof value === 'object') return ['top', 'bottom', 'inner', 'outer'].filter((side) => value[side]).map((side) => `${side} ${value[side]}`).join(' · ');
+  if (typeof value === 'boolean') return value ? 'on' : 'off';
+  if (value === undefined || value === null || value === '') return key === 'headTitle' ? 'the book title' : 'not set';
+  return String(value);
+}
+
+/**
+ * The explicit Apply a pending design proposal sends from the conversation (D-038): its contract and the
+ * two profile hashes the author was shown.
+ * @param {{ contract: string, baseHash: string, afterHash: string }} result
+ * @returns {{ changeSetId: string, nodeId: null, decision: 'accept', expected: Array<{ nodeId: null, baseHash: string, afterHash: string }> }}
+ */
+export const designApplyBody = (result) => ({ changeSetId: result.contract, nodeId: null, decision: 'accept', expected: [{ nodeId: null, baseHash: result.baseHash, afterHash: result.afterHash }] });
+
+/**
+ * The bound rollback of an applied design proposal (D-038).
+ * @param {{ baseHash: string, afterHash: string }} result
+ * @returns {{ expected: Array<{ nodeId: null, baseHash: string, afterHash: string }> }}
+ */
+export const designUndoBody = (result) => ({ expected: [{ nodeId: null, baseHash: result.baseHash, afterHash: result.afterHash }] });

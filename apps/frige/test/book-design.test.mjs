@@ -319,3 +319,59 @@ test('review: a 16-digit hash never stands for a text change', async (context) =
   }
   assert.equal((await store.node(nodeId)).hash, node.hash, 'nothing written');
 });
+
+test('from Igor\'s workspace: a design operation is a pending proposal with the settings it changes; only the bound Apply writes it, even with a grant', async (context) => {
+  const { parseOperations, runOperations } = await import('../src/igor-operations.mjs');
+  const { LOCAL_ACTOR } = await import('../src/actor.mjs');
+  const { store } = await movementBook(context);
+  const schema = JSON.parse(await readFile(new URL('../../../protocol/frige/operations.v1.schema.json', import.meta.url), 'utf8'));
+  const batch = (operations, id = 'design-op-000001') => ({ schemaVersion: 'stex.frige.operations.v1', operationId: id, origin: { kind: 'igor', conversation: 'c1', message: 'm1', simulated: false }, operations });
+  const operation = { op: 'design', set: { trimSize: '6.14 × 9.21 in', movementOpening: 'title-recto-epigraph-verso' }, summary: 'The Programme print note.' };
+  assert.deepEqual(violations(schema, batch([operation])), []);
+  assert.throws(() => parseOperations(batch([{ op: 'design', set: { opensRecto: true } }])), { code: 'INVALID_OPERATIONS' });
+  assert.throws(() => parseOperations(batch([{ op: 'design', set: {} }])), { code: 'INVALID_OPERATIONS' });
+  assert.ok(violations(schema, batch([{ op: 'design', set: { trimSize: '6 × 9 in', extra: 1 } }])).length, 'the schema refuses an unknown setting');
+
+  await store.exclusive(() => store.grants.create({ operations: ['read-source', 'revise-source'], idempotencyKey: 'grant-key-design1' }, 'local'));
+  const before = designHash(await store.design());
+  const [result] = (await runOperations(store, batch([operation]), LOCAL_ACTOR)).results;
+  assert.deepEqual([result.op, result.status, result.code], ['design', 'pending', 'APPLY_REQUIRED']);
+  assert.deepEqual(result.settings.map((entry) => entry.key).sort(), ['margins', 'movementOpening', 'trimSize']);
+  assert.equal(designHash(await store.design()), before, 'a grant writes nothing');
+
+  // What the conversation's Apply sends: the contract and the two hashes it showed.
+  const decided = await store.decideChanges(result.scope, result.contract, { decision: 'accept', approval: { actor: 'local', expected: [{ nodeId: null, baseHash: result.baseHash, afterHash: result.afterHash }] } });
+  assert.equal(decided.changes[0].status, 'accepted');
+  assert.equal((await store.design()).trimSize, '6.14 × 9.21 in');
+  await store.revertChanges(decided.id, { approval: { actor: 'local', expected: [{ nodeId: null, baseHash: result.baseHash, afterHash: result.afterHash }] } });
+  assert.equal(designHash(await store.design()), before);
+
+  const [refused] = (await runOperations(store, batch([{ op: 'design', set: { trimSize: 'A4' } }], 'design-op-000002'), LOCAL_ACTOR)).results;
+  assert.deepEqual([refused.status, refused.code], ['refused', 'DESIGN_REFUSED']);
+  assert.match(refused.message || refused.error || JSON.stringify(refused), /Trim size must be one of/);
+});
+
+test('review: a design op refuses a value of the wrong shape, a stale profile fails closed, and a newer proposal supersedes an older one', async (context) => {
+  const { parseOperations, runOperations } = await import('../src/igor-operations.mjs');
+  const { LOCAL_ACTOR } = await import('../src/actor.mjs');
+  const batch = (operations, id) => ({ schemaVersion: 'stex.frige.operations.v1', operationId: id, origin: { kind: 'igor', conversation: 'c1', message: 'm1', simulated: false }, operations });
+  for (const set of [{ trimSize: 7 }, { margins: { gutter: '1in' } }, { headTitle: 'x'.repeat(121) }]) {
+    assert.throws(() => parseOperations(batch([{ op: 'design', set }], 'design-shape-01')), { code: 'INVALID_OPERATIONS' }, JSON.stringify(set));
+  }
+  {
+    const { store } = await movementBook(context);
+    const apply = (result) => store.decideChanges(result.scope, result.contract, { decision: 'accept', approval: { actor: 'local', expected: [{ nodeId: null, baseHash: result.baseHash, afterHash: result.afterHash }] } });
+    // Stale: the profile changes between the proposal and the Apply.
+    const [stale] = (await runOperations(store, batch([{ op: 'design', set: { folios: true } }], 'design-stale-001'), LOCAL_ACTOR)).results;
+    await store.saveDesign({ runningHeads: true });
+    const before = designHash(await store.design());
+    assert.equal((await apply(stale)).changes[0].status, 'stale');
+    assert.equal(designHash(await store.design()), before, 'a stale Apply writes nothing');
+    // Superseded: a newer proposal replaces the older one, whose Apply then fails closed.
+    const [older] = (await runOperations(store, batch([{ op: 'design', set: { folios: true } }], 'design-older-001'), LOCAL_ACTOR)).results;
+    const [newer] = (await runOperations(store, batch([{ op: 'design', set: { rectoOpeners: false } }], 'design-newer-001'), LOCAL_ACTOR)).results;
+    await assert.rejects(apply(older));
+    assert.equal(designHash(await store.design()), before, 'the superseded proposal wrote nothing');
+    assert.equal((await apply(newer)).changes[0].status, 'accepted');
+  }
+});
