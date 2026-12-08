@@ -103,7 +103,13 @@ export function parseOperations(payload) {
       // The book's own settings (D-039); every value is validated again by the design rules when proposed.
       only(operation, ['op', 'set', 'summary'], where);
       if (!isObject(operation.set) || !Object.keys(operation.set).length || Object.keys(operation.set).length > BOOK_LAYOUT_KEYS.length) throw invalid(`${where}: set holds 1 to ${BOOK_LAYOUT_KEYS.length} book settings.`);
-      for (const key of Object.keys(operation.set)) if (!BOOK_LAYOUT_KEYS.includes(key)) throw invalid(`${where}: ${key.slice(0, 40)} is not a book setting.`);
+      for (const [key, value] of Object.entries(operation.set)) {
+        if (!BOOK_LAYOUT_KEYS.includes(key)) throw invalid(`${where}: ${key.slice(0, 40)} is not a book setting.`);
+        // The shape only (as Igor checks it); the design rules decide whether a value is allowed.
+        const ok = value === null || typeof value === 'boolean' || (typeof value === 'string' && value.length <= 120)
+          || (key === 'margins' && isObject(value) && Object.entries(value).every(([side, length]) => ['top', 'bottom', 'inner', 'outer'].includes(side) && typeof length === 'string' && length.length <= 20));
+        if (!ok) throw invalid(`${where}: ${key} must be null, on or off, text of at most 120 characters, or the four margins.`);
+      }
       if (operation.summary !== undefined && (typeof operation.summary !== 'string' || operation.summary.length > 500)) throw invalid(`${where}: summary is at most 500 characters.`);
     } else throw invalid(`${where}: op must be revise, proof, revert, import or design.`);
   });

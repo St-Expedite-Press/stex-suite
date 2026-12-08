@@ -350,3 +350,28 @@ test('from Igor\'s workspace: a design operation is a pending proposal with the 
   assert.deepEqual([refused.status, refused.code], ['refused', 'DESIGN_REFUSED']);
   assert.match(refused.message || refused.error || JSON.stringify(refused), /Trim size must be one of/);
 });
+
+test('review: a design op refuses a value of the wrong shape, a stale profile fails closed, and a newer proposal supersedes an older one', async (context) => {
+  const { parseOperations, runOperations } = await import('../src/igor-operations.mjs');
+  const { LOCAL_ACTOR } = await import('../src/actor.mjs');
+  const batch = (operations, id) => ({ schemaVersion: 'stex.frige.operations.v1', operationId: id, origin: { kind: 'igor', conversation: 'c1', message: 'm1', simulated: false }, operations });
+  for (const set of [{ trimSize: 7 }, { margins: { gutter: '1in' } }, { headTitle: 'x'.repeat(121) }]) {
+    assert.throws(() => parseOperations(batch([{ op: 'design', set }], 'design-shape-01')), { code: 'INVALID_OPERATIONS' }, JSON.stringify(set));
+  }
+  {
+    const { store } = await movementBook(context);
+    const apply = (result) => store.decideChanges(result.scope, result.contract, { decision: 'accept', approval: { actor: 'local', expected: [{ nodeId: null, baseHash: result.baseHash, afterHash: result.afterHash }] } });
+    // Stale: the profile changes between the proposal and the Apply.
+    const [stale] = (await runOperations(store, batch([{ op: 'design', set: { folios: true } }], 'design-stale-001'), LOCAL_ACTOR)).results;
+    await store.saveDesign({ runningHeads: true });
+    const before = designHash(await store.design());
+    assert.equal((await apply(stale)).changes[0].status, 'stale');
+    assert.equal(designHash(await store.design()), before, 'a stale Apply writes nothing');
+    // Superseded: a newer proposal replaces the older one, whose Apply then fails closed.
+    const [older] = (await runOperations(store, batch([{ op: 'design', set: { folios: true } }], 'design-older-001'), LOCAL_ACTOR)).results;
+    const [newer] = (await runOperations(store, batch([{ op: 'design', set: { rectoOpeners: false } }], 'design-newer-001'), LOCAL_ACTOR)).results;
+    await assert.rejects(apply(older));
+    assert.equal(designHash(await store.design()), before, 'the superseded proposal wrote nothing');
+    assert.equal((await apply(newer)).changes[0].status, 'accepted');
+  }
+});

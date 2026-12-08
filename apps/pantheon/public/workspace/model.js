@@ -540,6 +540,7 @@ export const DESIGN_SETTING_NAMES = Object.freeze({
  * @returns {string}
  */
 export function designSettingText(key, value) {
+  if (!Object.hasOwn(DESIGN_SETTING_NAMES, key)) return typeof value === 'string' ? value : JSON.stringify(value ?? null);
   if (key === 'movementOpening') return value === 'title-recto-epigraph-verso' ? 'title alone on a recto, epigraph on the facing verso' : 'like any piece';
   if (key === 'margins' && value && typeof value === 'object') return ['top', 'bottom', 'inner', 'outer'].filter((side) => value[side]).map((side) => `${side} ${value[side]}`).join(' · ');
   if (typeof value === 'boolean') return value ? 'on' : 'off';

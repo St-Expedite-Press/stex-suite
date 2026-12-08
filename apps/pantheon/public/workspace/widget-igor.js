@@ -31,6 +31,8 @@ const POLL_MS = 1_000;
 const MAX_POLLS = 300;
 const VERDICT_KEY = 'stex.workspace.igor.verdicts.v1';
 const FRIGE_VERDICT_KEY = 'stex.workspace.igor.frige-verdicts.v1';
+// What the author did with each design proposal shown in the conversation (D-039).
+const DESIGN_DECISION_KEY = 'stex.workspace.igor.design-decisions.v1';
 const MAX_VERDICTS = 200;
 
 /** Reads stored verdicts (message id to a small record); storage may be unavailable. */
@@ -106,8 +108,12 @@ export function mountIgor(root, ctx) {
   /** True when the message carries operations of a kind (`workspace` or `frige`). */
   const hasOperations = (message, kind) => Array.isArray(message[kind]?.operations) && message[kind].operations.length > 0;
 
-  /** What the author decided on each design proposal shown here, kept across re-renders: `applied`, `undone` or an error text. */
-  const designDecisions = new Map();
+  /**
+   * What the author did with each design proposal shown here, by message and position: `{ phase, error }`,
+   * where `phase` is `applied` or `undone` (absent while pending). Persisted like the verdicts, so a reload
+   * shows Undo for an applied proposal instead of a dead Apply; an error never changes the phase.
+   */
+  const designDecisions = loadVerdicts(DESIGN_DECISION_KEY);
 
   /**
    * A design proposal in the conversation (D-039): the settings it changes, before → after, with Apply and,
@@ -116,33 +122,41 @@ export function mountIgor(root, ctx) {
   function designItem(message, result, index, line) {
     const key = `${message.id}:${index}`;
     const book = frigeBookId(message.frige?.project);
-    const decided = designDecisions.get(key);
+    const stored = designDecisions.get(key);
+    const decided = stored && typeof stored === 'object' ? stored : {};
+    const phase = decided.phase === 'applied' || decided.phase === 'undone' ? decided.phase : 'pending';
     const settings = el('dl', { class: 'ws-design-settings' });
     for (const setting of result.settings) {
-      settings.append(el('dt', {}, DESIGN_SETTING_NAMES[setting.key] || setting.key), el('dd', {}, `${designSettingText(setting.key, setting.before)} → ${designSettingText(setting.key, setting.after)}`));
+      const name = Object.hasOwn(DESIGN_SETTING_NAMES, setting.key) ? DESIGN_SETTING_NAMES[setting.key] : String(setting.key);
+      settings.append(el('dt', {}, name), el('dd', {}, `${designSettingText(setting.key, setting.before)} → ${designSettingText(setting.key, setting.after)}`));
     }
-    const status = el('p', { class: 'ws-meta', role: 'status' }, decided === 'applied' ? 'Applied to the book.' : decided === 'undone' ? 'Undone. The book is back to its earlier settings.' : decided || '');
-    const item = el('li', { class: 'ws-frige-result', 'data-state': decided === 'applied' ? 'accepted' : line.state }, decided ? (decided === 'applied' ? 'Book design: applied' : decided === 'undone' ? 'Book design: undone' : line.text) : line.text, settings, status);
-    if (decided === 'undone') return item;
-    const button = decided === 'applied'
+    const said = phase === 'applied' ? 'Applied to the book.' : phase === 'undone' ? 'Undone. The book is back to its earlier settings.' : '';
+    const status = el('p', { class: 'ws-meta', role: 'status' }, [said, typeof decided.error === 'string' ? decided.error : ''].filter(Boolean).join(' '));
+    const title = phase === 'applied' ? 'Book design: applied' : phase === 'undone' ? 'Book design: undone' : line.text;
+    const item = el('li', { class: 'ws-frige-result', 'data-state': phase === 'applied' ? 'accepted' : phase === 'undone' ? 'reverted' : line.state }, title, settings, status);
+    if (phase === 'undone') return item;
+    const button = phase === 'applied'
       ? el('button', { class: 'ws-button', type: 'button', 'data-focus-key': `design-undo:${key}`, 'aria-label': 'Undo this book design change' }, 'Undo')
       : el('button', { class: 'ws-button', type: 'button', 'data-focus-key': `design-apply:${key}`, 'aria-label': 'Apply this book design change' }, 'Apply');
+    /** Records the outcome of a click and redraws. */
+    const record = (next) => { designDecisions.set(key, next); saveVerdicts(designDecisions, DESIGN_DECISION_KEY); renderLog(); };
     button.addEventListener('click', async () => {
       button.disabled = true;
       try {
-        if (decided === 'applied') {
+        if (phase === 'applied') {
           await frige(`/contracts/${encodeURIComponent(result.contract)}/revert`, book, { method: 'POST', body: designUndoBody(result) });
-          designDecisions.set(key, 'undone');
+          record({ phase: 'undone' });
         } else {
           const outcome = await frige(`/scopes/${encodeURIComponent(result.scope || 'book')}/changes/decide`, book, { method: 'POST', body: designApplyBody(result) });
           const change = outcome?.changes?.[0];
-          designDecisions.set(key, change?.status === 'accepted' ? 'applied' : change?.status === 'stale' ? 'The book\u2019s settings changed since this was proposed, so nothing was applied. Ask Igor again.' : 'It was not applied.');
+          if (change?.status === 'accepted') record({ phase: 'applied' });
+          else record({ error: change?.status === 'stale' ? 'The book\u2019s settings changed since this was proposed, so nothing was applied. Ask Igor again.' : 'It was not applied.' });
         }
         current.shared?.refresh(['manuscript', 'revision', 'proof']);
       } catch (error) {
-        designDecisions.set(key, `Not done: ${error?.message || error?.code || 'the request failed'}.`);
+        // A failed click keeps its phase: a failed Undo still offers Undo, a failed Apply still offers Apply.
+        record({ ...(phase === 'applied' ? { phase } : {}), error: `Not done: ${error?.message || error?.code || 'the request failed'}.` });
       }
-      renderLog();
     });
     item.append(button);
     return item;

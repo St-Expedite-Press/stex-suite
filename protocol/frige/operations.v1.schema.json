@@ -26,7 +26,7 @@
     "nodeId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{5,80}$" },
     "operation": { "oneOf": [{ "$ref": "#/$defs/revise" }, { "$ref": "#/$defs/proof" }, { "$ref": "#/$defs/revert" }, { "$ref": "#/$defs/import" }, { "$ref": "#/$defs/design" }] },
     "design": {
-      "description": "Propose the book's own settings (D-039): trim, margins, body font, size, leading, running heads, folios, recto openers, verso head title and the movement opening. Frige validates every value with the design rules and stores a pending book-level layout change; only the author's bound Apply writes it (D-038). Additive to v1.",
+      "description": "Propose the book's own settings (D-039): trim, margins, body font, size, leading, running heads, folios, recto openers, verso head title and the movement opening. This schema and the validators check shapes only (at least one setting; strings of at most 120 characters; margins as four short strings); Frige's design rules decide every value (an invalid one is refused with DESIGN_REFUSED). Frige stores a pending book-level layout change; only the author's bound Apply writes it (D-038), also for a simulated origin. Additive to v1.",
       "type": "object",
       "additionalProperties": false,
       "required": ["op", "set"],
@@ -36,16 +36,16 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "trimSize": { "type": ["string", "null"], "maxLength": 40 },
+            "trimSize": { "type": ["string", "null"], "maxLength": 120 },
             "margins": { "type": ["object", "null"], "additionalProperties": false, "properties": { "top": { "type": "string", "maxLength": 20 }, "bottom": { "type": "string", "maxLength": 20 }, "inner": { "type": "string", "maxLength": 20 }, "outer": { "type": "string", "maxLength": 20 } } },
             "bodyFont": { "type": ["string", "null"], "maxLength": 120 },
-            "fontSize": { "type": ["string", "null"], "maxLength": 20 },
-            "leading": { "type": ["string", "null"], "maxLength": 20 },
+            "fontSize": { "type": ["string", "null"], "maxLength": 120 },
+            "leading": { "type": ["string", "null"], "maxLength": 120 },
             "runningHeads": { "type": ["boolean", "null"] },
             "folios": { "type": ["boolean", "null"] },
             "rectoOpeners": { "type": ["boolean", "null"] },
             "headTitle": { "type": ["string", "null"], "maxLength": 120 },
-            "movementOpening": { "enum": ["standard", "title-recto-epigraph-verso", null] }
+            "movementOpening": { "type": ["string", "null"], "maxLength": 120 }
           }
         },
         "summary": { "type": "string", "maxLength": 500 }
