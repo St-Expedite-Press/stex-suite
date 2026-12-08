@@ -200,11 +200,17 @@ test('a real proof places the title on a recto, the epigraph on the facing verso
   assert.equal(closing.firstPage, bare.firstPage + 2);
   assert.equal(side(closing.firstPage), 'recto');
   assert.match(build.pageMap.compositionWarnings.join(' '), /composition instruction/);
-  // The trim: 6.14 x 9.21 in is 442.08 x 663.12 bp.
-  const pdf = (await readFile(store.previewPath())).toString('latin1');
-  const box = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(pdf);
-  assert.ok(box, 'the PDF names its page box');
-  assert.ok(Math.abs(Number(box[1]) - 442.08) < 1 && Math.abs(Number(box[2]) - 663.12) < 1, `page box ${box[1]} x ${box[2]}`);
+  // The trim: 6.14 x 9.21 in is 442.08 x 663.12 bp. Read through a PDF parser, as preflight does, because
+  // TeX Live keeps page dictionaries in compressed object streams where a byte search cannot see them.
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = pdfjs.getDocument({ data: new Uint8Array(await readFile(store.previewPath())), isEvalSupported: false, verbosity: 0 });
+  const pdf = await task.promise;
+  try {
+    for (let number = 1; number <= pdf.numPages; number += 1) {
+      const [x0, y0, x1, y1] = (await pdf.getPage(number)).view;
+      assert.ok(Math.abs(x1 - x0 - 442.08) < 1 && Math.abs(y1 - y0 - 663.12) < 1, `page ${number} is ${x1 - x0} x ${y1 - y0} bp`);
+    }
+  } finally { await task.destroy(); }
 });
 
 /** A stub inference gateway: every scope turn gets `reply(requestBody)`, and each request body is recorded. */
