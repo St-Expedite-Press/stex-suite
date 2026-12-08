@@ -27,15 +27,18 @@ from conftest import PROTOCOL, local_client
 from fastapi.testclient import TestClient
 from referencing import Registry, Resource
 
-from stex.config import KnowledgeSettings, Settings
+from stex.config import ConfigurationError, KnowledgeSettings, Settings
 from stex.main import create_app
-from stex.platform.directory.errors import DirectoryError
-from stex.platform.directory.models import ProjectStoreDocument
-from stex.platform.directory.service import ProjectDirectory
-from stex.platform.directory.store import FILE_NAME, ProjectStore
+from stex.platform.projects.directory.errors import DirectoryError
+from stex.platform.projects.directory.models import ProjectStoreDocument
+from stex.platform.projects.directory.service import ProjectDirectory
+from stex.platform.projects.directory.store import FILE_NAME, ProjectStore
 
 SEED = PROTOCOL / "platform" / "fixtures" / "project-store.v1.seed.json"
 SECRET = "directory-test-secret-0123456789abcdef"
+IGOR_SECRET = "igor-directory-test-0123456789abcdef"
+KNOWLEDGE_SECRET = "knowledge-igor-test-0123456789abcdef"
+IGOR_TOKEN_HEADER = "x-stex-project-directory-token"
 PLATFORM = PROTOCOL / "platform"
 
 
@@ -307,7 +310,9 @@ def test_the_seed_and_the_models_agree_with_the_published_schemas() -> None:
     for project in seed["projects"]:
         validate("stex.platform.project.v1", project)
     assert (
-        ProjectStoreDocument.model_validate_json(SEED.read_bytes()).model_dump(mode="json", by_alias=True)
+        ProjectStoreDocument.model_validate_json(SEED.read_bytes()).model_dump(
+            mode="json", by_alias=True, exclude_none=True
+        )
         == seed
     )
     registry, loaded = schemas()
@@ -399,6 +404,119 @@ def test_local_mode_is_the_single_user_and_a_hosted_relay_is_refused(tmp_path: P
         assert api.get("/api/v1/directory/projects", headers=actor("ada")).json()["projects"] == []
         relayed = api.get("/api/v1/directory/projects", headers={"x-stex-knowledge-hosted": "1"})
         assert relayed.status_code == 503 and relayed.json()["code"] == "PROJECTS_MISCONFIGURED"
+
+
+def igor_client(tmp_path: Path) -> TestClient:
+    """Build a hosted platform with independently scoped read credentials and disposable data."""
+    settings = Settings.from_environment(
+        {
+            "STEX_PROJECTS_DATA_DIR": str(seeded(tmp_path)),
+            "STEX_PLATFORM_ACTOR_SECRET": SECRET,
+            "STEX_PROJECT_DIRECTORY_IGOR_SECRET": IGOR_SECRET,
+            "STEX_KNOWLEDGE_IGOR_SECRET": KNOWLEDGE_SECRET,
+            "STEX_KNOWLEDGE_HOSTED": "1",
+            "STEX_KNOWLEDGE_DATA_DIR": str(tmp_path / "knowledge"),
+        }
+    )
+    return local_client(create_app(settings))
+
+
+def igor_actor(name: str, token: str = IGOR_SECRET) -> dict[str, str]:
+    """Assert an authenticated Igor actor with the directory credential."""
+    return {"x-stex-actor": name, "x-stex-actor-role": "member", IGOR_TOKEN_HEADER: token}
+
+
+def test_igor_directory_access_uses_the_signed_in_actor(tmp_path: Path) -> None:
+    with igor_client(tmp_path) as api:
+        ada, byron = igor_actor("ada"), igor_actor("byron")
+        prefix = "/api/v1/directory"
+        listed = api.get(f"{prefix}/projects", headers=byron)
+        assert listed.status_code == 200 and listed.headers["cache-control"] == "no-store"
+        assert [project["id"] for project in listed.json()["projects"]] == [
+            "fletcher",
+            "harbour-2026",
+            "ledger",
+        ]
+        alias = api.get(f"{prefix}/resolve", params={"name": "the poems"}, headers=byron)
+        assert alias.status_code == 200 and alias.json()["project"]["id"] == "fletcher"
+        for headers, outcome in ((ada, "choice"), (byron, "exact")):
+            resolved = api.get(f"{prefix}/resolve", params={"name": "Harbour"}, headers=headers)
+            assert resolved.status_code == 200 and resolved.json()["outcome"] == outcome
+            validate("stex.platform.project-directory.v1", resolved.json())
+        hidden = api.get(f"{prefix}/projects/ledger", headers=ada)
+        unknown = api.get(f"{prefix}/projects/no-such-project", headers=ada)
+        owned = api.get(f"{prefix}/projects/ledger", headers=byron)
+        assert hidden.status_code == unknown.status_code == 404 and hidden.content == unknown.content
+        assert owned.status_code == 200 and owned.json()["project"]["id"] == "ledger"
+
+
+def test_an_invalid_igor_assertion_never_falls_back_to_another_identity(tmp_path: Path) -> None:
+    with igor_client(tmp_path) as api:
+        path = "/api/v1/directory/projects"
+        invalid = (
+            {IGOR_TOKEN_HEADER: IGOR_SECRET},
+            igor_actor("ada", token=""),
+            igor_actor("ada", token=SECRET),
+            igor_actor("ada", token=KNOWLEDGE_SECRET),
+            {**actor("ada"), IGOR_TOKEN_HEADER: "wrong"},
+            {**igor_actor("ada"), "x-stex-actor-role": "admin"},
+            {**igor_actor("ada"), "x-stex-actor": "invalid actor"},
+        )
+        for headers in invalid:
+            reply = api.get(path, headers=headers)
+            assert reply.status_code == 401 and reply.json()["code"] == "SIGN_IN_REQUIRED"
+        for header in (IGOR_TOKEN_HEADER, "x-stex-actor", "x-stex-actor-role"):
+            valid = igor_actor("ada")
+            reply = api.get(path, headers=[*valid.items(), (header, valid[header])])
+            assert reply.status_code == 401 and reply.json()["code"] == "SIGN_IN_REQUIRED"
+        assert api.get(path, headers=actor("ada")).status_code == 200
+
+
+def test_igor_directory_credential_cannot_authorize_workspaces_or_knowledge(tmp_path: Path) -> None:
+    with igor_client(tmp_path) as api:
+        headers = igor_actor("ada")
+        workspace = api.get("/api/v1/workspaces/widgets", headers=headers)
+        assert workspace.status_code == 401 and workspace.json()["code"] == "SIGN_IN_REQUIRED"
+        knowledge = api.post("/api/knowledge/v1/contributions/resolve", headers=headers, json={})
+        assert knowledge.status_code == 401 and knowledge.json()["code"] == "SIGN_IN_REQUIRED"
+        knowledge_headers = {**headers, "x-stex-knowledge-token": KNOWLEDGE_SECRET}
+        del knowledge_headers[IGOR_TOKEN_HEADER]
+        directory = api.get("/api/v1/directory/projects", headers=knowledge_headers)
+        assert directory.status_code == 401 and directory.json()["code"] == "SIGN_IN_REQUIRED"
+        # The Igor credential is read-only: creating a project with it is refused, and writes nothing.
+        created = api.post("/api/v1/directory/projects", headers=headers, json={})
+        assert created.status_code == 401 and created.json()["code"] == "SIGN_IN_REQUIRED"
+
+
+def test_igor_assertion_is_refused_by_a_local_or_unconfigured_directory(tmp_path: Path) -> None:
+    for label, secret in (("local", None), ("hosted", SECRET)):
+        scratch = tmp_path / label
+        scratch.mkdir()
+        with client(scratch, secret=secret) as api:
+            refused = api.get("/api/v1/directory/projects", headers=igor_actor("ada"))
+            assert refused.status_code == 401 and refused.json()["code"] == "SIGN_IN_REQUIRED"
+
+
+@pytest.mark.parametrize(
+    "actor_secret, igor_secret, expected_error",
+    [
+        ("", IGOR_SECRET, "requires STEX_PLATFORM_ACTOR_SECRET"),
+        (SECRET, "short", "must be at least 32 characters"),
+        (SECRET, SECRET, "must differ"),
+        (SECRET, KNOWLEDGE_SECRET, "must differ"),
+    ],
+)
+def test_igor_directory_credential_must_be_separate_and_hosted(
+    actor_secret: str, igor_secret: str, expected_error: str
+) -> None:
+    with pytest.raises(ConfigurationError, match=expected_error):
+        Settings.from_environment(
+            {
+                "STEX_PLATFORM_ACTOR_SECRET": actor_secret,
+                "STEX_PROJECT_DIRECTORY_IGOR_SECRET": igor_secret,
+                "STEX_KNOWLEDGE_IGOR_SECRET": KNOWLEDGE_SECRET,
+            }
+        )
 
 
 def test_environment_selects_the_projects_directory(tmp_path: Path) -> None:

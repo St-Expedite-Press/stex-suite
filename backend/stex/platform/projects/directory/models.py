@@ -18,6 +18,10 @@ from pydantic.alias_generators import to_camel
 RECORD_SCHEMA: Literal["stex.platform.project.v1"] = "stex.platform.project.v1"
 STORE_SCHEMA: Literal["stex.platform.project-store.v1"] = "stex.platform.project-store.v1"
 DIRECTORY_SCHEMA: Literal["stex.platform.project-directory.v1"] = "stex.platform.project-directory.v1"
+CREATE_SCHEMA: Literal["stex.platform.project-create.v1"] = "stex.platform.project-create.v1"
+# A lowercase UUID: the id of the confirmed Igor decision that created the project.
+DECISION_ID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+DIGEST = r"^[0-9a-f]{64}$"
 REFERENCE_PREFIX = "stex://suite/project/"
 PROJECT_ID = r"^[a-z0-9][a-z0-9-]{0,63}$"
 ACTOR_ID = r"^[\x21-\x7e]{1,128}$"
@@ -61,6 +65,13 @@ class Resource(_Record):
     kind: str = Field(pattern=RESOURCE_KIND)
 
 
+class Creation(_Record):
+    """How a project was created: the confirmed decision and a digest of the request that used it."""
+
+    decision_id: str = Field(pattern=DECISION_ID)
+    request_digest: str = Field(pattern=DIGEST)
+
+
 class ProjectRecord(_Record):
     """One stored ``stex.platform.project.v1`` record."""
 
@@ -75,6 +86,8 @@ class ProjectRecord(_Record):
     revision: int = Field(ge=1)
     created_at: str
     updated_at: str
+    # Absent for records that predate creation through the API (for example the seed).
+    creation: Creation | None = None
 
     @field_validator("title")
     @classmethod
@@ -123,7 +136,7 @@ class ProjectRecord(_Record):
 
 
 class ProjectStoreDocument(_Record):
-    """The stored document: every project, with unique ids."""
+    """The stored document: unique ids, and at most one project per owner and decision."""
 
     schema_version: Literal["stex.platform.project-store.v1"]
     projects: tuple[ProjectRecord, ...] = Field(max_length=MAX_PROJECTS)
@@ -134,6 +147,11 @@ class ProjectStoreDocument(_Record):
         ids = [project.id for project in self.projects]
         if len(set(ids)) != len(ids):
             raise ValueError("project ids are unique")
+        decisions = [
+            (project.owner, project.creation.decision_id) for project in self.projects if project.creation
+        ]
+        if len(set(decisions)) != len(decisions):
+            raise ValueError("one decision creates at most one project per owner")
         return self
 
 
@@ -180,6 +198,37 @@ class ProjectReply(_Reply):
 
     schema_version: Literal["stex.platform.project-directory.v1"] = Field(default=DIRECTORY_SCHEMA)
     project: ProjectView
+
+
+class CreateProject(_Record):
+    """``stex.platform.project-create.v1``: what the person confirmed. The owner is never in the body."""
+
+    schema_version: Literal["stex.platform.project-create.v1"]
+    decision_id: str = Field(pattern=DECISION_ID)
+    title: str
+    aliases: tuple[str, ...] = Field(default=(), max_length=16)
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, value: str) -> str:
+        """The title is a valid name."""
+        return valid_name(value)
+
+    @field_validator("aliases")
+    @classmethod
+    def _aliases(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        """Each alias is a valid name, and none repeats."""
+        if len(set(value)) != len(value):
+            raise ValueError("aliases are unique")
+        return tuple(valid_name(alias) for alias in value)
+
+
+class ProjectCreated(_Reply):
+    """A created project, or the one an identical retry already created (``replayed``)."""
+
+    schema_version: Literal["stex.platform.project-directory.v1"] = Field(default=DIRECTORY_SCHEMA)
+    project: ProjectView
+    replayed: bool
 
 
 class Matched(_Reply):

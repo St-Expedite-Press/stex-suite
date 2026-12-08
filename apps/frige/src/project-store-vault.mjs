@@ -11,18 +11,19 @@
  * pure rules live in `editorial-sessions.mjs`.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { access, copyFile, mkdir, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { access, copyFile, lstat, mkdir, open, readFile, readdir, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { renameWithRetry, writeAtomic } from './project-store.mjs';
 import { parseManuscript } from './document/parser.mjs';
-import { designHash, normalizeDesign, resolveLayout, validateDesign } from './design-settings.mjs';
+import { designHash, designOverrides, normalizeDesign, resolveLayout, validateDesign, BOOK_LAYOUT_KEYS } from './design-settings.mjs';
 import { EditorialJournal, editorialPath } from './editorial-journal.mjs';
 import { readAttachmentManifest } from './attachment-manifest.mjs';
 import { LOCAL_ACTOR } from './actor.mjs';
 import { GrantStore } from './grants.mjs';
 import { CLOSED_LIFECYCLES, MAIN_CONVERSATION, MAX_CONVERSATIONS, MAX_LIST_ITEMS, MAX_REVISIONS, RESUMING_LIFECYCLES, clipItem, isConversationId, latestRevision, newEntry, normalizeIndex, selectSessionSummaries, sessionError, transition, validateReason, validateSummary, validateTitle } from './editorial-sessions.mjs';
+import { IMPORT_CHANGE, appendToProgramme, chooseFiles, importDigest, importError, lineCount, outlineOf, planPieces } from './manuscript-import.mjs';
 import { CONTRACT_SCHEMA_VERSION, LAYOUT_CHANGE, applyEdits, assertApproved, requireActor, buildChange, changedOnlyWithin, buildContract, conflictsWith, hasPending, isContractId, isContractRecord, proofFor, proofStrength, sameTextIgnoringLineEndings, summarizeContract, supersede } from './change-contract.mjs';
 
 const MAX_SOURCE = 400_000;
@@ -38,8 +39,12 @@ const OUTLINE_BUDGET = 20_000;
 /** Most accepted contracts offered with a turn as approved context. */
 const MAX_APPROVED_CONTRACTS = 8;
 const SCOPE_SOURCE_BUDGET = 60_000;
+// The inference service reads at most 80 offered sources (and 80 withheld titles) per turn.
+const SCOPE_SOURCE_LIMIT = 80;
 const NODE_ID = /^[a-z][a-z0-9-]{5,80}$/;
 /** Computes the exact source revision digest. */
+/** A text change replaces one piece; layout and import changes have their own acceptance and rollback. */
+const isTextChange = (change) => change.kind !== LAYOUT_CHANGE && change.kind !== IMPORT_CHANGE;
 
 export const sourceHash = (value) => createHash('sha256').update(value, 'utf8').digest('hex');
 
@@ -52,6 +57,19 @@ export const sourceHash = (value) => createHash('sha256').update(value, 'utf8').
  */
 const textIntact = (change) => typeof change.before === 'string' && typeof change.source === 'string'
   && sourceHash(change.before) === change.baseHash && sourceHash(change.source) === change.afterHash;
+/** Whether a stored import still matches every hash its Apply is bound to (H2.5): the Programme before and after, each piece, and the plan digest. */
+const importIntact = (change) => typeof change.programme?.before === 'string' && typeof change.programme?.source === 'string'
+  && sourceHash(change.programme.before) === change.baseHash && sourceHash(change.programme.source) === change.afterHash
+  && Array.isArray(change.files) && change.files.every((file) => typeof file.source === 'string' && sourceHash(file.source) === file.hash)
+  && importDigest(change) === change.contentHash;
+
+function editExcerpts(before, after) {
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  const contextStart = Math.max(0, start - 320);
+  const excerpt = (source) => source.slice(contextStart, contextStart + 1600).toWellFormed();
+  return { before: excerpt(before), after: excerpt(after) };
+}
 /**
  * The receipt of a committed piece-history restore (H2.4), read from its journal revision.
  * @param {string} nodeId
@@ -138,6 +156,8 @@ const OPENER_KINDS = ['front-matter', 'section-note', 'cycle-note'];
  * @returns {{ level: 'section' | 'node', field: 'sections' | 'nodes', key: string, nodeId: string | null, sectionKey: string | null, section: object | undefined, pieces: string[] } | null}
  */
 function layoutTargetOf(graph, scope) {
+  // The book's own settings: a book conversation may propose them, as the Design panel sets them.
+  if (scope.kind === 'book') return { level: 'book', field: null, key: 'book', nodeId: null, sectionKey: null, section: null, pieces: graph.readingOrder.slice() };
   if (scope.kind === 'node' && graph.readingOrder.includes(scope.id)) {
     const section = graph.book.sections.find((entry) => entry.nodeIds.includes(scope.id));
     return { level: 'node', field: 'nodes', key: scope.id, nodeId: scope.id, sectionKey: section?.folder || null, section, pieces: [scope.id] };
@@ -574,8 +594,15 @@ export class ProjectStore {
     const at = new Date().toISOString();
     // Without a usable list, every pending text change of the contract is checked.
     const listed = Array.isArray(record.applying.nodeIds) ? record.applying.nodeIds
-      : record.changes.filter((entry) => entry.kind !== LAYOUT_CHANGE && entry.status === 'pending').map((entry) => entry.nodeId);
-    const pending = listed.map((id) => record.changes.find((entry) => entry.kind !== LAYOUT_CHANGE && entry.nodeId === id && entry.status === 'pending')).filter(Boolean);
+      : record.changes.filter((entry) => isTextChange(entry) && entry.status === 'pending').map((entry) => entry.nodeId);
+    const pending = listed.map((id) => record.changes.find((entry) => isTextChange(entry) && entry.nodeId === id && entry.status === 'pending')).filter(Boolean);
+    // An interrupted import leaves some of its new files and perhaps the extended Programme: take both back.
+    const imports = record.changes.filter((entry) => entry.kind === IMPORT_CHANGE && entry.status === 'pending');
+    for (const change of imports) {
+      await this.#removeImported(change);
+      await this.#restoreProgramme(change);
+    }
+    if (imports.length) await this.refreshGraph();
     // Read every piece before writing any, so an unreadable piece changes nothing.
     const held = [];
     for (const change of pending) held.push((await this.#nodeOrMissing(change.nodeId))?.hash ?? null);
@@ -588,6 +615,11 @@ export class ProjectStore {
       change.error = restored
         ? 'The acceptance was interrupted before it finished; this piece was restored to its earlier text. Ask for the change again and apply the new proposal.'
         : 'The acceptance was interrupted before it finished; this piece does not hold the proposed text, so it was left as it is. Ask for the change again and apply the new proposal.';
+      outcomes.push(change);
+    }
+    for (const change of imports) {
+      change.status = 'failed'; change.decidedAt = at;
+      change.error = 'The import was interrupted before it finished; the pieces it had created were removed and the Programme restored. Import again to apply it.';
       outcomes.push(change);
     }
     delete record.applying;
@@ -901,6 +933,43 @@ export class ProjectStore {
       const journal = await this.#editorialState();
       const current = await this.#readWritableSource(id, { editorial: true });
       return this.editorial.decision(journal, current, payload);
+    });
+  }
+
+  /** Link the admitted author's confirmation to the accepted contract and exact source revision. */
+  confirmAppliedEdit(id, payload, actor) {
+    return this.exclusive(async () => {
+      const journal = await this.#editorialState();
+      const current = await this.#readWritableSource(id, { editorial: true });
+      const contract = await this.contract(payload.contractId);
+      const change = contract?.changes.find((entry) => entry.nodeId === id && entry.kind !== LAYOUT_CHANGE);
+      if (change?.status !== 'accepted' || !textIntact(change) || change.decidedBy?.via !== 'author' ||
+          change.decidedBy.actor !== actor || change.afterHash !== current.hash) {
+        throw Object.assign(new Error('The applied change is unavailable at this revision.'), { code: 'APPLIED_EDIT_NOT_FOUND', status: 404 });
+      }
+      return this.editorial.decision(journal, current, payload, { actor, contractId: contract.id });
+    });
+  }
+
+  /** Return the latest intact evidence explicitly confirmed by this actor, without creating a revision. */
+  latestConfirmedEdit(actor) {
+    return this.exclusive(async () => {
+      const journal = await this.#editorialState();
+      const candidates = Object.entries(journal.pieces).flatMap(([nodeId, piece]) => piece.decisions
+        .filter((decision) => decision.contractId && decision.provenance.actor === actor)
+        .map((decision) => ({ nodeId, decision })));
+      candidates.sort((left, right) => right.decision.at.localeCompare(left.decision.at));
+      for (const { nodeId, decision } of candidates) {
+        const contract = await this.contract(decision.contractId);
+        const change = contract?.changes.find((entry) => entry.nodeId === nodeId && entry.kind !== LAYOUT_CHANGE);
+        if (!change || !['accepted', 'reverted'].includes(change.status) || change.decidedBy?.actor !== actor || !textIntact(change)) continue;
+        const revision = await this.editorial.revision(journal, nodeId, decision.revisionId);
+        if (revision.hash !== change.afterHash || sourceHash(revision.source) !== revision.hash) continue;
+        return { decisionId: decision.id, contractId: contract.id, nodeId, revisionId: revision.id, revisionHash: revision.hash,
+          beforeHash: change.baseHash, citation: `stex://frige/revision/${revision.id}`, at: decision.at, reason: decision.reason,
+          title: String(change.title || '').slice(0, 256).toWellFormed(), ...editExcerpts(change.before, revision.source) };
+      }
+      return null;
     });
   }
   /**
@@ -1271,7 +1340,7 @@ export class ProjectStore {
       for (const nodeId of pieces) {
         const title = graph.nodes.find((node) => node.id === nodeId)?.title ?? nodeId;
         for (const decision of journal?.pieces?.[nodeId]?.decisions ?? []) {
-          if (decision.at >= opened) editorial.push({ at: decision.at, line: clipItem(`Editorial decision on “${title}”: ${decision.reason}`) });
+          if (!decision.contractId && decision.at >= opened) editorial.push({ at: decision.at, line: clipItem(`Editorial decision on “${title}”: ${decision.reason}`) });
         }
       }
       editorial.sort((left, right) => left.at.localeCompare(right.at));
@@ -1420,16 +1489,19 @@ export class ProjectStore {
   releaseAnswer(reservation) { this.answering.delete(reservation.key); }
   /** Records the answer to a reviewed prompt. */
   async recordAnswer(scopeId, promptId, values, conversationId = MAIN_CONVERSATION) { return this.commitAnswer(await this.reserveAnswer(scopeId, promptId, values, conversationId)); }
-  // What the director is shown for a scope: the book offers its table of contents,
-  // a section or page each of its nodes, within a size budget.
+  // What the director is shown for a scope: the book offers its table of contents and then every
+  // piece in reading order, so a book conversation can read the book; a section or page offers each
+  // of its nodes. All within the size budget and the inference service's 80-source bound: whatever
+  // does not fit is listed as withheld, by title, never dropped silently.
   /** Builds the bounded source and design context for a turn. */
   async scopeContext(scopeId) {
     const graph = await this.graph({ refresh: true }); const scope = scopeFromGraph(graph, scopeId === 'book' ? 'book' : this.nodePath(scopeId));
-    const ids = scope.kind === 'book' ? [graph.book.tableOfContentsNodeId].filter(Boolean) : scope.nodeIds;
+    const contents = graph.book.tableOfContentsNodeId;
+    const ids = scope.kind === 'book' ? [contents, ...graph.readingOrder.filter((id) => id !== contents)].filter(Boolean) : scope.nodeIds;
     const sources = []; const withheld = []; let budget = SCOPE_SOURCE_BUDGET;
     for (const id of ids) {
       const node = await this.node(id);
-      if (node.source.length > budget) { withheld.push({ nodeId: node.id, title: node.title }); continue; }
+      if (node.source.length > budget || sources.length >= SCOPE_SOURCE_LIMIT) { withheld.push({ nodeId: node.id, title: node.title }); continue; }
       budget -= node.source.length;
       sources.push({ nodeId: node.id, relativePath: node.relativePath, title: node.title, kind: node.kind, hash: node.hash, source: node.source });
     }
@@ -1765,8 +1837,9 @@ export class ProjectStore {
   async #layoutChange(scope, proposal) {
     const graph = await this.graph({ refresh: true });
     const target = layoutTargetOf(graph, scope);
-    if (!target) return { reason: 'A layout change applies to a section or a piece in the table of contents; the whole book’s settings are changed in the Design panel.' };
+    if (!target) return { reason: 'A layout change applies to the book, a section or a piece in the table of contents.' };
     if (!proposal || typeof proposal !== 'object') return { reason: 'The proposed layout change is invalid.' };
+    if (target.level === 'book') return this.#bookLayoutChange(scope, target, proposal);
 
     const current = await this.design();
     /** Checks whether the object itself supplies the requested key. */
@@ -1804,6 +1877,50 @@ export class ProjectStore {
   }
 
   /**
+   * A book-level layout change from a book conversation: some of the book's own settings
+   * (`BOOK_LAYOUT_KEYS`, validated exactly as the Design panel validates them). A `null` value
+   * returns that setting to the house. Margins and leading the book never saved follow the
+   * house for a new trim or body size, as they would in the Design panel. `before` and `after`
+   * hold every book-level setting, so Apply and Undo replace them as a whole and are bound to
+   * the whole profile's hash (D-038). Section and piece overrides are kept.
+   *
+   * @returns {Promise<{ change?: import('./change-contract.mjs').LayoutChange, reason?: string }>}
+   */
+  async #bookLayoutChange(scope, target, proposal) {
+    if (proposal.clear) return { reason: 'A book layout change sets values; the book has no override to clear.' };
+    const set = proposal.set;
+    if (!set || typeof set !== 'object' || Array.isArray(set) || !Object.keys(set).length) return { reason: 'The proposed book layout change is invalid.' };
+    for (const key of Object.keys(set)) {
+      if (['__proto__', 'constructor', 'prototype'].includes(key)) return { reason: 'The proposed book layout change is invalid.' };
+      if (!BOOK_LAYOUT_KEYS.includes(key)) return { reason: `“${String(key).slice(0, 40)}” is not a book setting a conversation may change.` };
+    }
+    const current = await this.design();
+    const stored = (await this.rawDesign()) || {};
+    const bookOf = (design) => Object.fromEntries(Object.entries(design).filter(([key]) => key !== 'sections' && key !== 'nodes'));
+    const next = bookOf(current);
+    // Values the book never saved are re-derived by the house from the trim and size in force.
+    if (!Object.hasOwn(stored, 'margins') && !Object.hasOwn(set, 'margins')) delete next.margins;
+    if (!Object.hasOwn(stored, 'leading') && !Object.hasOwn(set, 'leading')) delete next.leading;
+    for (const [key, value] of Object.entries(set)) {
+      if (value === null) delete next[key];
+      else if (key === 'margins' && value && typeof value === 'object' && !Array.isArray(value)) next.margins = { ...(current.margins || {}), ...value };
+      else next[key] = value;
+    }
+    const { design, errors } = validateDesign({ ...next, ...(current.sections ? { sections: current.sections } : {}), ...(current.nodes ? { nodes: current.nodes } : {}) });
+    if (!design) return { reason: `The proposed book layout change is not valid: ${errors.join(' ')}`.slice(0, 1000) };
+    if (designHash(design) === designHash(current)) return { reason: 'The proposed book layout change would change nothing.' };
+    return {
+      change: {
+        kind: LAYOUT_CHANGE, level: 'book', target: 'book', nodeId: null,
+        title: `Book design · ${scope.title}`, before: bookOf(current), after: bookOf(design),
+        baseHash: designHash(current), afterHash: designHash(design),
+        pieces: target.pieces, inherited: null,
+        summary: String(proposal.summary || '').slice(0, 500), status: 'pending',
+      },
+    };
+  }
+
+  /**
    * Writes one target's override, only if the profile still has the expected
    * hash. Runs inside the store lock (from a decision or a rollback).
    *
@@ -1818,6 +1935,23 @@ export class ProjectStore {
   async #writeLayout(change, override, expectedHash, { requireTarget = false, resultHash = null } = {}) {
     const current = await this.design();
     if (designHash(current) !== expectedHash) throw codedError('The publication profile changed after this suggestion, so it was not applied.', 'STALE_SOURCE');
+    if (change.level === 'book') {
+      // The book's own settings are replaced as a whole (`override` is every book-level setting); overrides stay.
+      const { design, errors } = validateDesign({ ...override, ...(current.sections ? { sections: current.sections } : {}), ...(current.nodes ? { nodes: current.nodes } : {}) });
+      if (!design) throw codedError(errors.join(' '), 'INVALID_DESIGN');
+      if (resultHash && designHash(design) !== resultHash) throw integrityError(change);
+      const stored = (await this.rawDesign()) || {};
+      const overrides = { ...(stored.sections ? { sections: stored.sections } : {}), ...(stored.nodes ? { nodes: stored.nodes } : {}) };
+      const bookOnly = (raw) => Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'sections' && key !== 'nodes'));
+      // An undo writes back the stored profile its Apply replaced, so settings the book had left to the house
+      // follow the house again; it is used only while it still produces the hash the undo is bound to.
+      const undoing = expectedHash === change.afterHash && resultHash === change.baseHash;
+      const restored = undoing && change.storedBefore && typeof change.storedBefore === 'object' ? { ...change.storedBefore, ...overrides } : null;
+      const raw = restored && designHash(normalizeDesign(restored)) === designHash(design) ? restored : designOverrides(design, stored);
+      if (!undoing) change.storedBefore = bookOnly(stored);
+      await writeAtomic(path.join(this.stateDirectory, 'design.json'), `${JSON.stringify(raw, null, 2)}\n`);
+      return;
+    }
     if (requireTarget) {
       const graph = await this.graph({ refresh: true });
       const present = change.level === 'node' ? graph.readingOrder.includes(change.target) : graph.book.sections.some((section) => section.folder === change.target);
@@ -1830,7 +1964,7 @@ export class ProjectStore {
     if (!design) throw codedError(errors.join(' '), 'INVALID_DESIGN');
     // The profile about to be written must be exactly the one the approval named (D-038).
     if (resultHash && designHash(design) !== resultHash) throw integrityError(change);
-    await writeAtomic(path.join(this.stateDirectory, 'design.json'), `${JSON.stringify(design, null, 2)}\n`);
+    await writeAtomic(path.join(this.stateDirectory, 'design.json'), `${JSON.stringify(designOverrides(design, await this.rawDesign()), null, 2)}\n`);
   }
 
   /**
@@ -1907,7 +2041,11 @@ export class ProjectStore {
     try {
       const at = new Date().toISOString();
       if (decision === 'reject') for (const change of targets) { change.decidedAt = at; change.status = 'rejected'; }
-      else if (targets[0].kind === LAYOUT_CHANGE) {
+      else if (targets[0].kind === IMPORT_CHANGE) {
+        if (!importIntact(targets[0])) throw integrityError(targets[0]);
+        await this.#loadEditorial();
+        decided = await this.#acceptImport(record, targets, at, decidedBy, { current: true });
+      } else if (targets[0].kind === LAYOUT_CHANGE) {
         // A layout contract holds one change.
         const [change] = targets; change.decidedAt = at;
         try { await this.#writeLayout(change, change.after, change.baseHash, { requireTarget: true, resultHash: change.afterHash }); change.status = 'accepted'; change.decidedBy = decidedBy; }
@@ -2037,6 +2175,309 @@ export class ProjectStore {
     return targets;
   }
 
+  // ---------------------------------------------------------------------------
+  // Importing pieces from a converted upload (D-036)
+  //
+  // A split plan names where each piece starts; Frige copies each span of the
+  // conversion verbatim into a new manuscript file and appends the files to the
+  // Programme. The result is one contract with a single `import-pieces` change,
+  // accepted and rolled back as a whole. Pure rules live in `manuscript-import.mjs`.
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Reads the exact converted text of an upload that has been converted and not rejected.
+   *
+   * @param {string} id  Attachment id (16 hex digits).
+   * @returns {Promise<{ entry: Record<string, any>, text: string, hash: string }>}
+   * @throws `ATTACHMENT_NOT_FOUND`, `ATTACHMENT_NOT_CONVERTED`.
+   */
+  async attachmentDocument(id) {
+    if (typeof id !== 'string' || !/^[a-f0-9]{16}$/.test(id)) throw importError('ATTACHMENT_NOT_FOUND', 'No such upload in this book.');
+    const entry = (await readAttachmentManifest(this.root)).find((candidate) => candidate.id === id);
+    if (!entry) throw importError('ATTACHMENT_NOT_FOUND', 'No such upload in this book.');
+    if (entry.extraction !== `extractions/${id}.txt` || !['pending-review', 'approved'].includes(entry.contextState)) throw importError('ATTACHMENT_NOT_CONVERTED', 'This upload has no converted text to import. Convert it first.');
+    const file = path.join(this.stateDirectory, entry.extraction);
+    try {
+      if (!(await editorialPath(this.root, file, { optional: true }))) throw new Error('absent');
+      const bytes = await readFile(file);
+      if (!bytes.length || bytes.length > 600_000) throw new Error('size');
+      // `ignoreBOM` keeps a leading byte-order mark as text, so a piece's bytes are the conversion's own.
+      const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+      return { entry, text, hash: sourceHash(text) };
+    } catch { throw importError('ATTACHMENT_NOT_CONVERTED', 'The converted text of this upload cannot be read.'); }
+  }
+
+  /**
+   * Likely piece openings of one converted upload, for the author's import dialog.
+   *
+   * @param {string} id
+   * @returns {Promise<{ id: string, name: string, chars: number, outline: Array<{ text: string, offset: number }> }>}
+   */
+  async attachmentOutline(id) {
+    const { entry, text } = await this.attachmentDocument(id);
+    return { id, name: String(entry.name || id).slice(0, 200), chars: text.length, outline: outlineOf(text) };
+  }
+
+  /**
+   * Outlines of the uploads whose text the author approved as context, newest approval
+   * first, at most ten. Only these go to the model: approval is the author's consent to
+   * use that revision of the text as context, and an outline is made of its lines.
+   *
+   * @returns {Promise<Array<{ id: string, name: string, chars: number, outline: Array<{ text: string, offset: number }> }>>}
+   *   Empty when the manifest cannot be read.
+   */
+  async approvedAttachmentOutlines() {
+    try {
+      const approved = (await readAttachmentManifest(this.root)).filter((entry) => entry?.contextState === 'approved' && typeof entry.approvalHash === 'string')
+        .sort((left, right) => String(right.reviewedAt ?? '').localeCompare(String(left.reviewedAt ?? '')));
+      const outlines = [];
+      for (const entry of approved.slice(0, 32)) {
+        const excerpt = await this.attachmentExcerpt(entry);
+        if (excerpt?.hash !== entry.approvalHash) continue;
+        outlines.push(await this.attachmentOutline(entry.id));
+        if (outlines.length === 10) break;
+      }
+      return outlines;
+    } catch { return []; }
+  }
+
+  /**
+   * Plans an import against the manuscript as it is now and builds its one change.
+   * Reads only; nothing is written.
+   *
+   * @param {string} attachment  Attachment id.
+   * @param {unknown} pieces  Untrusted plan (see `planPieces`).
+   * @returns {Promise<object>}  An `import-pieces` change with status `pending`.
+   * @throws The plan's refusal codes, `PIECE_EXISTS`, `PATH_UNSAFE`.
+   */
+  async #planImport(attachment, pieces) {
+    const document = await this.attachmentDocument(attachment);
+    const plan = planPieces(document.text, pieces);
+    const relativePaths = chooseFiles(plan, await markdownFiles(this.manuscriptDirectory));
+    const programmeFile = this.sourcePath('Programme.md');
+    const programmeBytes = await readFile(programmeFile);
+    const before = programmeBytes.toString('utf8');
+    if (!Buffer.from(before, 'utf8').equals(programmeBytes)) throw codedError('The Programme is not valid UTF-8 text, so Frige will not rewrite it.', 'SOURCE_NOT_UTF8');
+    const files = plan.map((piece, index) => ({ title: piece.title, section: piece.section, relativePath: relativePaths[index], hash: sourceHash(piece.source), lines: lineCount(piece.source), source: piece.source }));
+    // Every target is confined to the manuscript, and an existing section folder must be a real folder.
+    for (const folder of new Set(files.map((file) => path.posix.dirname(file.relativePath)))) {
+      const info = await lstat(this.sourcePath(folder)).catch((error) => { if (error.code === 'ENOENT') return null; throw error; });
+      if (info && (info.isSymbolicLink() || !info.isDirectory())) throw importError('PATH_UNSAFE', `“${folder}” is not an ordinary folder, so nothing was imported.`);
+    }
+    for (const file of files) this.sourcePath(file.relativePath);
+    const after = appendToProgramme(before, files);
+    const total = files.reduce((sum, file) => sum + file.lines, 0);
+    const planned = {
+      kind: IMPORT_CHANGE, nodeId: null, title: `Add ${files.length} piece${files.length === 1 ? '' : 's'} from “${String(document.entry.name).slice(0, 80)}”`,
+      attachmentId: attachment, attachmentName: String(document.entry.name).slice(0, 200), sourceHash: document.hash,
+      files, programme: { relativePath: 'Programme.md', before, source: after },
+      baseHash: sourceHash(before), afterHash: sourceHash(after),
+      summary: `Adds ${files.length} piece${files.length === 1 ? '' : 's'} to the manuscript and the Programme.`,
+      lines: { before: 0, after: total, added: total, removed: 0 }, createdDirectories: [], status: 'pending',
+    };
+    // What the author's Apply binds to besides the Programme: the exact pieces (H2.5).
+    planned.contentHash = importDigest(planned);
+    return planned;
+  }
+
+  /**
+   * Creates an import contract, always pending for the author to decide (D-036 under D-038, H2.5).
+   *
+   * The contract becomes the scope's current proposal, and an undecided earlier proposal of the
+   * scope is superseded (as for any proposal). Nothing is written to the manuscript: the pieces
+   * are added only by the author's Apply through `decideChanges`, bound to the plan's Programme
+   * hashes and `contentHash`. Nothing is stored unless the whole plan is valid.
+   *
+   * @param {{ attachment: string, pieces: unknown, commentary?: string }} input
+   * @param {{
+   *   scopeId?: string,
+   *   provenance?: import('./change-contract.mjs').ContractProvenance,
+   * }} [options]
+   * @returns {Promise<{ record: import('./change-contract.mjs').ChangeContract, replayed: boolean }>}
+   *   `replayed` when the idempotency key was already used for the same plan.
+   * @throws `IDEMPOTENCY_CONFLICT` when the key was used for another plan; the plan's refusal codes.
+   */
+  importPieces(input, options = {}) { return this.exclusive(() => this.#importPieces(input, options)); }
+
+  /** Plans and stores one import as a pending contract, under the store lock. */
+  async #importPieces({ attachment, pieces, commentary = '' }, { scopeId = 'book', provenance = {} } = {}) {
+    await this.#settleLegacyWrites();
+    await this.#loadEditorial();
+    const journal = await this.#journal();
+    if (provenance.idempotency) {
+      const earlier = journal.find((record) => record.idempotency?.key === provenance.idempotency.key);
+      if (earlier) {
+        if (earlier.idempotency.digest !== provenance.idempotency.digest) throw codedError('This idempotency key was used for a different import.', 'IDEMPOTENCY_CONFLICT');
+        return { record: earlier, replayed: true };
+      }
+    }
+    const change = await this.#planImport(attachment, pieces);
+    const scope = await this.scope(scopeId);
+    const id = randomUUID();
+    const createdAt = new Date().toISOString();
+    const aliases = ProjectStore.aliasesOf(scope);
+    {
+      // Undecided earlier proposals of this scope are replaced, exactly as a new text proposal replaces them.
+      const earlier = new Map(journal.filter((record) => aliases.includes(record.scopeId) && hasPending(record)).map((record) => [record.id, record]));
+      const current = await this.changeSet(scopeId);
+      if (hasPending(current) && !earlier.has(current.id)) earlier.set(current.id, current);
+      for (const prior of earlier.values()) {
+        if (prior.applying) await this.#settleInterrupted(prior);
+        const replaced = supersede(prior, id, createdAt);
+        await this.#saveContract(prior);
+        await this.appendTurn(scopeId, { role: 'system', kind: 'changes-decided', changeSetId: prior.id, decisions: replaced.map(decisionOf) }, prior.conversationId);
+      }
+    }
+    const record = buildContract({ id, createdAt, scope, commentary, changes: [change], dropped: [], offered: [], provenance, conflicts: conflictsWith(journal, [change], aliases) });
+    // Every import is a proposal (D-038, H2.5): only the author's Apply, bound to its plan digest, adds the pieces.
+    await this.#saveContract(record, { current: true });
+    return { record, replayed: false };
+  }
+
+  /**
+   * Accepts an import all-or-nothing. Runs inside the store lock.
+   *
+   * Every target file is created with `wx` (never over an existing file) after the Programme's
+   * base hash and the files' absence are checked. An `applying` record is saved first, so a
+   * stopped process is settled by `#settleInterrupted`. If any step fails, the files written
+   * are removed (only while they still hold the bytes written) and the Programme is restored,
+   * and the change is `failed`; a stale base is `stale` and writes nothing. Each piece is
+   * journaled in the editorial history as a first save by the approving author (a baseline of the
+   * empty file, then the save).
+   *
+   * @param {import('./change-contract.mjs').ChangeContract} record  Mutated in place; the caller saves it.
+   * @param {object[]} targets  Exactly one pending import change.
+   * @param {string} at  ISO timestamp.
+   * @param {{ actor: string, via: 'author' }} decidedBy  The author's Apply (D-038).
+   * @param {{ current: boolean }} options  Whether the contract is its scope's current proposal (its pointer is then kept).
+   * @returns {Promise<object[]>}  The change, with its outcome.
+   */
+  async #acceptImport(record, targets, at, decidedBy, { current }) {
+    const [change] = targets;
+    change.decidedAt = at;
+    /** Records a refusal that wrote nothing. */
+    const refuse = (status, error) => { change.status = status; change.error = error; return targets; };
+    let held;
+    try { held = await readFile(this.sourcePath(change.programme.relativePath), 'utf8'); }
+    catch (error) { return refuse('failed', `The Programme could not be read: ${error.message}`); }
+    if (sourceHash(held) !== change.baseHash) return refuse('stale', 'The Programme changed after the import was proposed, so nothing was added. Propose it again.');
+    for (const file of change.files) {
+      if (await exists(this.sourcePath(file.relativePath))) return refuse('stale', `“${file.relativePath}” now exists, so nothing was added.`);
+    }
+
+    this.#legacyRecoveryNeeded = true;
+    record.applying = { startedAt: at, nodeIds: [] };
+    try { await this.#saveContract(record, { current }); }
+    catch (error) {
+      delete record.applying;
+      await this.#saveContract(record, { current: false }).catch(() => {});
+      throw error;
+    }
+
+    const journal = await this.#loadEditorial();
+    // Each new piece's first revision is the author's Apply (D-038).
+    const provenance = { role: 'author', actor: decidedBy.actor };
+    let failure = null;
+    const createdDirectories = [];
+    try {
+      for (const file of change.files) {
+        const target = this.sourcePath(file.relativePath);
+        const folder = path.dirname(target);
+        const info = await lstat(folder).catch((error) => { if (error.code === 'ENOENT') return null; throw error; });
+        if (info && (info.isSymbolicLink() || !info.isDirectory())) throw importError('PATH_UNSAFE', `“${path.posix.dirname(file.relativePath)}” is not an ordinary folder.`);
+        if (!info) { await mkdir(folder, { recursive: true }); createdDirectories.push(path.posix.dirname(file.relativePath)); }
+        // The piece's first revision: the empty file, then this save with its provenance.
+        await this.editorial.prepare(journal, { id: nodeIdFor(file.relativePath), hash: sourceHash(''), source: '' }, file.source, undefined, provenance);
+        await writeFile(target, file.source, { flag: 'wx' });
+        await this.editorial.settle(journal, file.hash);
+      }
+      await writeAtomic(this.sourcePath(change.programme.relativePath), change.programme.source);
+      await this.refreshGraph();
+    } catch (error) { failure = error; }
+    change.createdDirectories = [...new Set(createdDirectories)];
+
+    if (failure) {
+      await this.#removeImported(change).catch(() => {});
+      await this.#restoreProgramme(change).catch(() => {});
+      await this.refreshGraph().catch(() => {});
+    }
+
+    // The status follows what the manuscript now holds, never whether a call threw.
+    let settled = true;
+    try {
+      const programme = await readFile(this.sourcePath(change.programme.relativePath), 'utf8');
+      const intact = [];
+      for (const file of change.files) intact.push(await this.#holds(file));
+      const gone = [];
+      for (const file of change.files) gone.push(!(await exists(this.sourcePath(file.relativePath))));
+      if (sourceHash(programme) === change.afterHash && intact.every(Boolean)) {
+        change.status = 'accepted';
+        change.decidedBy = decidedBy;
+        if (failure) change.error = `The import was applied, but a later step reported: ${failure.message}`;
+      } else {
+        change.status = 'failed';
+        const clean = sourceHash(programme) === change.baseHash && gone.every(Boolean);
+        change.error = clean ? (failure?.message || 'The import did not take effect.')
+          : `The import did not finish and could not be fully taken back (${failure?.message || 'unknown error'}). Check the Programme and the new files.`;
+      }
+    } catch { settled = false; }
+    if (settled) delete record.applying;
+    return targets;
+  }
+
+  /** Whether a created file still holds exactly the bytes the import wrote. */
+  async #holds(file) {
+    let bytes;
+    try { bytes = await readFile(this.sourcePath(file.relativePath)); }
+    catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+    return Buffer.from(file.source, 'utf8').equals(bytes);
+  }
+
+  /** Removes the files an import created, each only while it still holds the bytes written, and then the folders it made if they are empty. */
+  async #removeImported(change) {
+    for (const file of [...change.files].reverse()) {
+      if (await this.#holds(file)) await rm(this.sourcePath(file.relativePath));
+    }
+    for (const folder of [...(change.createdDirectories || [])].reverse()) await rmdir(this.sourcePath(folder)).catch(() => {});
+  }
+
+  /** Writes the Programme's earlier text back, only while it still holds the text the import wrote. */
+  async #restoreProgramme(change) {
+    const file = this.sourcePath(change.programme.relativePath);
+    const current = await readFile(file, 'utf8').catch(() => null);
+    if (current !== null && sourceHash(current) === change.afterHash) await writeAtomic(file, change.programme.before);
+  }
+
+  /**
+   * Rolls back an accepted import: its Programme must still be the one it wrote and each file
+   * must hold the bytes it wrote; otherwise nothing is touched (`STALE_SOURCE`). The Programme
+   * is restored first, so the reading order never links a missing file.
+   *
+   * @returns {Promise<import('./change-contract.mjs').ChangeContract>}
+   */
+  async #revertImport(record, change, revertedBy) {
+    const programme = await readFile(this.sourcePath(change.programme.relativePath), 'utf8').catch(() => null);
+    if (programme === null || sourceHash(programme) !== change.afterHash) throw codedError('The Programme changed after this import was accepted. Rolling back would overwrite that change, so nothing was removed.', 'STALE_SOURCE');
+    for (const file of change.files) {
+      if (!(await this.#holds(file))) throw codedError(`“${file.title}” changed after this import was accepted, or is gone. Rolling back would overwrite that edit, so nothing was removed.`, 'STALE_SOURCE');
+    }
+    const revertedAt = new Date().toISOString();
+    try {
+      await this.#restoreProgramme(change);
+      await this.#removeImported(change);
+      await this.refreshGraph();
+      change.status = 'reverted'; change.revertedAt = revertedAt;
+      change.revertedBy = revertedBy;
+      record.proof = null;
+    } catch (error) { change.error = error.message; throw error; }
+    finally {
+      await this.#saveContract(record);
+      const scopeExists = await this.scope(record.scopeId).then(() => true, () => false);
+      if (change.status === 'reverted' && scopeExists) await this.appendTurn(record.scopeId, { role: 'system', kind: 'changes-reverted', changeSetId: record.id, decisions: [decisionOf(change)] }, record.conversationId);
+    }
+    return record;
+  }
+
   /**
    * Reads a piece, or `null` when it is no longer in the manuscript. Any other
    * failure (a lock held by a sync client or scanner) is thrown, so a passing
@@ -2080,7 +2521,12 @@ export class ProjectStore {
     if (!targets.length) throw codedError('This contract has no accepted change to roll back.', 'NOTHING_TO_REVERT');
     // Explicit Apply on the reviewed rollback, before any piece is read or written.
     const revertedBy = assertApproved(targets, approval);
-    for (const change of targets) if (change.kind !== LAYOUT_CHANGE && !textIntact(change)) throw integrityError(change);
+    for (const change of targets) {
+      if (change.kind === IMPORT_CHANGE ? !importIntact(change) : change.kind !== LAYOUT_CHANGE && !textIntact(change)) throw integrityError(change);
+    }
+
+    // An import is undone as a whole: its pieces are removed and the Programme restored.
+    if (targets.some((change) => change.kind === IMPORT_CHANGE)) return this.#revertImport(record, targets.find((change) => change.kind === IMPORT_CHANGE), revertedBy);
 
     // Check every piece before writing any, so a rollback of several pieces is
     // not left half done because one of them was edited afterwards. A layout
@@ -2283,7 +2729,16 @@ export class ProjectStore {
       const { baseHash, ...settings } = input;
       if (baseHash !== undefined && baseHash !== designHash(current)) throw codedError('The saved profile changed after this form was filled in, so it was not saved. Close and reopen the panel to edit the saved settings.', 'STALE_DESIGN');
       input = settings;
-      const merged = { ...current, ...input, margins: { ...current.margins, ...(input.margins && typeof input.margins === 'object' ? input.margins : {}) } };
+      // A value the book has saved stays explicit; a value it inherits from the house becomes
+      // explicit only when the author changes it, so a form that echoes inherited values (the
+      // Design panel sends every field) does not freeze them against the house or the trim.
+      const raw = (await this.rawDesign()) || {};
+      const sentMargins = input.margins && typeof input.margins === 'object' && !Array.isArray(input.margins) ? input.margins : {};
+      const merged = { sections: current.sections, nodes: current.nodes, margins: {} };
+      for (const key of Object.keys(raw)) if (key !== 'margins' && key in current) merged[key] = current[key];
+      for (const [key, value] of Object.entries(input)) if (key !== 'margins' && (Object.hasOwn(raw, key) || value !== current[key] || key === 'sections' || key === 'nodes')) merged[key] = value;
+      for (const side of Object.keys(raw.margins || {})) if (side in current.margins) merged.margins[side] = current.margins[side];
+      for (const [side, value] of Object.entries(sentMargins)) if (Object.hasOwn(raw.margins || {}, side) || value !== current.margins[side]) merged.margins[side] = value;
       const errors = [];
       // Checked against the table of contents as it is now, not a cached reading of it.
       const graph = (input.sections !== undefined || input.nodes !== undefined) ? await this.graph({ refresh: true }) : null;
@@ -2309,10 +2764,48 @@ export class ProjectStore {
       const { design, errors: found } = validateDesign(merged);
       errors.push(...found);
       if (errors.length || !design) throw invalid(errors.join(' '));
-      await writeAtomic(path.join(this.stateDirectory, 'design.json'), `${JSON.stringify(design, null, 2)}\n`);
+      // Only edition overrides are stored; everything else is inherited from the house (D-037).
+      await writeAtomic(path.join(this.stateDirectory, 'design.json'), `${JSON.stringify(designOverrides(design, await this.rawDesign()), null, 2)}\n`);
       return design;
     });
   }
+  /** The book's stored profile exactly as saved (overrides only), or `null` when none was saved or it cannot be read. */
+  async rawDesign() { try { return JSON.parse(await readFile(path.join(this.stateDirectory, 'design.json'), 'utf8')); } catch { return null; } }
+  /**
+   * Applies the St. Expedite Press house style on the author's explicit request:
+   * clears the book-level overrides so every book setting follows the house.
+   * Section and piece layout overrides are kept. The profile as it was is kept
+   * beside it (`design.before-house.json`, one slot) so the author can restore it.
+   *
+   * @returns {Promise<{ design: object, restorable: boolean }>}  The effective profile after the change.
+   */
+  applyHouseStyle() {
+    return this.exclusive(async () => {
+      const stored = await this.rawDesign();
+      const kept = {};
+      for (const key of ['sections', 'nodes']) if (stored?.[key] && Object.keys(stored[key]).length) kept[key] = stored[key];
+      if (stored) await writeAtomic(path.join(this.stateDirectory, 'design.before-house.json'), `${JSON.stringify(stored, null, 2)}\n`);
+      await writeAtomic(path.join(this.stateDirectory, 'design.json'), `${JSON.stringify(kept, null, 2)}\n`);
+      return { design: await this.design(), restorable: Boolean(stored) };
+    });
+  }
+  /**
+   * Restores the profile saved before the last "apply house style".
+   *
+   * @returns {Promise<object>}  The effective profile after restoring.
+   * @throws `NO_PREVIOUS_DESIGN` when nothing was saved to restore.
+   */
+  restorePreviousDesign() {
+    return this.exclusive(async () => {
+      let previous;
+      try { previous = await readFile(path.join(this.stateDirectory, 'design.before-house.json'), 'utf8'); } catch { throw codedError('There is no earlier profile to restore.', 'NO_PREVIOUS_DESIGN'); }
+      await writeAtomic(path.join(this.stateDirectory, 'design.json'), previous);
+      await rm(path.join(this.stateDirectory, 'design.before-house.json'), { force: true });
+      return this.design();
+    });
+  }
+  /** Whether an earlier profile can be restored. */
+  async hasPreviousDesign() { try { await stat(path.join(this.stateDirectory, 'design.before-house.json')); return true; } catch { return false; } }
   // The latest verified book-order page map: book page numbers for isolated proofs and for the book tree.
   /** Reads the pinned reference edition's page mappings. */
   async referenceMap() {

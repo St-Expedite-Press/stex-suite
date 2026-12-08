@@ -5,13 +5,22 @@ import { appBase, appUrl } from './base-path.js';
 import { restoreEditorLineEndings } from './line-diff.js';
 import { connectRevisionHistory } from './history.js';
 import { MAIN, connectSessions, turnPath, turnsPath } from './sessions.js';
+import { importBody, importErrorText, importPieces, newImportKey, outlineRows, pieceList, renderRows } from './import-pieces.js';
 
 /** Selects the element with the supplied identifier. */
 const $ = (selector) => document.querySelector(selector);
-const book = new URLSearchParams(location.search).get('book');
+const query = new URLSearchParams(location.search);
+const igorConversation = query.get('conversation');
+let book = igorConversation === null ? query.get('book') : null;
 // The studio bar keeps the way back to the library; the rest of the book's hand-offs sit in its More menu.
-if (book) {
+function addBookLinks() {
   const items = document.querySelector('.publishing-toolbar .settings-items');
+  if (!items) return;
+  if (igorConversation) {
+    const link = element('a', '', 'Return to Igor conversation');
+    link.href = `/igor/c/${igorConversation}`;
+    items.append(link);
+  }
   for (const [path, label] of [['/igor/new?project=', 'Discuss with Igor'], ['/graph/?project=', 'Project knowledge']]) {
     const link = document.createElement('a'); link.href = path + encodeURIComponent('stex://frige/project/' + book); link.textContent = label; items.append(link);
   }
@@ -25,7 +34,11 @@ const state = {
   pageMap: null, referenceMap: null, preflight: null, build: null, liveBuild: null,
 };
 /** Resolves the editor endpoint inside the current workspace mount. */
-const apiUrl = (pathname) => `${appUrl(pathname)}${pathname.includes('?') ? '&' : '?'}book=${encodeURIComponent(book || '')}`;
+const apiUrl = (pathname) => {
+  const query = new URLSearchParams({ book: book || '' });
+  if (igorConversation) query.set('conversation', igorConversation);
+  return `${appUrl(pathname)}${pathname.includes('?') ? '&' : '?'}${query}`;
+};
 
 /** Calls the selected publishing endpoint and reports failures to the editor. */
 async function request(url, options = {}) {
@@ -256,6 +269,7 @@ function renderTurns({ follow = false } = {}) {
   const subject = scopeSubject(state.scope);
   const last = renderThread(box, {
     turns, thinking: state.sending === thread, notice: thread.notice, changeSet: ownsChangeSet() ? state.changeSet : null, contracts: state.contracts, drafts: thread.answers, onDecide: decide, onRevert: revert, onAnswer: sendAnswer,
+    onConfirmEdit: igorConversation ? confirmEdit : undefined,
     /** Resolves the mounted URL for a linked conversation artifact. */
     artifactUrl: (id, { download = false } = {}) => apiUrl(`/api/artifacts/${id}/content${download ? '?download=1' : ''}`),
     empty: { title: `Talk with ${subject.name}`, text: subject.reach },
@@ -335,6 +349,13 @@ function renderAttachments() {
       item.append(' ', preview);
       if (attachment.contextState === 'approved' && attachment.approvalHash) item.append(element('small', '', ' Approved'));
       if (attachment.contextState === 'rejected') item.append(element('small', '', ' Rejected'));
+      // Only converted text that has not been rejected can be cut into pieces (D-036).
+      if (['pending-review', 'approved'].includes(attachment.contextState)) {
+        const add = element('button', 'quiet-button', 'Add to manuscript…'); add.type = 'button';
+        add.setAttribute('aria-label', `Add ${attachment.name} to the manuscript as pieces`);
+        add.addEventListener('click', () => openImport(attachment.id));
+        item.append(' ', add);
+      }
     } else {
       const known = Object.hasOwn(ATTACHMENT_STATUS, attachment.contextState);
       const reason = attachment.contextState === 'conversion-failed' && attachment.conversionError ? ` (${attachment.conversionError})` : '';
@@ -569,9 +590,10 @@ function readOverride() {
 function fillDesign() {
   const form = $('#design-panel'); const design = state.design;
   designField(form, 'trimSize').replaceChildren(...state.trimSizes.map((size) => new Option(size, size)));
-  for (const name of ['trimSize', 'bodyFont', 'fontSize', 'leading', 'headTitle']) designField(form, name).value = design[name];
+  for (const name of ['trimSize', 'bodyFont', 'fontSize', 'leading', 'headTitle', 'printing']) designField(form, name).value = design[name] ?? '';
   for (const side of ['top', 'bottom', 'inner', 'outer']) designField(form, `margins.${side}`).value = design.margins[side];
-  for (const name of ['runningHeads', 'folios', 'rectoOpeners']) designField(form, name).checked = design[name];
+  for (const name of ['runningHeads', 'folios', 'rectoOpeners', 'frontMatter', 'colophonDeclaration']) designField(form, name).checked = Boolean(design[name]);
+  $('#design-restore').hidden = !state.canRestorePrevious;
   fillOverride();
   // The panel now shows the saved profile; any edit after this is unsaved.
   state.designDirty = false;
@@ -583,9 +605,9 @@ function fillDesign() {
 function readDesign() {
   const form = $('#design-panel');
   return {
-    ...Object.fromEntries(['trimSize', 'bodyFont', 'fontSize', 'leading', 'headTitle'].map((name) => [name, designField(form, name).value.trim()])),
+    ...Object.fromEntries(['trimSize', 'bodyFont', 'fontSize', 'leading', 'headTitle', 'printing'].map((name) => [name, designField(form, name).value.trim()])),
     margins: Object.fromEntries(['top', 'bottom', 'inner', 'outer'].map((side) => [side, designField(form, `margins.${side}`).value.trim()])),
-    ...Object.fromEntries(['runningHeads', 'folios', 'rectoOpeners'].map((name) => [name, designField(form, name).checked])),
+    ...Object.fromEntries(['runningHeads', 'folios', 'rectoOpeners', 'frontMatter', 'colophonDeclaration'].map((name) => [name, designField(form, name).checked])),
     ...readOverride(),
   };
 }
@@ -631,7 +653,7 @@ async function discardDesign() {
 async function refreshDesign() {
   try {
     const profile = await requestDesign();
-    state.design = profile.design; state.designHash = profile.hash;
+    state.design = profile.design; state.designHash = profile.hash; state.canRestorePrevious = Boolean(profile.canRestorePrevious);
     const open = !$('#design-panel').classList.contains('hidden');
     // Unsaved edits in the open panel are never overwritten; the author is told the saved profile moved.
     if (state.designDirty && profile.hash !== state.panelDesignHash) $('#design-state').textContent = 'The saved profile changed while you were editing. Copy your edits before reloading the profile.';
@@ -659,6 +681,32 @@ async function saveDesign(event) {
     $('#design-state').textContent = error.code === 'STALE_DESIGN' ? 'The saved profile changed. Copy your edits, then use Discard edits to load the latest profile.' : error.message;
   }
   finally { button.disabled = false; discard.disabled = false; }
+}
+
+/**
+ * Applies the St. Expedite Press house style, or restores the profile saved
+ * before it, only after the author confirms. The engine keeps the previous
+ * profile, so applying is recoverable; unsaved panel edits are replaced.
+ *
+ * @param {'house' | 'restore'} kind
+ */
+async function changeHouseStyle(kind) {
+  const apply = kind === 'house';
+  const confirmed = await confirmAction(
+    apply ? 'Apply the house style?' : 'Restore the previous profile?',
+    apply ? 'This clears the book’s own page, type and book settings so it follows the St. Expedite Press house style. Section and piece settings stay. The previous profile is kept and can be restored. Unsaved edits in this panel are replaced.' : 'The profile saved before the house style was applied returns and replaces the current one.',
+    apply ? 'Apply house style' : 'Restore profile', 'Cancel');
+  if (!confirmed) return;
+  const buttons = [$('#design-house'), $('#design-restore')]; buttons.forEach((button) => { button.disabled = true; });
+  try {
+    const result = await request(apply ? '/api/project/design/house' : '/api/project/design/restore', { method: 'POST', body: '{}' });
+    if (!isDesignHash(result?.hash) || !result.design?.margins) throw new Error('Frige returned an invalid publication profile.');
+    state.design = result.design; state.designHash = result.hash; state.canRestorePrevious = Boolean(result.canRestorePrevious);
+    state.designVersion += 1; fillDesign();
+    $('#design-state').textContent = apply ? 'House style applied. The previous profile can be restored.' : 'Previous profile restored.';
+    renderStatus(); renderLiveBuild(); refreshPreflight();
+  } catch (error) { $('#design-state').textContent = error.code === 'NO_PREVIOUS_DESIGN' ? 'There is no earlier profile to restore.' : error.message; }
+  finally { buttons.forEach((button) => { button.disabled = false; }); }
 }
 
 /** Shows the live proof build progress for the selected project. */
@@ -1047,7 +1095,17 @@ async function submitTurn(payload, retry = null) {
  * @param {Array<{ nodeId?: string | null, baseHash: string, afterHash: string }>} changes
  * @returns {Array<{ nodeId: string | null, baseHash: string, afterHash: string }>}
  */
-const reviewedChanges = (changes) => changes.map((change) => ({ nodeId: change.nodeId ?? null, baseHash: change.baseHash, afterHash: change.afterHash }));
+// An import also names `contentHash`, the digest of its exact pieces (H2.5).
+const reviewedChanges = (changes) => changes.map((change) => ({ nodeId: change.nodeId ?? null, baseHash: change.baseHash, afterHash: change.afterHash, ...(change.contentHash ? { contentHash: change.contentHash } : {}) }));
+
+async function confirmEdit(contractId, node, baseHash, reason) {
+  const path = `/api/nodes/${node}`;
+  const revision = await request(`${path}/revisions`);
+  if (revision.currentHash !== baseHash) throw new Error('The manuscript has changed since this edit was applied.');
+  return request(`${path}/decisions`, {
+    method: 'POST', body: JSON.stringify({ contractId, baseHash, baseRevisionId: revision.currentRevisionId, reason }),
+  });
+}
 
 /** Sends the author's decision on a pending editorial change. */
 async function decide(nodeId, decision) {
@@ -1210,6 +1268,79 @@ async function previewAttachment(id) {
   }
 }
 
+/**
+ * Opens the "Add to manuscript" dialog for a converted upload (D-036). Frige computes the outline
+ * of likely piece openings; the author picks the lines where pieces start, edits titles and an
+ * optional section, and Frige copies each span of the document verbatim into new pieces, applied
+ * at once with one-step undo.
+ *
+ * @param {string} id  The attachment id.
+ */
+async function openImport(id) {
+  const dialog = $('#import-dialog'); const status = $('#import-status'); const list = $('#import-rows');
+  const submit = $('#import-submit'); const section = $('#import-section');
+  const ticket = Symbol(); dialog.importTicket = ticket;
+  $('#import-title').textContent = 'Add to manuscript';
+  list.replaceChildren(); status.textContent = 'Finding where pieces start…'; submit.disabled = true; submit.hidden = false; submit.textContent = 'Add pieces';
+  $('#import-undo').hidden = true;
+  if (!dialog.open) dialog.showModal();
+  try {
+    const outline = await request(`/api/project/attachments/${id}/outline`);
+    if (!dialog.open || dialog.importTicket !== ticket) return;
+    $('#import-title').textContent = `Add “${outline.name}” to the manuscript`;
+    const rows = outlineRows(outline.outline);
+    if (!rows.length) { status.textContent = 'No likely piece openings were found in this document.'; return; }
+    const key = newImportKey();
+    renderRows(document, list, rows, (count) => { submit.disabled = count === 0; status.textContent = `${plural(count, 'piece')} will be added.`; });
+    submit.onclick = async () => {
+      let body;
+      try { body = importBody(rows, { attachment: id, section: section.value, key }); } catch (error) { status.textContent = error.message; return; }
+      submit.disabled = true; status.textContent = 'Preparing the import…';
+      try {
+        // The plan is stored as a pending contract (D-038, H2.5): nothing is added until the author applies it.
+        const contract = await request('/api/project/import', { method: 'POST', body: JSON.stringify(body) });
+        const pieces = importPieces(contract);
+        const change = contract.changes.find((entry) => entry.kind === 'import-pieces');
+        status.textContent = `Review: ${plural(pieces.length, 'piece')} will be added to the manuscript and the table of contents. Nothing changes until you apply it.`;
+        list.replaceChildren(pieceList(document, pieces));
+        submit.textContent = 'Apply'; submit.disabled = false;
+        submit.onclick = async () => {
+          submit.disabled = true; status.textContent = 'Adding pieces…';
+          try {
+            // Explicit Apply, bound to this plan: the Programme's hashes and the digest of the pieces shown.
+            const decided = await request(`/api/scopes/${encodeURIComponent(contract.scopeId || 'book')}/changes/decide`, { method: 'POST', body: JSON.stringify({ changeSetId: contract.id, decision: 'accept', expected: reviewedChanges([change]) }) });
+            const applied = decided.changes.find((entry) => entry.kind === 'import-pieces');
+            if (applied?.status !== 'accepted') { status.textContent = applied?.error || 'The import was not applied.'; submit.hidden = true; await afterImport(); return; }
+            status.textContent = `Added ${plural(pieces.length, 'piece')} to the manuscript and the table of contents.`;
+            submit.hidden = true;
+            const undo = $('#import-undo'); undo.hidden = false; undo.disabled = false;
+            undo.onclick = async () => {
+              undo.disabled = true; status.textContent = 'Undoing the import…';
+              // An undo is explicit Apply on the accepted import (D-038).
+              try { await request(`/api/contracts/${contract.id}/revert`, { method: 'POST', body: JSON.stringify({ expected: reviewedChanges([applied]) }) }); status.textContent = 'The import was undone.'; undo.hidden = true; await afterImport(); }
+              catch (error) { status.textContent = importErrorText(error); undo.disabled = false; }
+            };
+            await afterImport();
+          } catch (error) { status.textContent = importErrorText(error); submit.disabled = false; }
+        };
+      } catch (error) { status.textContent = importErrorText(error); submit.disabled = false; }
+    };
+  } catch (error) { if (dialog.open && dialog.importTicket === ticket) status.textContent = importErrorText(error); }
+}
+
+/** Reloads the book, the tree and the book conversation after an import or its undo. */
+async function afterImport() {
+  try {
+    state.graph = await request('/api/project/graph');
+    renderNodes(); refreshPending();
+    if (state.scope?.id === 'book') {
+      const thread = threadFor();
+      const [contracts, changeSet] = await Promise.all([contractsFor('book'), request('/api/scopes/book/changes'), fetchThread(thread)]);
+      if (state.scope?.id === 'book') { state.contracts = contracts; state.changeSet = changeSet; renderTurns(); }
+    }
+  } catch (error) { $('#attachment-state').textContent = `The book could not be refreshed: ${error.message}`; }
+}
+
 // Typesetting only reads the manuscript, so it needs no confirmation.
 /** Creates or compiles the build used in the current workflow. */
 async function build({ wholeBook = false } = {}) {
@@ -1290,7 +1421,19 @@ const sessions = connectSessions({
 
 /** Initializes the workspace with its selected source and controls. */
 async function bootstrap() {
+  if (igorConversation !== null) {
+    if (/^[a-z0-9]{12}$/.exec(igorConversation)?.[0] !== igorConversation || query.has('book') || query.has('project')) {
+      throw new Error('Open this workspace from its Igor conversation.');
+    }
+    const reply = await fetch(`${appBase()}/api/stex/book-session/v1/${igorConversation}`, { cache: 'no-store' });
+    const scope = await reply.json();
+    if (reply.status === 403 && scope.code === 'PROJECT_LOCKED') book = scope.book;
+    if (!reply.ok) throw Object.assign(new Error(scope.error || 'The book session is unavailable.'), { code: scope.code });
+    if (scope.schemaVersion !== 'stex.workspace.book-session.v1' || scope.conversationId !== igorConversation) throw new Error('The book session is unavailable.');
+    book = scope.book;
+  }
   if (!book) { location.replace('/frige/'); return; }
+  addBookLinks();
   const [graph, attachments, buildState, liveBuild, pageMap, referenceMap] = await Promise.all([
     request('/api/project/graph'),
     request('/api/project/attachments').catch((error) => { $('#attachment-state').textContent = error.message; return []; }),
@@ -1298,7 +1441,7 @@ async function bootstrap() {
   ]);
   Object.assign(state, { graph, attachments, build: buildState, liveBuild, pageMap, referenceMap });
   const design = await requestDesign();
-  Object.assign(state, { design: design.design, designHash: design.hash, defaultDesignHash: design.defaultHash, trimSizes: design.trimSizes });
+  Object.assign(state, { design: design.design, designHash: design.hash, defaultDesignHash: design.defaultHash, trimSizes: design.trimSizes, canRestorePrevious: Boolean(design.canRestorePrevious) });
   $('#book-title').textContent = state.graph.book?.title || book.replaceAll('-', ' ');
   renderNodes(); renderAttachments();
   state.viewer = await createProofViewer($('#proof-viewer'), { describePage, /** Handles proof navigation for a selected page. */ onSelectPage: (number, nodeId) => loadNode(nodeId, nodeId) });
@@ -1326,6 +1469,7 @@ async function bootstrap() {
   $('#passage-bar').addEventListener('click', (event) => { const action = event.target.closest('button[data-action]')?.dataset.action; if (action) choosePassageAction(action); });
   $('#open-design').addEventListener('click', () => toggleDesign()); $('#design-cancel').addEventListener('click', () => toggleDesign(false)); $('#design-panel').addEventListener('submit', saveDesign);
   $('#design-discard').addEventListener('click', discardDesign);
+  $('#design-house').addEventListener('click', () => changeHouseStyle('house')); $('#design-restore').addEventListener('click', () => changeHouseStyle('restore'));
   $('#design-panel').addEventListener('input', () => { state.designVersion += 1; state.designDirty = true; $('#design-discard').hidden = false; });
   $('#turn-form').addEventListener('submit', sendTurn);
   // Settings is a disclosure holding one link, to the shared Company screen

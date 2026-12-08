@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import childProcess, { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { EventEmitter } from 'node:events';
+import fs, { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { ProjectStore } from '../src/project-store-vault.mjs';
 import { assembleBook, buildBook } from '../src/book-assembler.mjs';
@@ -13,6 +15,53 @@ import { DESIGN_DEFAULTS, designDocument, designHash, normalizeDesign, resolveLa
 import { compilerFindings, runPreflight } from '../src/preflight.mjs';
 
 const hasLuaLaTeX = spawnSync('lualatex', ['--version'], { windowsHide: true }).status === 0;
+
+test('a timed-out book build waits for the compiler to close before removing its directory', async (context) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'frige-timeout-'));
+  const manuscript = path.join(root, 'manuscript');
+  const remove = fs.rm;
+  context.after(() => remove(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  await mkdir(manuscript);
+  await writeFile(path.join(manuscript, 'Programme.md'), '- [Fixture](Fixture.md)\n');
+  await writeFile(path.join(manuscript, 'Fixture.md'), '# Fixture\n\nA test line.\n');
+  const store = new ProjectStore(root);
+  await store.initialize();
+
+  let killedWith;
+  let cleanupStarted = false;
+  const compiler = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(), stderr: new PassThrough(), kill(signal) { killedWith = signal; return true; },
+  });
+  const opened = Promise.withResolvers();
+  context.mock.method(childProcess, 'spawn', () => { opened.resolve(); return compiler; });
+  context.mock.method(fs, 'rm', (file, options) => {
+    if (path.dirname(file) !== store.buildDirectory()) return remove(file, options);
+    cleanupStarted = true;
+    assert.equal(options.maxRetries, 5);
+    return Promise.reject(Object.assign(new Error('Fixture cleanup refusal'), { code: 'EBUSY' }));
+  });
+  syncBuiltinESMExports();
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const pending = buildBook(store);
+  try {
+    await opened.promise;
+    context.mock.timers.tick(30_000);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(killedWith, 'SIGKILL');
+    assert.equal(cleanupStarted, false);
+    compiler.emit('close', null);
+    const result = await pending;
+    assert.equal(result.ok, false);
+    assert.match(result.error, /30-second build limit/);
+    assert.match(result.log, /could not remove the temporary compiler output/);
+    assert.equal(cleanupStarted, true);
+  } finally {
+    compiler.emit('close', null);
+    await pending;
+    context.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+});
 
 test('design profiles validate strictly on save and fall back to defaults on read', () => {
   assert.deepEqual(validateDesign({}).design, { ...DESIGN_DEFAULTS, margins: { ...DESIGN_DEFAULTS.margins } });
@@ -24,8 +73,8 @@ test('design profiles validate strictly on save and fall back to defaults on rea
   const document = designDocument({ trimSize: '5.5 × 8.5 in', margins: { inner: '0.875in', outer: '0.625in', top: '0.75in', bottom: '0.8in' }, fontSize: '10.5pt', leading: '14pt', runningHeads: true, folios: true }, { title: 'A & B' });
   assert.match(document, /paperwidth=5\.5in,paperheight=8\.5in,top=0\.75in,bottom=0\.8in,inner=0\.875in,outer=0\.625in/);
   assert.match(document, /\\@setfontsize\\normalsize\{10\.5pt\}\{14pt\}/);
-  assert.match(document, /\\scshape A \\& B/, 'the running head title is escaped');
-  assert.match(designDocument({ runningHeads: true, headTitle: 'Lift Wind/Love Heat' }, { title: 'folder name' }), /\\scshape Lift Wind\/Love Heat\}/, 'the profile title wins over the folder');
+  assert.match(document, /\\tgdisplay\\footnotesize A \\& B/, 'the running head title is escaped');
+  assert.match(designDocument({ runningHeads: true, headTitle: 'Lift Wind/Love Heat' }, { title: 'folder name' }), /\\tgdisplay\\footnotesize Lift Wind\/Love Heat\}/, 'the profile title wins over the folder');
   assert.match(document, /\\@oddfoot\{\\hfil\{\\footnotesize\\thepage\}\\hfil\}/);
 });
 
@@ -123,7 +172,7 @@ test('saving a profile refuses non-object input and keeps fields that are left o
   await store.saveDesign({ folios: true, margins: { inner: '0.875in' } });
   for (const input of [5, 'x', [], null]) await assert.rejects(() => store.saveDesign(input), { code: 'INVALID_DESIGN' });
   const saved = await store.saveDesign({ fontSize: '12pt', leading: '15pt' });
-  assert.deepEqual([saved.folios, saved.margins.inner, saved.margins.outer, saved.fontSize], [true, '0.875in', '0.5in', '12pt']);
+  assert.deepEqual([saved.folios, saved.margins.inner, saved.margins.outer, saved.fontSize], [true, '0.875in', '0.748in', '12pt'], 'a margin the book did not save follows the house proportions');
 });
 
 test('the recto running head uses the section opener heading', async (context) => {
@@ -176,9 +225,9 @@ test('overrides validate strictly, drop individually when read, and leave an ove
 
 test('the nearest level that sets a value wins: element, then section, then book', () => {
   const design = { fontSize: '11pt', leading: '13.6pt', sections: { '01_A': { fontSize: '10pt', leading: '12pt', opensRecto: true, headText: 'A' } }, nodes: { 'node-beta00': { fontSize: '9pt', leading: '11pt', opensRecto: false } } };
-  assert.deepEqual(resolveLayout(design, { sectionKey: '01_A', nodeId: 'node-beta00' }), { fontSize: '9pt', leading: '11pt', sizeFrom: 'element', nodeOpensRecto: false, sectionOpensRecto: true, headText: 'A' });
-  assert.deepEqual(resolveLayout(design, { sectionKey: '01_A', nodeId: 'node-alpha0' }), { fontSize: '10pt', leading: '12pt', sizeFrom: 'section', nodeOpensRecto: undefined, sectionOpensRecto: true, headText: 'A' });
-  assert.deepEqual(resolveLayout(design, { sectionKey: '02_B', nodeId: 'node-gamma0' }), { fontSize: '11pt', leading: '13.6pt', sizeFrom: 'book', nodeOpensRecto: undefined, sectionOpensRecto: undefined, headText: null });
+  assert.deepEqual(resolveLayout(design, { sectionKey: '01_A', nodeId: 'node-beta00' }), { fontSize: '9pt', leading: '11pt', sizeFrom: 'element', nodeOpensRecto: false, nodeOpensVerso: false, sectionOpensRecto: true, headText: 'A' });
+  assert.deepEqual(resolveLayout(design, { sectionKey: '01_A', nodeId: 'node-alpha0' }), { fontSize: '10pt', leading: '12pt', sizeFrom: 'section', nodeOpensRecto: undefined, nodeOpensVerso: false, sectionOpensRecto: true, headText: 'A' });
+  assert.deepEqual(resolveLayout(design, { sectionKey: '02_B', nodeId: 'node-gamma0' }), { fontSize: '11pt', leading: '13.6pt', sizeFrom: 'book', nodeOpensRecto: undefined, nodeOpensVerso: false, sectionOpensRecto: undefined, headText: null });
 });
 
 test('saving overrides merges by key, clears with null, and refuses targets that are not in the book', async (context) => {
@@ -203,7 +252,7 @@ test('the assembled document applies an override to its own pieces only and reco
   const unitOf = (title) => units.find((unit) => unit.nodeId === ids[title]);
   assert.deepEqual(unitOf('Alpha').layout, { fontSize: '14pt', leading: '17pt', sizeFrom: 'section', opensRecto: false });
   assert.deepEqual(unitOf('Beta').layout, { fontSize: '9pt', leading: '11pt', sizeFrom: 'element', opensRecto: true });
-  assert.deepEqual(unitOf('Gamma').layout, { fontSize: '11pt', leading: '13.6pt', sizeFrom: 'book', opensRecto: false });
+  assert.deepEqual(unitOf('Gamma').layout, { fontSize: '11pt', leading: '14.3pt', sizeFrom: 'book', opensRecto: false });
   /** Builds an isolated source segment for the compiler fixture. */
   const chunk = (title) => { const start = document.indexOf(`% texgraph-node:${ids[title]}`); return document.slice(start, document.indexOf('\\clearpage', start)); };
   assert.match(chunk('Alpha'), /\\fontsize\{14pt\}\{17pt\}\\selectfont/); assert.match(chunk('Alpha'), /\\markright\{Override \\& Head\}/, 'the head text is escaped');

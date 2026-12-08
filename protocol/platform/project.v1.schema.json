@@ -41,7 +41,17 @@
     },
     "revision": { "type": "integer", "minimum": 1 },
     "createdAt": { "type": "string", "format": "date-time" },
-    "updatedAt": { "type": "string", "format": "date-time" }
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "creation": {
+      "description": "Present on a project created through the API: the confirmed decision that created it and a SHA-256 digest of that request (actor, decision, title, aliases). One decision creates at most one project per owner.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decisionId", "requestDigest"],
+      "properties": {
+        "decisionId": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+        "requestDigest": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    }
   },
   "$defs": {
     "name": {

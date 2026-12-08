@@ -97,6 +97,35 @@ async def read_body(request: Request) -> Any:
         raise fail(400, "Send a valid UTF-8 JSON request.") from error
 
 
+@router.post(PREFIX + "/editorial/resolve", include_in_schema=False)
+async def resolve_editorial_evidence(request: Request) -> Response:
+    """Resolve the verified actor's confirmed edit directly from Frige for this turn."""
+    actor = verified_actor(request.headers, request.app.state.knowledge_secret)
+    if actor is None:
+        return reply(401, {"code": "ACTOR_REQUIRED", "error": "A verified actor is required."})
+    if _JSON_TYPE.match(request.headers.get("content-type", "")) is None:
+        return reply(415, {"code": "INVALID_REQUEST", "error": "Knowledge requests must be JSON."})
+    try:
+        data = await read_body(request)
+        if not isinstance(data, dict) or set(data) != {"project"}:
+            raise fail(400, "Choose a Frige project.")
+        project = project_reference(data["project"])
+        if project["application"] != "frige":
+            raise fail(400, "Choose a Frige project.")
+        cookie_name = f"stex_frige_unlock_book_{project['id']}="
+        cookie = request.headers.get("cookie", "")
+        unlock = cookie if re.fullmatch(re.escape(cookie_name) + r"[A-Za-z0-9_.-]{1,512}", cookie) else None
+        owners: OwnerClient = request.app.state.knowledge_owners
+        result = await owners.call(
+            project, "/evidence", actor=actor, contract="book-session/v1", book_unlock=unlock
+        )
+        if result.get("schemaVersion") != "stex.frige.editorial-evidence.v1" or "evidence" not in result:
+            raise fail(502, "Frige returned invalid editorial evidence.")
+        return reply(200, result)
+    except KnowledgeError as error:
+        return reply(error.status, {"code": error.code, "error": str(error)})
+
+
 async def _post(context: KnowledgeContext, route: str, data: Any) -> None:
     """The v1 mutations."""
     journal = context.journal

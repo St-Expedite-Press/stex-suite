@@ -4,6 +4,7 @@
 // and the author's answers. Everything is built from text nodes, so nothing a model
 // writes is ever parsed as HTML.
 import { collapse, diffHunks, diffRows, lineEndingsDiffer } from './line-diff.js';
+import { importPieces, pieceList } from './import-pieces.js';
 
 /** Creates the requested DOM element with inert text. */
 export const element = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
@@ -76,13 +77,16 @@ function contractTerms(changeSet) {
   const { offered = [], references = [], withheld = [] } = changeSet.context || {};
   list.append(element('li', '', `Igor was shown ${plural(offered.length, 'manuscript piece')}${references.length ? ` and ${plural(references.length, 'approved reference')}` : ''}${withheld.length ? `; ${plural(withheld.length, 'piece')} in this scope ${withheld.length === 1 ? 'was' : 'were'} too long to show` : ''}.`));
   const layout = changeSet.changes.some((change) => change.kind === 'set-layout');
+  const importing = changeSet.changes.some((change) => change.kind === 'import-pieces');
   list.append(element('li', '', layout
     ? 'The settings are written only when you accept them, and only if the publication profile has not changed since this suggestion.'
-    : 'A piece is written only when you accept it, and only if it has not changed since this suggestion.'));
+    : importing ? 'Frige copies each piece’s text from the converted upload, exactly as it is, into new files, and adds them to the table of contents. Nothing is written until you accept, and nothing is written if the table of contents has changed since.'
+      : 'A piece is written only when you accept it, and only if it has not changed since this suggestion.'));
   for (const effect of changeSet.effects || []) list.append(element('li', '', effect.message));
   if (changeSet.rollback) list.append(element('li', '', layout
     ? 'An accepted change can be rolled back, restoring the previous settings exactly, for as long as the publication profile is not changed again.'
-    : 'An accepted change can be rolled back, restoring the previous text exactly, for as long as the piece is not edited again.'));
+    : importing ? 'An accepted import can be rolled back: the new files are removed and the table of contents restored, for as long as neither has been edited.'
+      : 'An accepted change can be rolled back, restoring the previous text exactly, for as long as the piece is not edited again.'));
   // A section's settings are filed under its folder, which may appear in more than one place in the book.
   if (changeSet.changes.some((change) => change.kind === 'set-layout' && change.level === 'section')) list.append(element('li', '', 'Section settings apply to every part of the book filed in this section’s folder.'));
   if (changeSet.conflicts?.length) {
@@ -104,6 +108,7 @@ function contractTerms(changeSet) {
  * @returns {HTMLElement}
  */
 function layoutDiff(change) {
+  if (change.level === 'book') return bookLayoutDiff(change);
   const before = change.before || {}; const after = change.after || {};
   const inherited = change.inherited || {};
   /** Formats the enabled state for a layout change. */
@@ -127,17 +132,53 @@ function layoutDiff(change) {
   return list;
 }
 
+/** Plain names for the book settings a book conversation may propose. */
+const BOOK_SETTING_NAMES = {
+  trimSize: 'Trim', margins: 'Margins', bodyFont: 'Body font', fontSize: 'Body size', leading: 'Leading',
+  runningHeads: 'Running heads', folios: 'Page numbers', rectoOpeners: 'Openers on a recto', headTitle: 'Verso running head',
+  movementOpening: 'Section openings', frontMatter: 'House front matter', colophonDeclaration: 'Colophon declaration', printing: 'Printed in',
+};
+/** A book setting's value in words. */
+export function bookSettingText(key, value) {
+  if (key === 'movementOpening') return value === 'title-recto-epigraph-verso' ? 'title alone on a recto, epigraph on the facing verso' : 'like any piece';
+  if (key === 'margins' && value && typeof value === 'object') return ['top', 'bottom', 'inner', 'outer'].map((side) => `${side} ${value[side]}`).join(' · ');
+  if (typeof value === 'boolean') return value ? 'on' : 'off';
+  if (value === undefined || value === null || value === '') return key === 'headTitle' ? 'the book title' : 'not set';
+  return String(value);
+}
+
+/**
+ * The book's settings a book-level proposal changes, before → after. Unchanged settings are left out:
+ * `before` and `after` hold every book setting, so the author sees only what Apply would change.
+ *
+ * @param {{ before?: object | null, after?: object | null }} change  A book-level `set-layout` change.
+ * @returns {HTMLElement}
+ */
+export function bookLayoutDiff(change) {
+  const before = change.before || {}; const after = change.after || {};
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))
+    .sort((a, b) => Object.keys(BOOK_SETTING_NAMES).indexOf(a) - Object.keys(BOOK_SETTING_NAMES).indexOf(b));
+  const list = element('dl', 'change-layout');
+  for (const key of keys) {
+    list.append(element('dt', '', BOOK_SETTING_NAMES[key] || key), element('dd', 'changed', `${bookSettingText(key, before[key])} → ${bookSettingText(key, after[key])}`));
+  }
+  return list;
+}
+
 // Pending changes as line diffs, each with its own decision.
 /** Builds review cards for the offered editorial changes. */
-function changeCards(changeSet, onDecide) {
+// Since D-038 every decision that writes is the author's explicit Apply, so the button says so.
+function changeCards(changeSet, onDecide, applyLabel = 'Apply') {
   const pending = changeSet.changes.filter((change) => change.status === 'pending');
   const box = element('section', 'changes');
   const header = element('div', 'changes-header');
   const layoutOnly = pending.every((change) => change.kind === 'set-layout');
-  header.append(element('span', '', layoutOnly ? 'Suggested layout change' : `Suggested change${pending.length === 1 ? '' : 's'} · ${pending.length} piece${pending.length === 1 ? '' : 's'}`));
+  const importOnly = pending.every((change) => change.kind === 'import-pieces');
+  header.append(element('span', '', layoutOnly ? 'Suggested layout change' : importOnly ? 'Suggested import' : `Suggested change${pending.length === 1 ? '' : 's'} · ${pending.length} piece${pending.length === 1 ? '' : 's'}`));
   if (pending.length > 1) {
     const all = element('span', 'change-actions');
-    all.append(button('accept', 'Accept all', () => onDecide(null, 'accept')), button('reject', 'Reject all', () => onDecide(null, 'reject')));
+    all.append(button('accept', `${applyLabel} all`, () => onDecide(null, 'accept')), button('reject', 'Reject all', () => onDecide(null, 'reject')));
     header.append(all);
   }
   const terms = contractTerms(changeSet);
@@ -145,9 +186,18 @@ function changeCards(changeSet, onDecide) {
     const card = element('details', 'change-card'); card.open = true;
     const summary = element('summary');
     const layout = change.kind === 'set-layout';
-    summary.append(element('strong', '', change.title), element('small', '', layout ? `${change.level === 'node' ? 'This piece' : 'This section'}’s own settings` : `manuscript/${change.relativePath}${change.lines ? ` · +${change.lines.added} −${change.lines.removed}` : ''}`));
+    if (change.kind === 'import-pieces') {
+      // New pieces from a converted upload: titles and sizes, never the text Frige will copy.
+      const pieces = importPieces({ changes: [change] });
+      summary.append(element('strong', '', change.title), element('small', '', `${plural(pieces.length, 'new piece')} · ${plural(change.lines?.after ?? 0, 'line')}`));
+      const actions = element('div', 'change-actions');
+      actions.append(button('accept', applyLabel, () => onDecide(change.nodeId, 'accept')), button('reject', 'Reject', () => onDecide(change.nodeId, 'reject')));
+      card.append(summary, ...(change.summary ? [element('p', 'change-summary', change.summary)] : []), pieceList(document, pieces), actions);
+      return card;
+    }
+    summary.append(element('strong', '', change.title), element('small', '', layout ? (change.level === 'book' ? 'The book’s settings' : `${change.level === 'node' ? 'This piece' : 'This section'}’s own settings`) : `manuscript/${change.relativePath}${change.lines ? ` · +${change.lines.added} −${change.lines.removed}` : ''}`));
     const actions = element('div', 'change-actions');
-    actions.append(button('accept', 'Accept', () => onDecide(change.nodeId, 'accept')), button('reject', 'Reject', () => onDecide(change.nodeId, 'reject')));
+    actions.append(button('accept', applyLabel, () => onDecide(change.nodeId, 'accept')), button('reject', 'Reject', () => onDecide(change.nodeId, 'reject')));
     const reason = change.summary ? [element('p', 'change-summary', change.summary)] : [];
     if (layout) { card.append(summary, ...reason, layoutDiff(change), actions); return card; }
     // Each changed passage is headed by where it sits in the piece, so the author sees
@@ -276,7 +326,7 @@ function promptCard(part, answer, onAnswer, drafts, busy) {
  * @param {{ contracts?: Map<string, object>, busy: boolean, onRevert?: (contractId: string, nodeId: string | null, options: { layout: boolean }) => void }} view
  * @returns {HTMLElement}
  */
-function decisionNote(turn, { contracts, busy, onRevert }) {
+function decisionNote(turn, { contracts, busy, onRevert, onConfirmEdit }) {
   const note = element('div', 'msg from-system');
   const contract = contracts?.get(turn.changeSetId);
   for (const decision of turn.decisions) {
@@ -293,6 +343,33 @@ function decisionNote(turn, { contracts, busy, onRevert }) {
     rollBack.setAttribute('aria-label', `Roll back the accepted change to ${decision.title}`);
     rollBack.disabled = busy;
     note.append(rollBack);
+    if (!layout && onConfirmEdit) {
+      const form = element('form', 'decision-confirmation');
+      const label = element('label', '', 'Why did you apply this edit?');
+      const reason = document.createElement('textarea');
+      reason.required = true;
+      reason.maxLength = 4000;
+      label.append(reason);
+      const status = element('p', '');
+      status.setAttribute('role', 'status');
+      const save = element('button', 'quiet-button', 'Confirm editorial decision');
+      save.type = 'submit';
+      save.disabled = busy;
+      form.append(label, save, status);
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        save.disabled = true;
+        try {
+          const result = await onConfirmEdit(turn.changeSetId, decision.nodeId, recorded.afterHash, reason.value);
+          status.textContent = `Decision recorded for revision ${result.revisionId}.`;
+          reason.readOnly = true;
+        } catch (error) {
+          status.textContent = error.message;
+          save.disabled = false;
+        }
+      });
+      note.append(form);
+    }
   }
   return note;
 }
@@ -316,8 +393,8 @@ function passageQuote(passage) {
 }
 
 /** Renders one conversation message or derives the displayable failure. */
-function message(turn, { changeSet, contracts, answers, drafts, busy, onDecide, onRevert, onAnswer, artifactUrl, afterPassage = null }) {
-  if (turn.kind === 'changes-decided' || turn.kind === 'changes-reverted') return decisionNote(turn, { contracts, busy, onRevert });
+function message(turn, { changeSet, contracts, answers, drafts, busy, onDecide, onRevert, onConfirmEdit, onAnswer, artifactUrl, afterPassage = null }) {
+  if (turn.kind === 'changes-decided' || turn.kind === 'changes-reverted') return decisionNote(turn, { contracts, busy, onRevert, onConfirmEdit });
   const fromUser = turn.role === 'user';
   const item = element('article', `msg ${fromUser ? 'from-user' : 'from-hermes'}${turn.kind === 'answer' ? ' is-answer' : ''}${turn.availability && turn.availability !== 'available' ? ' failed' : ''}`);
   const label = fromUser ? (turn.kind === 'answer' ? 'You · answer' : 'You') : `Igor${turn.meta?.model ? ` · ${turn.meta.model}` : ''}`;
@@ -351,14 +428,14 @@ function message(turn, { changeSet, contracts, answers, drafts, busy, onDecide, 
     }
     const setAside = [...(turn.droppedChanges || []), ...(turn.droppedParts || [])];
     if (setAside.length) item.append(element('p', 'msg-aside', `${setAside.length} item${setAside.length === 1 ? ' was' : 's were'} set aside: ${[...new Set(setAside.map((entry) => entry.reason))].join(' ')}`));
-    if (turn.changeSetId && turn.changeSetId === changeSet?.id && changeSet.changes.some((change) => change.status === 'pending')) item.append(changeCards(changeSet, onDecide));
+    if (turn.changeSetId && turn.changeSetId === changeSet?.id && changeSet.changes.some((change) => change.status === 'pending')) item.append(changeCards(changeSet, onDecide, onConfirmEdit ? 'Apply' : undefined));
   }
   return item;
 }
 
 // Renders the whole thread; returns the element a new reply should scroll to.
 /** Renders conversation turns, proposals and artifact cards. */
-export function renderThread(box, { turns, thinking, notice, changeSet, contracts, empty, drafts, onDecide, onRevert, onAnswer, artifactUrl }) {
+export function renderThread(box, { turns, thinking, notice, changeSet, contracts, empty, drafts, onDecide, onRevert, onConfirmEdit, onAnswer, artifactUrl }) {
   if (!turns.length && !thinking && !notice) {
     const intro = element('div', 'thread-empty');
     intro.append(element('strong', '', empty.title), element('p', '', empty.text));
@@ -370,10 +447,10 @@ export function renderThread(box, { turns, thinking, notice, changeSet, contract
   const items = turns.map((turn) => {
     const afterPassage = turn.role === 'assistant' ? lastUser?.passage || null : null;
     if (turn.role === 'user') lastUser = turn;
-    return message(turn, { changeSet, contracts, answers, drafts, busy: thinking, onDecide, onRevert, onAnswer, artifactUrl, afterPassage });
+    return message(turn, { changeSet, contracts, answers, drafts, busy: thinking, onDecide, onRevert, onConfirmEdit, onAnswer, artifactUrl, afterPassage });
   });
   // Pending changes whose reply is no longer in view still need a decision.
-  if (changeSet?.changes.some((change) => change.status === 'pending') && !turns.some((turn) => turn.changeSetId === changeSet.id)) items.push(changeCards(changeSet, onDecide));
+  if (changeSet?.changes.some((change) => change.status === 'pending') && !turns.some((turn) => turn.changeSetId === changeSet.id)) items.push(changeCards(changeSet, onDecide, onConfirmEdit ? 'Apply' : undefined));
   if (thinking) { const typing = element('article', 'msg from-hermes thinking'); typing.append(element('div', 'msg-meta', 'Igor'), element('div', 'typing', '')); typing.lastChild.append(element('i'), element('i'), element('i')); items.push(typing); }
   if (notice) items.push(element('div', 'msg from-system notice', notice));
   box.replaceChildren(...items);

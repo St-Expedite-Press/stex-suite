@@ -4,6 +4,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { designDocument, designHash, resolveLayout } from './design-settings.mjs';
+import { colophonTeX, editionMetadata, frontMatterTeX, hasFrontMatter } from './house-matter.mjs';
 import { compilerFindings } from './preflight.mjs';
 import { sourceHash, writeAtomic } from './project-store.mjs';
 import { CONTROL_CHARACTERS, parseManuscript } from './document/parser.mjs';
@@ -65,7 +66,8 @@ function manuscriptBody(blocks, kind) {
   });
   // Openers carry no running head or folio.
   if (kind === 'section-note' || kind === 'cycle-note' || kind === 'front-matter') return `\\thispagestyle{empty}\n${chunks.join('\n')}`;
-  return chunks.join('\n');
+  // A poem or piece opening carries its folio but no running head (house verse rule).
+  return `\\thispagestyle{tgopen}\n${chunks.join('\n')}`;
 }
 
 // Page evidence comes from the compiler: each node writes start/end markers that
@@ -74,8 +76,12 @@ const COMPOSITION_MACROS = String.raw`\makeatletter
 \newwrite\tg@map\immediate\openout\tg@map=\jobname.tgmap
 \newcommand\tgmark[2]{\write\tg@map{#1 #2 \the\ReadonlyShipoutCounter\space\thepage}}
 \newcommand\tgrecto{\clearpage\ifodd\value{page}\else\null\write\tg@map{blank \the\ReadonlyShipoutCounter}\thispagestyle{empty}\newpage\fi}
+\newcommand\tgverso{\clearpage\ifodd\value{page}\null\write\tg@map{blank \the\ReadonlyShipoutCounter}\thispagestyle{empty}\newpage\fi}
+\newcommand\tgblankpage{\null\write\tg@map{blank \the\ReadonlyShipoutCounter}\thispagestyle{empty}}
 \newcommand\tgstanza{\par\addvspace{\baselineskip}}
-\newcommand\tgline[2]{{\noindent\hangindent=\dimexpr#1+2em\relax\hangafter=1\hspace*{#1}#2\par}}
+% Verse is never justified or hyphenated: lines are ragged, and a line too long for the measure takes a hanging continuation instead of arbitrary relineation.
+\newcommand\tgline[2]{{\raggedright\hyphenpenalty=10000\exhyphenpenalty=10000\noindent\hangindent=\dimexpr#1+2em\relax\hangafter=1\hspace*{#1}#2\par}}
+\newcommand\tgblank{\write\tg@map{blank \the\ReadonlyShipoutCounter}}
 \AtEndDocument{\clearpage\immediate\write\tg@map{total \the\ReadonlyShipoutCounter}}
 \makeatother`;
 
@@ -94,6 +100,9 @@ function isolatedStart(reference, preceding, firstNodeId, currentDesign) {
 
 // The verso running head: the profile's title, else the settings ticket's, else the folder name.
 /** Resolves a running head through the publishing title settings. */
+/** A section note's lone `*(no epigraph …)*` line: an instruction to leave the facing verso blank (movement openings). */
+const NO_EPIGRAPH = /^\*\(\s*no epigraph\b[^)]*\)\*$/i;
+
 export async function resolveHeadTitle(store, graph, design) {
   const ticket = await store.settingsTicket();
   return design.headTitle || ticket?.identity?.title || graph.book?.title || '';
@@ -134,9 +143,17 @@ export async function assembleBook(store, { scopeId = 'book', mode = 'prefix', r
     numbering = { ...isolatedStart(reference, preceding, firstPrinted?.id, designId), footnotes };
     sections.push(`\\setcounter{page}{${numbering.startPage}}\\setcounter{footnote}{${numbering.footnotes}}`);
   }
+  // House front matter (title page, copyright verso) opens a book-order proof; an isolated proof continues a book and has none.
+  const metadata = editionMetadata(await store.settingsTicket());
+  const houseMatter = !isolated && hasFrontMatter(settings, metadata);
+  const frontMatterWarnings = metadata.isbnRejected ? ['The ISBN in the settings ticket fails its check digit, so it was not printed.'] : [];
+  if (houseMatter) sections.push(frontMatterTeX(settings, metadata));
   /** Resolves the owning section for a manuscript unit. */
   const sectionOf = (nodeId) => graph.book?.sections?.find((section) => section.nodeIds.includes(nodeId));
   let markedSection = null;
+  // Set after a movement opening (title recto, epigraph verso): the section's next printed piece opens on the recto.
+  let rectoAfterOpening = false;
+  const compositionWarnings = [];
   for (const node of nodes) {
     const blocks = parsed.get(node.id);
     const unit = { nodeId: node.id, kind: node.kind, sourcePath: `manuscript/${node.relativePath}`, printable: blocks.some((block) => block.type === 'heading' || block.type === 'stanza') };
@@ -152,10 +169,15 @@ export async function assembleBook(store, { scopeId = 'book', mode = 'prefix', r
     // print (a note-only piece) has already been skipped above. A folder split into
     // separate runs in the reading order is a separate section each time.
     const opensSection = Boolean(section) && section !== markedSection;
-    const opensRecto = layout.nodeOpensRecto ?? (opensSection ? layout.sectionOpensRecto : undefined)
-      ?? (settings.rectoOpeners && (node.kind === 'front-matter' || node.kind === 'section-note' || node.kind === 'cycle-note'));
+    // A movement opening composes a section-opening section note as title recto + epigraph verso (book setting).
+    const movement = settings.movementOpening === 'title-recto-epigraph-verso' && opensSection && node.kind === 'section-note'
+      && blocks[0]?.type === 'heading';
+    const opensVerso = !movement && layout.nodeOpensVerso === true;
+    const opensRecto = movement || (!opensVerso && (layout.nodeOpensRecto ?? (rectoAfterOpening ? true : undefined) ?? (opensSection ? layout.sectionOpensRecto : undefined)
+      ?? (settings.rectoOpeners && (node.kind === 'front-matter' || node.kind === 'section-note' || node.kind === 'cycle-note'))));
+    rectoAfterOpening = false;
     // The page map records the settings each piece was typeset with.
-    unit.layout = { fontSize: layout.fontSize, leading: layout.leading, sizeFrom: layout.sizeFrom, opensRecto };
+    unit.layout = { fontSize: layout.fontSize, leading: layout.leading, sizeFrom: layout.sizeFrom, opensRecto, ...(opensVerso ? { opensVerso: true } : {}), ...(movement ? { composition: 'title-recto-epigraph-verso' } : {}) };
     // The recto running head names the section a page belongs to: the section's
     // override text if set, else the section opener's own heading (so head and
     // opener agree), else the section title.
@@ -165,14 +187,35 @@ export async function assembleBook(store, { scopeId = 'book', mode = 'prefix', r
     if (section) markedSection = section;
     // A size set by a section or the piece applies inside a group around that
     // piece only. Values come from the validated profile, never from text.
-    const body = manuscriptBody(blocks, node.kind);
-    const typeset = layout.sizeFrom === 'book' ? body : `{\\fontsize{${layout.fontSize}}{${layout.leading}}\\selectfont\n${body}\n\\par}`;
-    sections.push(`% texgraph-node:${node.id}\n${opensRecto ? '\\tgrecto\n' : ''}\\tgmark{start}{${node.id}}${mark}\n${typeset}\n\\tgmark{end}{${node.id}}\n\\clearpage`);
+    /** Typesets blocks in this piece's size: the book's, or its own group. */
+    const sized = (body) => (layout.sizeFrom === 'book' ? body : `{\\fontsize{${layout.fontSize}}{${layout.leading}}\\selectfont\n${body}\n\\par}`);
+    if (movement) {
+      // Title on the recto with the editorial notes that follow it (they print as its footnotes); the rest of
+      // the note, its epigraph, on the facing verso, or a blank verso without one. Nothing is dropped: a rest
+      // with nothing to print (a break, notes) stays with the title; only the `*(no epigraph …)*` instruction is
+      // left out, and it is always reported.
+      let split = 1;
+      while (blocks[split]?.type === 'note') split += 1;
+      const rest = blocks.slice(split);
+      const marker = rest.length === 1 && rest[0].type === 'stanza' && rest[0].lines.length === 1 && NO_EPIGRAPH.test(rest[0].lines[0].text.trim());
+      if (marker) compositionWarnings.push(`${node.relativePath}: its “(no epigraph …)” line is a composition instruction, so it was not printed; the facing verso is blank.`);
+      const printable = !marker && rest.some((block) => block.type === 'heading' || block.type === 'stanza');
+      const title = printable || marker ? blocks.slice(0, split) : blocks;
+      const verso = printable ? sized(manuscriptBody(rest, node.kind)) : '\\tgblankpage';
+      unit.layout.epigraph = printable ? 'verso' : 'blank';
+      sections.push(`% texgraph-node:${node.id} (movement opening)\n\\tgrecto\n\\tgmark{start}{${node.id}}${mark}\n${sized(manuscriptBody(title, node.kind))}\n\\clearpage\n${verso}\n\\tgmark{end}{${node.id}}\n\\clearpage`);
+      rectoAfterOpening = true;
+      continue;
+    }
+    const typeset = sized(manuscriptBody(blocks, node.kind));
+    sections.push(`% texgraph-node:${node.id}\n${opensRecto ? '\\tgrecto\n' : opensVerso ? '\\tgverso\n' : ''}\\tgmark{start}{${node.id}}${mark}\n${typeset}\n\\tgmark{end}{${node.id}}\n\\clearpage`);
   }
+  // The colophon closes a whole-book proof only: a partial proof is not the edition it would describe.
+  if (houseMatter && scope.kind === 'book') sections.push(colophonTeX(settings));
   const headTitle = await resolveHeadTitle(store, graph, settings);
   const document = designDocument(settings, { title: headTitle }).replace('%TEXGRAPH-BODY%', () => `${COMPOSITION_MACROS}\n${sections.join('\n')}`);
   const sourceHashes = Object.fromEntries(nodes.map((node) => [node.id, typesetHashes.get(node.id)]));
-  return { document, units, graph, settings, headTitle, designHash: designId, scope, mode: isolated ? 'isolated' : 'prefix', numbering, includedNodeIds: nodes.map((node) => node.id), sourceHashes };
+  return { document, units, graph, settings, headTitle, designHash: designId, scope, mode: isolated ? 'isolated' : 'prefix', numbering, includedNodeIds: nodes.map((node) => node.id), sourceHashes, houseMatter: { composed: houseMatter, colophon: houseMatter && scope.kind === 'book', warnings: frontMatterWarnings }, composition: { warnings: compositionWarnings } };
 }
 
 // Builds the page map only from compiler output. Anything inconsistent is
@@ -239,22 +282,29 @@ export function paginationFromCompiler({ marks, log, units, pageOffset = 0 }) {
 /** Invokes the compiler in the disposable or configured build directory. */
 function runLuaLaTex(directory) {
   return new Promise((resolve) => {
-    let output = ''; let settled = false;
-    /** Completes a compiler invocation once and settles its captured output. */
-    const finish = (result) => { if (!settled) { settled = true; resolve(result); } };
+    let output = '';
+    let launchError = null;
+    let timedOut = false;
     const child = spawn('lualatex', ['-interaction=nonstopmode', '-halt-on-error', '-no-shell-escape', '-output-directory', directory, 'document.tex'], { cwd: directory, windowsHide: true });
     child.stdout.on('data', (chunk) => { output += chunk; }); child.stderr.on('data', (chunk) => { output += chunk; });
-    child.on('error', (error) => finish({ ok: false, error: 'LuaLaTeX is unavailable. Install TeX Live or MiKTeX and ensure lualatex is on PATH.', log: `${output}\n${error.message}` }));
-    const timer = setTimeout(() => { child.kill('SIGKILL'); finish({ ok: false, error: 'LuaLaTeX exceeded the 30-second build limit.', log: output }); }, 30_000);
-    child.on('close', async (code) => {
+    child.once('error', (error) => { launchError = error; });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }, 30_000);
+    child.once('close', async (code) => {
       clearTimeout(timer);
-      if (settled) return;
-      if (code !== 0) return finish({ ok: false, error: 'LuaLaTeX could not build this book.', log: output });
+      // The compiler may still hold the build directory when kill() returns on Windows.
+      if (timedOut) return resolve({ ok: false, error: 'LuaLaTeX exceeded the 30-second build limit.', log: output });
+      if (launchError) return resolve({ ok: false, error: 'LuaLaTeX is unavailable. Install TeX Live or MiKTeX and ensure lualatex is on PATH.', log: `${output}\n${launchError.message}` });
+      if (code !== 0) return resolve({ ok: false, error: 'LuaLaTeX could not build this book.', log: output });
       try {
         const pdf = await readFile(path.join(directory, 'document.pdf'));
-        finish({ ok: true, log: output, pdfSha256: createHash('sha256').update(pdf).digest('hex') });
+        resolve({ ok: true, log: output, pdfSha256: createHash('sha256').update(pdf).digest('hex') });
       } catch {
-        finish({ ok: false, error: 'LuaLaTeX exited without producing a PDF.', log: output });
+        resolve({ ok: false, error: 'LuaLaTeX exited without producing a PDF.', log: output });
       }
     });
   });
@@ -269,16 +319,20 @@ export async function buildBook(store, { scopeId = 'book', mode = 'prefix' } = {
   const directory = path.join(store.buildDirectory(), `run-${Date.now()}-${randomUUID()}`);
   await mkdir(directory, { recursive: true }); await writeFile(path.join(directory, 'document.tex'), assembled.document, 'utf8');
   const result = await runLuaLaTex(directory);
+  const cleanup = () => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  if (!result.ok) {
+    await cleanup().catch(() => { result.log += '\nFrige could not remove the temporary compiler output.'; });
+    return result;
+  }
   try {
-    if (!result.ok) return result;
     const marks = await readFile(path.join(directory, 'document.tgmap'), 'utf8').catch(() => '');
     const compiled = paginationFromCompiler({ marks, log: result.log, units: assembled.units, pageOffset: assembled.numbering.startPage - 1 });
     const compiler = compilerFindings({ log: result.log, document: assembled.document, units: assembled.units });
-    const manifest = { schemaVersion: 3, mode: assembled.mode, numbering: assembled.numbering, design: assembled.settings, designHash: assembled.designHash, headTitle: assembled.headTitle, compiler, builtAt: new Date().toISOString(), tableOfContentsPath: assembled.graph.tableOfContentsPath || assembled.graph.programmePath, programmePath: assembled.graph.programmePath, targetScope: assembled.scope, includedNodeIds: assembled.includedNodeIds, sourceHashes: assembled.sourceHashes, pdfSha256: result.pdfSha256, ...compiled };
+    const manifest = { schemaVersion: 3, mode: assembled.mode, numbering: assembled.numbering, design: assembled.settings, designHash: assembled.designHash, headTitle: assembled.headTitle, compiler, builtAt: new Date().toISOString(), tableOfContentsPath: assembled.graph.tableOfContentsPath || assembled.graph.programmePath, programmePath: assembled.graph.programmePath, targetScope: assembled.scope, includedNodeIds: assembled.includedNodeIds, sourceHashes: assembled.sourceHashes, pdfSha256: result.pdfSha256, ...(assembled.composition.warnings.length ? { compositionWarnings: assembled.composition.warnings } : {}), ...compiled };
     await writeAtomic(path.join(directory, 'page-map.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     await store.activateBuild(directory, manifest);
     // A verified book-order proof is the reference for later isolated page numbering.
     if (manifest.mode === 'prefix' && manifest.pagination.verified) await store.saveReferenceMap(manifest);
     return { ok: true, log: result.log, pageMap: manifest, targetScope: assembled.scope, includedNodeIds: assembled.includedNodeIds, sourceHashes: assembled.sourceHashes };
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  } finally { await cleanup(); }
 }

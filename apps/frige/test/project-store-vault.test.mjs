@@ -67,7 +67,8 @@ test('keeps book, section and page conversations as separate threads, including 
 test('a change set keeps only changes to offered nodes, and accepting never overwrites a node edited since', async (context) => {
   const { root, store } = await vault(); context.after(() => rm(root, { recursive: true, force: true }));
   const { scope, sources } = await store.scopeContext('book');
-  assert.equal(scope.kind, 'book'); assert.deepEqual(sources.map((entry) => entry.relativePath), ['Programme.md'], 'the book offers its table of contents');
+  // A book conversation reads the book: its table of contents, then every piece in reading order.
+  assert.equal(scope.kind, 'book'); assert.deepEqual(sources.map((entry) => entry.relativePath), ['Programme.md', '02/Second.md', '01/First.md'], 'the book offers its table of contents and its pieces');
   const graph = await store.graph(); const [second, first] = graph.readingOrder;
   const sectionId = graph.book.sections[0].id; const section = await store.scopeContext(sectionId);
   assert.deepEqual(section.sources.map((entry) => entry.nodeId), [second]);

@@ -2,7 +2,7 @@
  * Igor's Frige operations (`stex.frige.operations.v1`, D-034).
  *
  * Purpose: run the batch of operations Igor proposed in a reply (`revise`,
- * `proof`, `revert`) against one book, relayed by Pantheon's workspace page.
+ * `proof`, `revert`, `import`) against one book, relayed by Pantheon's workspace page.
  *
  * Ownership: Frige. This module only sequences the store's own paths, and it
  * never changes manuscript text (D-038, explicit Apply):
@@ -33,6 +33,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { buildBook } from './book-assembler.mjs';
 import { writeAtomic } from './project-store.mjs';
+import { isAttachmentId, validatePieces } from './manuscript-import.mjs';
 
 /** Most operation ids remembered per book. */
 export const LEDGER_LIMIT = 256;
@@ -93,7 +94,11 @@ export function parseOperations(payload) {
     } else if (operation.op === 'revert') {
       only(operation, ['op', 'contract'], where);
       if (typeof operation.contract !== 'string' || !CONTRACT_ID.test(operation.contract)) throw invalid(`${where}: contract is not a valid contract id.`);
-    } else throw invalid(`${where}: op must be revise, proof or revert.`);
+    } else if (operation.op === 'import') {
+      only(operation, ['op', 'attachment', 'pieces'], where);
+      if (!isAttachmentId(operation.attachment)) throw invalid(`${where}: attachment must be an upload id (16 hex digits).`);
+      try { validatePieces(operation.pieces); } catch (error) { throw invalid(`${where}: ${error.message}`); }
+    } else throw invalid(`${where}: op must be revise, proof, revert or import.`);
   });
   return /** @type {any} */ (payload);
 }
@@ -156,6 +161,19 @@ async function revise(store, operation, { origin, request }) {
   return { op: 'revise', status: 'pending', contract: changeSet.id, node: operation.node, afterHash: proposed.afterHash };
 }
 
+/**
+ * `import`: proposes adding pieces from a converted upload (D-036). Always a pending contract,
+ * with or without a grant (D-038, H2.5): only the author's Apply, bound to the plan digest, adds
+ * the pieces. Returns `{ op: 'import', status: 'pending', code: 'APPLY_REQUIRED', contract, pieces }`.
+ */
+async function importPieces(store, operation, { origin, request }) {
+  const provenance = { request: request.slice(0, 200), userTurnId: null, igor: origin };
+  const input = { attachment: operation.attachment, pieces: operation.pieces, commentary: 'Proposed by Igor.' };
+  // Always a proposal (D-038, H2.5): a grant only lets Igor prepare; the author's Apply adds the pieces.
+  const { record } = await store.importPieces(input, { provenance });
+  return { op: 'import', status: 'pending', code: 'APPLY_REQUIRED', contract: record.id, pieces: record.changes[0].files.length };
+}
+
 /** `proof`: builds the whole book with the real compiler and records the build like `POST /project/build`. */
 async function proof(store) {
   const record = await store.recordBuild(await buildBook(store, { scopeId: 'book', mode: 'prefix' }));
@@ -201,6 +219,7 @@ async function execute(store, batch, actor) {
     let result;
     try {
       if (operation.op === 'revise') result = await revise(store, operation, { origin: batch.origin, request: `Igor revised a piece (${batch.operationId}).` });
+      else if (operation.op === 'import') result = await importPieces(store, operation, { origin: batch.origin, request: `Igor proposed importing pieces (${batch.operationId}).` });
       else if (operation.op === 'proof') result = await proof(store);
       else result = await revert(store, operation, { origin: batch.origin, actor });
     } catch (error) { result = refusal(operation.op, error); }

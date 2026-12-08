@@ -11,28 +11,50 @@ other, at word boundaries, including at least one word of three or more characte
 stop word such as "the"). Only one exact match yields ``exact``, the
 one outcome a caller may use to associate a conversation without asking. Several exact matches, or
 suggestions alone, yield ``choice``; nothing yields ``none``. At most eight candidates are returned.
+
+Creation (idempotent by decision id). The authenticated actor becomes the owner of a new *private*
+project; the body never names an owner, an audience, members or resources. The id is a slug of the
+title plus a digest of the actor and the decision id, so it never depends on other people's
+projects and creation cannot reveal that one exists. Idempotency is keyed by (actor, decision): the
+first request creates the project; the same request again returns it (``replayed``) and writes
+nothing; a different request by the same actor under that decision is ``409 PROJECT_CONFLICT``,
+which names no project. Another actor's request never meets yours, so it cannot learn that your
+decision id was used, or claim it first.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
+import threading
 import unicodedata
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
-from stex.platform.directory.errors import DirectoryError
-from stex.platform.directory.models import (
+from pydantic import ValidationError
+
+from stex.platform.projects.directory.errors import DirectoryError
+from stex.platform.projects.directory.models import (
     MAX_NAME,
+    MAX_PROJECTS,
+    RECORD_SCHEMA,
+    STORE_SCHEMA,
     Candidate,
+    CreateProject,
+    Creation,
     Matched,
     MatchKind,
+    ProjectCreated,
     ProjectList,
     ProjectRecord,
     ProjectReply,
+    ProjectStoreDocument,
     ProjectView,
     Resolution,
     Role,
 )
-from stex.platform.directory.store import ProjectStore
+from stex.platform.projects.directory.store import ProjectStore
 
 MAX_CANDIDATES = 8
 MIN_SUGGESTION_CHARACTERS = 3
@@ -43,6 +65,31 @@ STOP_WORDS = frozenset(
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _WORD = re.compile(r"\w+")
 NOT_FOUND = DirectoryError(404, "PROJECT_NOT_FOUND", "No accessible project has that id.")
+CONFLICT = DirectoryError(
+    409, "PROJECT_CONFLICT", "That decision already created a different project. Make the choice again."
+)
+SLUG_LENGTH = 40
+_NOT_SLUG = re.compile(r"[^a-z0-9]+")
+
+
+def project_id_for(actor: str, title: str, decision_id: str) -> str:
+    """A stable id: an ASCII slug of the title and 12 hex digits of SHA-256 over (actor, decision)."""
+    ascii_title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode("ascii").lower()
+    slug = _NOT_SLUG.sub("-", ascii_title).strip("-")[:SLUG_LENGTH].strip("-") or "project"
+    key = json.dumps([actor, decision_id]).encode("utf-8")
+    return f"{slug}-{hashlib.sha256(key).hexdigest()[:12]}"
+
+
+def request_digest(actor: str, request: CreateProject) -> str:
+    """SHA-256 over what the person confirmed and who confirmed it."""
+    canonical = json.dumps(
+        [actor, request.decision_id, request.title, list(request.aliases)], ensure_ascii=False
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def normalize(text: str) -> str:
@@ -131,13 +178,17 @@ class ProjectDirectory:
     """The actor-scoped directory over one project store."""
 
     def __init__(self, store: ProjectStore) -> None:
-        """Read records through ``store`` on every call; nothing is cached."""
+        """Read records through ``store`` on every call; nothing is cached. Writers take ``_lock``."""
         self._store = store
+        self._lock = threading.Lock()
 
     def _accessible(self, actor: str) -> list[tuple[ProjectRecord, Role]]:
         """The actor's projects with their role, ordered by normalized title then id."""
         visible = []
-        for record in self._store.load().projects:
+        # The same lock as writers: on Windows a read holding the file open can make a replace fail.
+        with self._lock:
+            records = self._store.load().projects
+        for record in records:
             role = record.role_of(actor)
             if role is not None:
                 visible.append((record, role))
@@ -183,3 +234,54 @@ class ProjectDirectory:
             candidates=tuple(hit.candidate() for hit in ranked[:MAX_CANDIDATES]),
             truncated=len(ranked) > MAX_CANDIDATES,
         )
+
+    def create(self, actor: str, body: bytes) -> tuple[ProjectCreated, bool]:
+        """Create ``actor``'s private project for a confirmed decision; ``True`` when newly created.
+
+        Raises 400 ``PROJECT_REQUEST_INVALID`` for a body that is not a valid
+        ``stex.platform.project-create.v1``, 409 ``PROJECT_CONFLICT`` when this actor's decision
+        already created something else, 422 ``PROJECT_STORE_FULL``, 500 ``PROJECT_STORE_CORRUPT`` and
+        503 ``PROJECT_STORE_UNAVAILABLE``.
+        """
+        try:
+            request = CreateProject.model_validate_json(body)
+        except ValidationError as error:
+            raise DirectoryError(
+                400, "PROJECT_REQUEST_INVALID", "Send a valid stex.platform.project-create.v1 request."
+            ) from error
+        digest = request_digest(actor, request)
+        with self._lock:
+            document = self._store.load()
+            for record in document.projects:
+                if (
+                    record.creation is not None
+                    and record.owner == actor
+                    and record.creation.decision_id == request.decision_id
+                ):
+                    if record.creation.request_digest == digest:
+                        return ProjectCreated(project=ProjectView.of(record, "owner"), replayed=True), False
+                    raise CONFLICT
+            if len(document.projects) >= MAX_PROJECTS:
+                raise DirectoryError(422, "PROJECT_STORE_FULL", "The project directory is full.")
+            now = _now()
+            record = ProjectRecord(
+                schema_version=RECORD_SCHEMA,
+                id=project_id_for(actor, request.title, request.decision_id),
+                title=request.title,
+                aliases=request.aliases,
+                owner=actor,
+                audience="private",
+                members=(),
+                resources=(),
+                revision=1,
+                created_at=now,
+                updated_at=now,
+                creation=Creation(decision_id=request.decision_id, request_digest=digest),
+            )
+            if any(existing.id == record.id for existing in document.projects):
+                # Only a 48-bit digest-prefix collision; refused like any other conflict.
+                raise CONFLICT
+            self._store.save(
+                ProjectStoreDocument(schema_version=STORE_SCHEMA, projects=(*document.projects, record))
+            )
+            return ProjectCreated(project=ProjectView.of(record, "owner"), replayed=False), True

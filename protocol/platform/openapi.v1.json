@@ -67,20 +67,89 @@
               }
             }
           },
-          "400": {
-            "description": "PROJECT_QUERY_INVALID"
-          },
           "401": {
             "description": "SIGN_IN_REQUIRED"
-          },
-          "404": {
-            "description": "PROJECT_NOT_FOUND (unknown and inaccessible projects are the same)"
           },
           "500": {
             "description": "PROJECT_STORE_CORRUPT"
           },
           "503": {
-            "description": "PROJECTS_MISCONFIGURED"
+            "description": "PROJECTS_MISCONFIGURED or PROJECT_STORE_UNAVAILABLE"
+          }
+        },
+        "parameters": [
+          {
+            "name": "x-stex-project-directory-token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Igor directory read credential for server-to-server requests. Send with the signed-in actor's x-stex-actor and x-stex-actor-role."
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "directory"
+        ],
+        "summary": "Create Project",
+        "description": "Create the actor's private project for a confirmed decision (``stex.platform.project-create.v1``).",
+        "operationId": "create_project_api_v1_directory_projects_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "PROJECT_QUERY_INVALID or PROJECT_REQUEST_INVALID"
+          },
+          "401": {
+            "description": "SIGN_IN_REQUIRED"
+          },
+          "403": {
+            "description": "PROJECT_ACTOR_RESERVED"
+          },
+          "409": {
+            "description": "PROJECT_CONFLICT"
+          },
+          "413": {
+            "description": "PROJECT_REQUEST_TOO_LARGE"
+          },
+          "422": {
+            "description": "PROJECT_STORE_FULL"
+          },
+          "500": {
+            "description": "PROJECT_STORE_CORRUPT"
+          },
+          "503": {
+            "description": "PROJECTS_MISCONFIGURED or PROJECT_STORE_UNAVAILABLE"
+          },
+          "200": {
+            "description": "An identical retry: the project it created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCreated"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "stex.platform.project-create.v1 (protocol/platform/project-create.v1.schema.json)"
+              }
+            }
           }
         }
       }
@@ -102,6 +171,14 @@
               "type": "string",
               "title": "Project Id"
             }
+          },
+          {
+            "name": "x-stex-project-directory-token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Igor directory read credential for server-to-server requests. Send with the signed-in actor's x-stex-actor and x-stex-actor-role."
           }
         ],
         "responses": {
@@ -115,9 +192,6 @@
               }
             }
           },
-          "400": {
-            "description": "PROJECT_QUERY_INVALID"
-          },
           "401": {
             "description": "SIGN_IN_REQUIRED"
           },
@@ -128,7 +202,7 @@
             "description": "PROJECT_STORE_CORRUPT"
           },
           "503": {
-            "description": "PROJECTS_MISCONFIGURED"
+            "description": "PROJECTS_MISCONFIGURED or PROJECT_STORE_UNAVAILABLE"
           },
           "422": {
             "description": "Validation Error",
@@ -169,6 +243,14 @@
               "title": "Name"
             },
             "description": "The name or alias to resolve (1 to 200 characters)."
+          },
+          {
+            "name": "x-stex-project-directory-token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Igor directory read credential for server-to-server requests. Send with the signed-in actor's x-stex-actor and x-stex-actor-role."
           }
         ],
         "responses": {
@@ -183,19 +265,16 @@
             }
           },
           "400": {
-            "description": "PROJECT_QUERY_INVALID"
+            "description": "PROJECT_QUERY_INVALID or PROJECT_REQUEST_INVALID"
           },
           "401": {
             "description": "SIGN_IN_REQUIRED"
-          },
-          "404": {
-            "description": "PROJECT_NOT_FOUND (unknown and inaccessible projects are the same)"
           },
           "500": {
             "description": "PROJECT_STORE_CORRUPT"
           },
           "503": {
-            "description": "PROJECTS_MISCONFIGURED"
+            "description": "PROJECTS_MISCONFIGURED or PROJECT_STORE_UNAVAILABLE"
           },
           "422": {
             "description": "Validation Error",
@@ -2234,6 +2313,30 @@
           "projects"
         ],
         "title": "PlatformProjects"
+      },
+      "ProjectCreated": {
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "stex.platform.project-directory.v1",
+            "title": "Schemaversion",
+            "default": "stex.platform.project-directory.v1"
+          },
+          "project": {
+            "$ref": "#/components/schemas/ProjectView"
+          },
+          "replayed": {
+            "type": "boolean",
+            "title": "Replayed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project",
+          "replayed"
+        ],
+        "title": "ProjectCreated",
+        "description": "A created project, or the one an identical retry already created (``replayed``)."
       },
       "ProjectList": {
         "properties": {

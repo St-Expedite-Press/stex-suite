@@ -78,3 +78,20 @@ test('rejects bad names, checksums, budgets, LFS pointers, orphans, and duplicat
   assert.match(errors, /pantheon-orphan\.png is not listed/);
   assert.match(errors, /P02: duplicate asset ID/);
 });
+
+test('vendored typefaces need provenance, a license file and checksums that match', async (context) => {
+  const face = (extra = {}) => ({
+    id: 'T01', family: 'Test Serif', owner: 'frige', version: '1.0', license: 'SIL-OFL-1.1',
+    provenance: { author: 'Test', rights: 'OFL', source: 'https://example.invalid/test-serif' },
+    licenseFile: record('apps/frige/house/fonts/OFL.txt', 'license'),
+    files: [{ ...record('apps/frige/house/fonts/TestSerif-Regular.otf', 'font'), sourceUrl: 'https://example.invalid/TestSerif-Regular.otf' }], ...extra,
+  });
+  const files = { 'assets/keep.txt': '', 'apps/frige/house/fonts/OFL.txt': 'license', 'apps/frige/house/fonts/TestSerif-Regular.otf': 'font' };
+  const good = await fixture(context, files, []);
+  await writeFile(path.join(good, 'assets', 'manifest.json'), JSON.stringify({ schemaVersion: 'stex.assets.manifest.v1', assets: [], typefaces: [face()] }));
+  assert.deepEqual(await verifyAssets(good), []);
+  await writeFile(path.join(good, 'apps/frige/house/fonts/TestSerif-Regular.otf'), 'tampered');
+  assert.match((await verifyAssets(good)).join('\n'), /TestSerif-Regular\.otf does not match its manifest checksum/);
+  await writeFile(path.join(good, 'assets', 'manifest.json'), JSON.stringify({ schemaVersion: 'stex.assets.manifest.v1', assets: [], typefaces: [face({ provenance: { author: 'Test' }, licenseFile: undefined, id: 'font1' })] }));
+  assert.match((await verifyAssets(good)).join('\n'), /typeface IDs are T[\s\S]*provenance needs[\s\S]*license file is not recorded/);
+});

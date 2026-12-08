@@ -37,6 +37,11 @@ async function mediaRoots(root) {
 async function checkFile(root, record, label, errors) {
   const name = path.posix.basename(record.path);
   if (!fileName.test(name)) errors.push(`${label}: ${record.path} does not follow <owner>-<subject>[-<variant>][-<width>w].<ext>.`);
+  await checkBytes(root, record, label, errors);
+}
+
+/** Checks that a recorded file exists, is not an LFS pointer and matches its checksum and size. */
+async function checkBytes(root, record, label, errors) {
   let head;
   try { head = (await readFile(path.join(root, record.path))).subarray(0, lfsPointer.length).toString('utf8'); }
   catch { errors.push(`${label}: ${record.path} is missing.`); return; }
@@ -44,6 +49,33 @@ async function checkFile(root, record, label, errors) {
   const actual = await fileRecord(record.path, root);
   if (actual.sha256 !== record.sha256 || actual.bytes !== record.bytes) errors.push(`${label}: ${record.path} does not match its manifest checksum.`);
   if (record.budgetBytes && actual.bytes > record.budgetBytes) errors.push(`${label}: ${record.path} is ${actual.bytes} bytes, over its ${record.budgetBytes}-byte budget.`);
+}
+
+const typefaceId = /^T\d{2}$/;
+
+/**
+ * Verifies vendored typefaces (D-037): each has an ID, a license identifier, provenance with an
+ * https source, a license file and font files whose checksums and sizes match the manifest.
+ * Fonts are not media, so the media naming rule and budgets do not apply to them.
+ */
+async function checkTypefaces(root, manifest, errors) {
+  const ids = new Set();
+  for (const face of manifest.typefaces || []) {
+    const label = face.id || '(no typeface id)';
+    if (!typefaceId.test(face.id || '')) errors.push(`${label}: typeface IDs are T and two digits, such as T01.`);
+    if (ids.has(face.id)) errors.push(`${label}: duplicate typeface ID.`);
+    ids.add(face.id);
+    if (!owners.includes(face.owner)) errors.push(`${label}: unknown owner "${face.owner}".`);
+    if (!face.family || !face.version || !face.license) errors.push(`${label}: a typeface needs a family, version and license.`);
+    if (!face.provenance?.author || !face.provenance?.rights || !/^https:\/\//.test(face.provenance?.source || '')) errors.push(`${label}: provenance needs an author, a rights statement and an https source.`);
+    if (!face.licenseFile?.path) errors.push(`${label}: the license file is not recorded.`);
+    else await checkBytes(root, face.licenseFile, label, errors);
+    if (!Array.isArray(face.files) || !face.files.length) errors.push(`${label}: no font files.`);
+    for (const file of face.files || []) {
+      if (!/^https:\/\//.test(file.sourceUrl || '')) errors.push(`${label}: ${file.path} has no https source URL.`);
+      await checkBytes(root, file, label, errors);
+    }
+  }
 }
 
 /** Checks master and derivative lineage, naming, hashes and size limits. */
@@ -84,6 +116,8 @@ export async function verifyAssets(root = repositoryRoot) {
       }
     }
   }
+
+  await checkTypefaces(root, manifest, errors);
 
   for (const managed of [...managedRoots, ...(await mediaRoots(root))]) {
     for (const file of await filesUnder(root, managed)) if (!listed.has(file)) errors.push(`${file} is not listed in ${manifestPath}.`);

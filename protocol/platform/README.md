@@ -88,9 +88,10 @@ meaning requires `stex.platform.projects.v2`, served alongside v1.
 ## Project directory v1
 
 `stex.platform.project-directory.v1` (handbook task H1.2, MVP-13 and MVP-14) is the Suite
-platform's directory of its own project records. **State: first slice, implemented and tested
-locally on `program/handbook-mvp`.** It reads only. Nothing consumes it yet, and Pantheon does not
-relay it. Creation (idempotent by decision id) and Igor's server-to-server admission come next.
+platform's directory of its own project records. Suite PR 35 landed the initial read routes
+(list, get, resolve). The H1.3 local candidate adds a credential for Igor's server-to-server reads.
+Creation, idempotent by decision id, is implemented and tested on the reconcile branch. Pantheon
+does not relay the directory yet.
 
 ### Records and ownership
 
@@ -118,6 +119,7 @@ never copy engine content.
 | `GET /api/v1/directory/projects` | The caller's accessible projects, by normalized title then id |
 | `GET /api/v1/directory/projects/{id}` | One accessible project, or `404 PROJECT_NOT_FOUND` |
 | `GET /api/v1/directory/resolve?name=` | The resolution of exactly one `name` (1 to 200 characters) |
+| `POST /api/v1/directory/projects` | Create the caller's private project for a confirmed decision (see *Creation*) |
 
 Each project appears as its member sees it: `id`, `reference`, `title`, `aliases`, the caller's
 `role` (`owner` or `member`), `resources`, `revision` and `updatedAt`. Other members, the owner's id
@@ -138,6 +140,37 @@ A partial match shares a contiguous run of words with the name, either way round
 characters. Only `exact` may associate a conversation without asking (MVP-13). A `choice` always
 needs the person's explicit selection (MVP-14).
 
+### Creation
+
+`POST /api/v1/directory/projects` takes a [`stex.platform.project-create.v1`](project-create.v1.schema.json)
+body: `decisionId` (the confirmed `stex.igor.decision.v1` id), `title` and optional `aliases`.
+
+- **Owner and audience.** The authenticated caller becomes the owner of a **private** project with
+  no members and no studio links. A body that names an owner, actor, audience, members or resources
+  is refused. Sharing and studio links are later increments; a studio link will be checked by its
+  owner.
+- **Idempotency.** The key is the caller and the decision id. The first request creates the
+  project (`201`). The same request again returns it (`200`, `replayed: true`) and writes nothing.
+  A different request by the same caller under that decision is `409 PROJECT_CONFLICT`; it names no
+  project and writes nothing. Another person's request never meets yours, so nobody can learn that
+  your decision id was used, or claim it first.
+- **Stable id.** An ASCII slug of the title (`project` when there is none) and 12 hex digits of
+  SHA-256 over the caller and the decision id. The id never depends on other people's projects, so
+  creation cannot reveal that one exists.
+- **The record** keeps `creation: {decisionId, requestDigest}`, where the digest covers the caller,
+  decision, title and aliases. One decision creates at most one project per owner; a document
+  breaking that fails closed.
+- **Reads and writes** share one lock in the platform process, and one process owns a data
+  directory. Writes replace `projects.json` atomically (temporary file, flush, `os.replace`). A
+  damaged document is never overwritten. If the operating system refuses a read or the replace (for
+  example another program holding the file open on Windows; the replace is retried briefly first),
+  the answer is `503 PROJECT_STORE_UNAVAILABLE` and the document is unchanged.
+- **The platform does not yet check the decision with Igor.** It trusts the authenticated caller.
+  Checking that the decision exists and was confirmed is runtime conformance for the first Igor
+  consumer (backlog BL-3).
+- In hosted mode, an account named `local`, the local-mode owner, cannot create projects
+  (`403 PROJECT_ACTOR_RESERVED`).
+
 ### Access and indistinguishability
 
 Everything is computed over the caller's accessible projects only. An inaccessible project
@@ -149,16 +182,35 @@ directory and gets the framework's plain `404`, identically whatever the id.
 
 ### Identity and failures
 
-Identity follows the workspace routes: with `STEX_PLATFORM_ACTOR_SECRET` set, a verified
-`stex.platform.actor.v1` actor is required (`401 SIGN_IN_REQUIRED`); without it, actor headers are
-ignored and the caller is `local`, and a hosted relay (`x-stex-knowledge-hosted: 1`) is
-`503 PROJECTS_MISCONFIGURED`. Every answer is `cache-control: no-store`.
+With `STEX_PLATFORM_ACTOR_SECRET` set, Pantheon uses its
+[`stex.platform.actor.v1` assertion](#platform-actor-v1). Igor uses the same actor ID format
+and role values from its signed-in server session. It sends `x-stex-actor` and
+`x-stex-actor-role` with `x-stex-project-directory-token` set to
+`STEX_PROJECT_DIRECTORY_IGOR_SECRET`. Suite accepts this credential only on the three
+GET routes above. Keep it on the Suite and Igor servers. Suite requires at least
+32 characters, along with `STEX_PLATFORM_ACTOR_SECRET`, and rejects reuse of
+either `STEX_PLATFORM_ACTOR_SECRET` or `STEX_KNOWLEDGE_IGOR_SECRET`.
+
+When the directory token header is present, its assertion must pass even if the request also
+carries Pantheon's token. A missing, repeated or invalid assertion field gives
+`401 SIGN_IN_REQUIRED`. In local mode without `STEX_PLATFORM_ACTOR_SECRET`, requests without
+the directory token use the single actor `local`. A hosted relay marked
+`x-stex-knowledge-hosted: 1` gets `503 PROJECTS_MISCONFIGURED` in that mode. Every directory
+reply carries `cache-control: no-store`.
 
 | Status | Code | When |
 | --- | --- | --- |
 | 400 | `PROJECT_QUERY_INVALID` | No `name`, more than one, empty, longer than 200 characters, or containing control characters |
+| 401 | `SIGN_IN_REQUIRED` | Hosted identity missing or invalid, or an explicit Igor assertion that did not pass |
+| 400 | `PROJECT_REQUEST_INVALID` | A creation body that is not a valid `stex.platform.project-create.v1` |
+| 403 | `PROJECT_ACTOR_RESERVED` | Creation by the account `local` in hosted mode |
 | 404 | `PROJECT_NOT_FOUND` | Unknown, inaccessible or malformed id |
+| 409 | `PROJECT_CONFLICT` | This caller's decision already created a different project |
+| 413 | `PROJECT_REQUEST_TOO_LARGE` | A creation body over 16 KiB |
+| 422 | `PROJECT_STORE_FULL` | 2,000 projects, or a document over 2 MB |
+| 503 | `PROJECT_STORE_UNAVAILABLE` | The operating system refused a read or write; nothing changed |
 | 500 | `PROJECT_STORE_CORRUPT` | The store is unreadable, too large (2 MB), off-schema, repeats an id, gives a private project members, or lists its owner as a member. Nothing is served or rewritten |
+| 503 | `PROJECTS_MISCONFIGURED` | A hosted relay reached a Suite platform running without an actor secret |
 
 ### Versioning
 

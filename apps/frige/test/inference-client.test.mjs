@@ -153,7 +153,7 @@ test('a gateway change may carry anchored edits instead of the whole text, and o
 test('a gateway layout field is shaped and bounded before the engine sees it', () => {
   assert.deepEqual(layoutFrom({ set: { fontSize: '12pt', leading: '14pt' }, summary: 'x'.repeat(900) }), { set: { fontSize: '12pt', leading: '14pt' }, summary: 'x'.repeat(500) });
   assert.deepEqual(layoutFrom({ clear: true }), { clear: true });
-  for (const malformed of [null, 'clear', [], { clear: 'yes' }, { set: [] }, { set: 'x' }, { set: Object.fromEntries(Array.from({ length: 9 }, (_, index) => [String(index), 1])) }]) assert.equal(layoutFrom(malformed), null, JSON.stringify(malformed)?.slice(0, 40));
+  for (const malformed of [null, 'clear', [], { clear: 'yes' }, { set: [] }, { set: 'x' }, { set: Object.fromEntries(Array.from({ length: 13 }, (_, index) => [String(index), 1])) }]) assert.equal(layoutFrom(malformed), null, JSON.stringify(malformed)?.slice(0, 40));
 });
 
 test('a scope turn sends the outline, settings and approved contracts as separately labelled fields to the gateway', async (context) => {

@@ -67,6 +67,7 @@ class OwnerClient:
         actor: Actor | None = None,
         *,
         contract: str = "context/v1",
+        book_unlock: str | None = None,
     ) -> Json:
         """One owner request; any failure becomes 503, 409 or 502 as the Node host does.
 
@@ -80,6 +81,8 @@ class OwnerClient:
         headers = {"content-type": "application/json", "accept-encoding": "identity"}
         if actor is not None and self._secret is not None and project["application"] in ACTOR_RECEIVERS:
             headers.update(actor.headers(self._secret))
+        if book_unlock and contract == "book-session/v1" and project["application"] == "frige":
+            headers["cookie"] = book_unlock
         body = stringify(payload).encode("utf-8") if payload is not None else None
         try:
             async with (

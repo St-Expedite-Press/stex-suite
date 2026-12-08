@@ -123,6 +123,8 @@ the JSON content type already rules out a plain cross-site form post.
 
 ## Context envelope (milestone 3)
 
+> D-036 adds `attachments`: the outlines of the active Frige book's converted uploads that the author approved as context, read from Frige's `GET /project/attachments/<id>/outline`, bounded to 10 uploads of 200 lines (trimmed first when the 24 KiB envelope is full, after the passage).
+
 [`stex.workspace.context.v1`](context.v1.schema.json) is the compact state
 an Igor workspace turn receives. Pantheon's workspace page assembles it
 from owner responses. It holds these fields:

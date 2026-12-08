@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { HOUSE_TEXT_FAMILY, fontPreamble } from './house-style.mjs';
 
 const SAFE_SOURCE = /\\(?:documentclass|usepackage|input|include|openout|read|write|write18|directlua|catcode|newcommand|def|csname)\b/i;
 export const TRIM_SIZES = new Map([
@@ -10,6 +11,8 @@ export const TRIM_SIZES = new Map([
   ['5 × 8 in', ['5in', '8in']],
   ['5.5 × 8.5 in', ['5.5in', '8.5in']],
   ['6 × 9 in', ['6in', '9in']],
+  // A common print-on-demand trim (156 × 234 mm), asked for by the Programme's print note.
+  ['6.14 × 9.21 in', ['6.14in', '9.21in']],
   ['8.5 × 11 in', ['8.5in', '11in']],
 ]);
 
@@ -36,10 +39,10 @@ function pointSize(value) {
   return `${match[1]}pt`;
 }
 
-/** Selects a permitted font name for compiler input. */
+/** Selects a permitted font name for compiler input; the house text face when none is given (house fonts load by path). */
 function safeFont(value) {
   const font = String(value || '').trim();
-  return /^[A-Za-z0-9 .-]{1,120}$/.test(font) ? font : 'Latin Modern Roman';
+  return /^[A-Za-z0-9 .-]{1,120}$/.test(font) ? font : HOUSE_TEXT_FAMILY;
 }
 
 /** Builds the TeX document for a page preview. */
@@ -52,7 +55,7 @@ export function previewDocument(settings = {}) {
 \usepackage[paperwidth=${width},paperheight=${height},top=${safeMargin},bottom=${safeMargin},inner=${safeMargin},outer=${safeMargin}]{geometry}
 \usepackage{fontspec}
 \usepackage{microtype}
-\IfFontExistsTF{${bodyFont}}{\setmainfont{${bodyFont}}}{\setmainfont{Latin Modern Roman}}
+${fontPreamble(bodyFont)}
 \pagestyle{empty}
 \begin{document}
 \input{page.tex}

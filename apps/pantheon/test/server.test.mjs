@@ -31,7 +31,7 @@ test('publishing UI resolves versioned APIs without changing proof resources or 
 
 /** Starts Pantheon with disposable roots and waits for readiness. */
 async function startPantheon(root, port, context, environment = {}) {
-  const child = spawn(process.execPath, ['server.mjs'], { cwd: appDirectory, env: { ...process.env, STEX_PANTHEON_PORT: String(port), STEX_FRIGE_BOOKS_DIR: root, ...environment } });
+  const child = spawn(process.execPath, ['server.mjs'], { cwd: appDirectory, env: { ...process.env, STEX_PANTHEON_PORT: String(port), STEX_FRIGE_BOOKS_DIR: root, STEX_PANTHEON_PICKER: '', ...environment } });
   context.after(async () => { child.kill(); await rm(root, { recursive: true, force: true }); });
   await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Pantheon server did not start.')), 5_000);
@@ -125,6 +125,32 @@ test('owns the publishing library and workstation inside the platform shell even
   assert.match(await readFile(path.join(appDirectory, 'workspaces', 'seaxneat', 'main.tsx'), 'utf8'), /const companyHref: string = '\/igor\/team\?app=seaxneat';[\s\S]*<nav className="workspace-utilities" aria-label="Workspace settings"><a className="workspace-link" href=\{companyHref\}>Company &amp; models<\/a><\/nav>/);
   const api = await fetch(base + '/frige/api/stex/publishing/v1/project/graph?book=fixture');
   assert.equal(api.status, 502);
+});
+
+test('Home stays the command center by default and the opt-in picker retains it separately', async (context) => {
+  const regularRoot = await mkdtemp(path.join(os.tmpdir(), 'stex-regular-home-'));
+  const pickerRoot = await mkdtemp(path.join(os.tmpdir(), 'stex-picker-home-'));
+  await startPantheon(regularRoot, 4475, context);
+  await startPantheon(pickerRoot, 4476, context, { STEX_PANTHEON_PICKER: '1' });
+  const regular = 'http://127.0.0.1:4475';
+  const optedIn = 'http://127.0.0.1:4476';
+  assert.match(await (await fetch(regular + '/home/')).text(), /Continue working/);
+  assert.equal((await fetch(regular + '/command-center/')).status, 404);
+  const picker = await (await fetch(optedIn + '/home/')).text();
+  assert.match(picker, /class="stex-button stex-button--primary" href="\/igor\/new">New conversation/);
+  assert.match(picker, /href="\/command-center\/">Command center/);
+  assert.match(picker, /data-picker-projects/);
+  assert.match(picker, /data-picker-conversations/);
+  assert.doesNotMatch(picker, /Continue working/);
+  assert.match(await (await fetch(optedIn + '/command-center/')).text(), /Continue working/);
+  assert.deepEqual(
+    await (await fetch(optedIn + '/')).text(),
+    await (await fetch(regular + '/')).text(),
+    'the splash document stays identical with the picker opt-in',
+  );
+  const returned = await fetch(optedIn + '/igor/picker?next=https://example.test', { redirect: 'manual' });
+  assert.equal(returned.status, 303);
+  assert.equal(returned.headers.get('location'), '/home/');
 });
 
 test('serves the public splash with a real local entry and no counterfeit authentication', async (context) => {

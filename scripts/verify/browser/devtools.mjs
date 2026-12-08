@@ -61,11 +61,17 @@ export async function launchBrowser() {
   if (!browserPath) throw new Error('No Chrome or Edge found; set STEX_BROWSER.');
   const profile = await mkdtemp(path.join(os.tmpdir(), 'stex-verify-browser-'));
   const browser = spawn(browserPath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio']);
-  const [, endpoint] = await started(browser, /DevTools listening on (ws:\/\/\S+)/, 'Browser');
-  const devtools = new DevTools(endpoint); await devtools.open();
   /** Stops the browser process and removes its temporary profile. */
   const close = async () => { browser.kill(); await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {}); };
-  return { devtools, browserPath, close };
+  try {
+    const [, endpoint] = await started(browser, /DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/\S+)/, 'Browser');
+    const devtools = new DevTools(endpoint);
+    await devtools.open();
+    return { devtools, browserPath, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
 /** Opens a page in a fresh browser context (isolated storage). */

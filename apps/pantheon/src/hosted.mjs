@@ -150,11 +150,13 @@ export function isSignInRequest(pathname, method) {
  * Admitted requests are rewritten in place to Pantheon's loopback address.
  *
  * @param {{ publicOrigin: string, publicHost: string }} config  Hosted settings.
- * @param {{ port: number, checkSession: (cookie: string) => Promise<object | null>, loopbackExempt?: boolean }} options  `loopbackExempt` false in container mode.
+ * @param {{ port: number, checkSession: (cookie: string) => Promise<object | null>, loopbackExempt?: boolean, signInNext?: string }} options  `loopbackExempt` false in container mode.
+ *   `signInNext` is a fixed server-selected Igor path, independent of the request.
  * @returns {(request: import('node:http').IncomingMessage) => Promise<{ user: object | null }>}  Throws HostedRefusal to refuse.
  */
-export function createHostedGate(config, { port, checkSession, loopbackExempt = true }) {
+export function createHostedGate(config, { port, checkSession, loopbackExempt = true, signInNext = '/igor/' }) {
   const loopbackAddress = `127.0.0.1:${port}`;
+  const signIn = `/igor/login?next=${encodeURIComponent(signInNext)}`;
   return async function admit(request) {
     const { headers } = request;
     // Native hosts bind 127.0.0.1, so a loopback Host without proxy headers is this machine.
@@ -176,7 +178,7 @@ export function createHostedGate(config, { port, checkSession, loopbackExempt = 
       user = await checkSession(headers.cookie);
       if (!user) {
         const page = ['GET', 'HEAD'].includes(request.method) && !pathname.startsWith('/api/') && !/^\/[a-z]+\/api\//.test(pathname);
-        if (page) throw new HostedRefusal(303, 'Sign in to use Pantheon.', '/igor/login?next=%2Figor%2F');
+        if (page) throw new HostedRefusal(303, 'Sign in to use Pantheon.', signIn);
         throw new HostedRefusal(401, 'Sign in to use Pantheon.');
       }
     }

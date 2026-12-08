@@ -15,8 +15,9 @@ the release preserves the existing implementation and presentation.
 | Route | Behaviour |
 | --- | --- |
 | `/` | Public splash (`public/index.html`) |
-| `/home/` | Command center: Continue working, Igor, Studios, Recent projects |
-| `/workspace/` | Opt-in composable workspace: renders the actor's saved workspace `home` (`stex.workspace.v1`) as a 12-column grid of registered widgets (`projects.navigator`, `igor.conversation`, `frige.manuscript`); stacked below 900 px. Not in the navigation; `/home/` is unchanged. Honest unavailable state when the platform API is down. Code: `public/workspace/` (plain ES modules), `src/workspace-relay.mjs` |
+| `/home/` | Command center by default. With `STEX_PANTHEON_PICKER=1`, opens the project and conversation picker |
+| `/command-center/` | Command center while the picker is enabled |
+| `/workspace/` | Opt-in composable workspace: renders the actor's saved workspace `home` (`stex.workspace.v1`) as a 12-column grid of registered widgets (`projects.navigator`, `igor.conversation`, `frige.manuscript`); stacked below 900 px. Direct preview route. Honest unavailable state when the platform API is down. Code: `public/workspace/` (plain ES modules), `src/workspace-relay.mjs` |
 | `/api/platform/v1/workspaces/…` | Relay to the platform API (`/api/v1/workspaces/…`): `GET` for `widgets`, `{id}`, `{id}/revisions`; `POST` only for `{id}/operations` and `{id}/restore` (same-origin JSON, 32 KiB). Client actor headers are dropped; the admitted D-028 actor is asserted (hosted). Other methods `405`, other paths `404`. Contract: [protocol/workspace](../../protocol/workspace/README.md) |
 | `/projects/` | Every project in the active studios, newest first |
 | `/studios/` | The four studios with their registered state and project counts |
@@ -44,6 +45,7 @@ corepack pnpm verify:platform       # real dev:alpha and disposable Next.js work
 corepack pnpm verify:splash         # browser checks; need Chrome or Edge
 corepack pnpm verify:home
 corepack pnpm verify:igor           # handoff into Igor; needs `corepack pnpm build:igor`
+node scripts/verify/verify-project-directory.mjs --igor-root <checkout> --editorial-out <directory>
 corepack pnpm verify:knowledge      # disposable knowledge lifecycle and four Chrome viewports
 ```
 
@@ -72,6 +74,24 @@ tagline, **Sign in**).
   - **Stacked** (portrait). The art is a 16:10 band above the panel.
 
   In every layout, Sign in is visible without scrolling.
+
+## Project and conversation picker
+
+Set `STEX_PANTHEON_PICKER=1` for Pantheon and open `/home/` in a paired
+local stack with Igor's Suite directory bridge enabled. **New conversation**
+opens Igor's blank composer. The two lists load and retry independently.
+Projects come from `GET /igor/api/directory/v1/projects` using the
+[Suite directory contract](../../protocol/platform/README.md#project-directory-v1).
+Recent conversations come from Igor's existing
+[conversation list](../../protocol/igor/README.md#endpoints) and show up to eight
+unarchived entries. Select a linked book to open it in Frige, which checks
+its own access. **Start with Igor** opens a conversation for that book through
+`POST /igor/api/directory/v1/start`. Igor checks the project and records the
+association. A retry uses the same request key for the selected book.
+
+In hosted mode the existing Igor password sign-in returns to `/home/` through
+the fixed `/igor/picker` route. **Command center** opens `/command-center/`.
+Unset the flag to return Home and hosted sign-in navigation to their defaults.
 
 ## Command center
 
@@ -152,6 +172,8 @@ and `report.json` to the system temp folder, or to `--out <dir>`.
 | `STEX_FRIGE_URL`, `STEX_SEAXNEAT_URL`, `STEX_IGOR_URL` | Application origins to proxy (loopback HTTP only; Igor defaults to `http://127.0.0.1:4330`) |
 | `STEX_PLATFORM_URL` | Python platform API origin for `/api/platform/v1/projects` (loopback HTTP only; default `http://127.0.0.1:4340`). Only listed read-only paths are forwarded, with no browser headers. Only a `200` JSON answer is relayed; any other status, redirect, compressed or over-4 MB body, timeout (5 s) or connection failure answers `502` |
 | `STEX_KNOWLEDGE_DATA_DIR` | Opt-in knowledge metadata journal directory; unset means disabled. Use an ignored path such as `services/knowledge/.local-data` resolved from the repository root |
+| `STEX_PANTHEON_PICKER` | Set to `1` to preview the project and conversation picker on Home |
+| `STEX_IGOR_BOOK_SESSION_SECRET` | Separate shared secret for the opt-in book conversation relay. Set the same value in Pantheon and Igor, with at least 32 characters. The hosted gate and platform actor secret are also required. |
 | `STEX_PANTHEON_PUBLIC_ORIGIN` | Hosted mode (see below); unset means local only |
 | `STEX_PANTHEON_DEFERRED` | Comma-separated studio ids this host shows as deferred and never proxies (for example `seaxneat`); Igor cannot be deferred |
 

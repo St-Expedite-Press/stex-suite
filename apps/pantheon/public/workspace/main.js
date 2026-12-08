@@ -15,7 +15,7 @@
 import { el, preserveFocus, showState } from './dom.js';
 import { getRegistry, getRevisions, getWorkspace, postOperations, postRestore, WorkspaceError } from './api.js';
 import { gridPlacement, isOperationId, isWorkspace, moveBy, newOperationId, operations, resizeBy, sameGeometry, stackedOrder, undoTarget, userBatch } from './model.js';
-import { buildContext, frigeBookId, latestChangeFromOwner } from './model.js';
+import { attachmentsFromOwner, buildContext, frigeBookId, latestChangeFromOwner } from './model.js';
 import { frige } from './frige-api.js';
 import { createFrigeSession } from './frige-session.js';
 import { createStore } from './store.js';
@@ -70,7 +70,9 @@ async function context() {
   const book = frigeBookId(state.workspace.project);
   if (book) { frigeSession.ensure(book); await grantSettled(book); }
   const node = shared.get('node');
-  return buildContext({ workspace: state.workspace, projects, grantState: shared.get('grant'), node, lastChange: await latestChange(book, node) });
+  // Outlines of the approved, converted uploads, so Igor can propose where pieces start (D-036).
+  const attachments = await attachmentsFromOwner(book, frige);
+  return buildContext({ workspace: state.workspace, projects, grantState: shared.get('grant'), node, lastChange: await latestChange(book, node), attachments });
 }
 
 /**

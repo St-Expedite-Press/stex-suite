@@ -70,6 +70,6 @@ test('renders a trimmed POD preview with validated settings only', () => {
   const fallback = previewDocument({ trimSize: 'not a size', margins: '0in', fontSize: '100pt', bodyFont: '\\input{bad}' });
   assert.match(fallback, /paperwidth=6in,paperheight=9in/);
   assert.match(fallback, /inner=0.5in/);
-  assert.match(fallback, /\\IfFontExistsTF\{Latin Modern Roman\}/);
+  assert.match(fallback, /\\setmainfont\{SourceSerif4-Regular\.otf\}/, 'an invalid font name falls back to the house face, loaded by path');
   assert.doesNotMatch(fallback, /input\{bad\}/);
 });

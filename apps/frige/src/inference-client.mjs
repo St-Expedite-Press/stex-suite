@@ -1,4 +1,6 @@
 /** Frige publishing engine source that exchanges bounded turns with the inference service or deterministic simulator. */
+import { importFrom } from './manuscript-import.mjs';
+
 const MAX_CONTEXT_TURNS = 10;
 
 /** Creates an assistant reply with its displayed transport state. */
@@ -204,7 +206,7 @@ function forwardedFrom(value) {
 
 /**
  * Reads the optional `layout` field of a scope-turn reply: one proposed layout
- * change for the conversation's own section or piece. Only its shape is
+ * change for the conversation's own book, section or piece. Only its shape is
  * checked here; the engine validates every value before it becomes a contract.
  * The STEX gateway produces it from the director's proposal block in a
  * section or piece conversation (program Wave 4, D-017).
@@ -216,8 +218,8 @@ export function layoutFrom(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const summary = typeof value.summary === 'string' ? { summary: value.summary.slice(0, 500) } : {};
   if (value.clear === true) return { clear: true, ...summary };
-  // An override has four settings; a reply with many keys is malformed, not a proposal.
-  if (value.set && typeof value.set === 'object' && !Array.isArray(value.set) && Object.keys(value.set).length <= 8) return { set: value.set, ...summary };
+  // A book has ten settings a conversation may change, an override four; a reply with many more keys is malformed.
+  if (value.set && typeof value.set === 'object' && !Array.isArray(value.set) && Object.keys(value.set).length <= 12) return { set: value.set, ...summary };
   return null;
 }
 
@@ -244,10 +246,15 @@ function passageForGateway({ nodeId, relativePath, baseHash, action, startLine, 
  * gateway to forward, never merged into `turns` or `message`. A gateway that
  * does not know the field ignores it.
  *
+ * `attachments` (additive, D-036) are the outlines of the uploads the author approved as context:
+ * `[{ id, name, chars, outline: [{ text, offset }] }]`, at most ten uploads and 200 entries of 160
+ * characters each, so the director can see where pieces start. A reply may answer with `import`
+ * (`{ attachment, pieces: [{ title, start, section? }] }`), which Frige validates and copies itself.
+ *
  * @param {object} input
  * @returns {Promise<object>}  The labelled reply; never throws for an unavailable gateway.
  */
-export async function requestScopeTurn({ book, scope, sources, withheld = [], graph, hierarchy = null, approvedSourceExcerpts = [], turns, message, answer = null, passage = null, sessionSummaries = [] }) {
+export async function requestScopeTurn({ book, scope, sources, withheld = [], graph, hierarchy = null, approvedSourceExcerpts = [], turns, message, answer = null, passage = null, sessionSummaries = [], attachments = [] }) {
   if (deterministic()) return fakeScopeTurn(message, sources, passage);
   const endpoint = process.env.STEX_INFERENCE_URL;
   if (!endpoint) return { ...assistantResult('Igor did not reply: STEX_INFERENCE_URL is not set. Your message was saved.', 'unconfigured'), ...empty };
@@ -266,6 +273,7 @@ export async function requestScopeTurn({ book, scope, sources, withheld = [], gr
         // Additive v3 fields: each carries its own category and none holds manuscript text.
         ...(hierarchy ? { outline: hierarchy.outline, documentSettings: hierarchy.settings, approvedContracts: hierarchy.contracts } : {}),
         ...(sessionSummaries.length ? { sessionSummaries } : {}),
+        ...(attachments.length ? { attachments: attachments.slice(0, 10) } : {}),
         approvedSourceExcerpts: approvedSourceExcerpts.map(({ id, name, hash, excerpt }) => ({ id, name, hash, excerpt })).slice(0, 8),
         turns: turns.filter((turn) => turn.role === 'user' || turn.role === 'assistant').slice(-MAX_CONTEXT_TURNS).map(({ role, message: turnMessage, commentary }) => ({ role, message: turnMessage || commentary || '' })),
         message,
@@ -297,7 +305,8 @@ export async function requestScopeTurn({ book, scope, sources, withheld = [], gr
     const forwarded = forwardedFrom(payload.meta?.forwardedContext);
     const meta = payload.meta && typeof payload.meta === 'object' ? { model: String(payload.meta.model || '').slice(0, 120), usage: payload.meta.usage || null, ...(skipped.length ? { skipped } : {}), ...(forwarded ? { forwardedContext: forwarded } : {}) } : null;
     const layout = layoutFrom(payload.layout);
-    return { commentary, availability: 'available', changes, graphSuggestions, parts, droppedParts, meta, ...(layout ? { layout } : {}) };
+    const split = importFrom(payload.import);
+    return { commentary, availability: 'available', changes, graphSuggestions, parts, droppedParts, meta, ...(layout ? { layout } : {}), ...(split ? { import: split } : {}) };
   } catch (error) {
     const reason = error.name === 'AbortError' ? 'the gateway timed out' : 'the gateway is unreachable';
     return { ...assistantResult(`Igor did not reply: ${reason}. Your message was saved, but nothing was changed.`, 'unavailable'), ...empty };

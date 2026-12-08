@@ -22,3 +22,5 @@ private Igor repository and Git LFS media.
 Maintainers with Igor access can follow the [authorized checkout and quick
 start](docs/DEVELOPER-GUIDE.md#authorized-checkout). The local verification
 stack uses simulated inference.
+For paired development, the [developer guide](docs/DEVELOPER-GUIDE.md#development-agents-and-verification-harness)
+lists the repository inventory, gate evidence and project directory checks.

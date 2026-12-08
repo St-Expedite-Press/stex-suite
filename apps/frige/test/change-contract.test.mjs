@@ -619,7 +619,7 @@ test('a piece conversation proposes its own layout as a contract, accepted and r
   const [change] = contract.changes;
   assert.deepEqual({ kind: change.kind, level: change.level, target: change.target, nodeId: change.nodeId, before: change.before, after: change.after },
     { kind: 'set-layout', level: 'node', target: first, nodeId: first, before: null, after: { fontSize: '15pt', leading: '18pt' } });
-  assert.deepEqual(change.inherited, { fontSize: '11pt', leading: '13.6pt', sizeFrom: 'book', opensRecto: false, headText: null }, 'the author sees what the override replaces');
+  assert.deepEqual(change.inherited, { fontSize: '11pt', leading: '14.3pt', sizeFrom: 'book', opensRecto: false, headText: null }, 'the author sees what the override replaces');
   assert.equal(change.baseHash, designHash(original)); assert.match(contract.effects[0].message, /publication profile/);
   assert.deepEqual(violations(SCHEMA, contract), [], 'a layout contract conforms to the schema');
   assert.deepEqual(await store.design(), original, 'a proposal changes nothing');
@@ -678,8 +678,9 @@ test('a layout change is refused, never applied, against a profile that changed 
 
 test('layout proposals that cannot be a contract are set aside with a reason', async (context) => {
   const { store, first } = await syntheticBook(context);
+  // A book conversation may propose book settings, but not a piece's or a section's own keys.
   const book = await proposeLayout(store, 'book', { set: { opensRecto: true } });
-  assert.equal(book.changeSet, null); assert.match(book.dropped[0].reason, /Design panel/);
+  assert.equal(book.changeSet, null); assert.match(book.dropped[0].reason, /not a book setting a conversation may change/);
   const invalid = await proposeLayout(store, first, { set: { fontSize: '40pt', leading: '50pt' } });
   assert.equal(invalid.changeSet, null); assert.match(invalid.dropped[0].reason, /not valid: .*Body size/);
   const notTex = await proposeLayout(store, first, { set: { trimSize: 'A4' } });
