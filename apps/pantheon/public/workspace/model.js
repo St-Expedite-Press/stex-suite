@@ -561,4 +561,3 @@ export const designApplyBody = (result) => ({ changeSetId: result.contract, node
  * @returns {{ expected: Array<{ nodeId: null, baseHash: string, afterHash: string }> }}
  */
 export const designUndoBody = (result) => ({ expected: [{ nodeId: null, baseHash: result.baseHash, afterHash: result.afterHash }] });
-

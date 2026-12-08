@@ -125,4 +125,3 @@ Tests: `book-design.test.mjs` (the operation: schema, parse refusals, pending ev
 Apply and Undo with the result's hashes, a refused value), `workspace-m3.test.mjs` (R7 restated, and
 the design body and wording), and the inference and Igor validator tests. Release: with the next
 coordinated release.
-

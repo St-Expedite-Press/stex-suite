@@ -383,4 +383,3 @@ test('a design proposal in the conversation shows its settings in words and appl
   assert.equal(designSettingText('folios', true), 'on');
   assert.equal(designSettingText('margins', { inner: '0.9in' }), 'inner 0.9in');
 });
-
