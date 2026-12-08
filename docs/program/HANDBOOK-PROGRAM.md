@@ -143,7 +143,7 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
 | H2.2 | Decision cards, active project, switch control | MVP-50–MVP-53 | H2.1, H1.4 | BLOCKED |
 | H2.3 | Explicit Apply for A1–A3 and B1–B2. Suite `ac8f96a`, `bc050cc`, `7d6f6e1` and `84355db`; Igor skills `e8a5d4c`. Two independent review rounds (ACCEPT WITH FIXES, then ACCEPT). The browser run used a scripted gateway with real LuaLaTeX ([evidence](../verification/h2.3-apply-path-map.md#independent-review-round-2-2026-12-01)). Live-model verification is open. The Igor pin does not move | MVP-40–MVP-46 | — | ACCEPTED (owner, 2026-12-01, A1–A3 and B1–B2 only) |
 | H2.4 | Piece-history restore as an explicit, revision-bound Apply, with a receipt, idempotent retry and Historical proofs. Suite `7ccdd5b`, tested at `b488a51`. R14 and R17–R19 fail before; R15 and R16 are coverage. The browser run used a scripted gateway with real LuaLaTeX ([evidence](../verification/h2.4-history-restore.md)). Independent review: round 1 ACCEPT WITH FIXES, fixed in `f5a9f9b` (R20 fails before; R21 and R22 are coverage), and round 2 ACCEPT. Two items stay open: a safe `STALE_SOURCE` on one retry path (Low) and operation-id uniqueness (Info). Browser run re-passed at `f5a9f9b` | MVP-45 | H2.3 | ACCEPTED (owner, 2026-12-01, at `f5a9f9b`; findings 4 and 6 in the backlog) |
-| H2.5 | House-style branch: put imports A4 and A5 under staged review and Apply (R5, R6), paired with the Igor validator change, before that branch merges | MVP-40 | H2.3; the owner's hand-off of the uncommitted Igor edits | BLOCKED |
+| H2.5 | House-style branch: imports A4 and A5 under staged review and Apply (R5, R6), paired with Igor. Reconciled on `program/reconcile` (suite `606682c`, Igor `ae716e9` merged with `22565da`): every import is a pending contract and the author's Apply binds to its plan digest ([evidence](../verification/book-design-by-conversation.md)) | MVP-40 | H2.3 | REVIEW (local; the owner handed off the Igor edits on 2026-12-07) |
 | H0.7 | Public and private split, with the direction approved by the owner (local only). The rollout ledger and live verifier are in private stex-igor (Igor `ddcc4c5`). Public reports keep verdicts and pointers. The suite launcher `scripts/verify/editorial-live.mjs` (`b488a51`) refuses with fix steps on a public checkout, and the paired invocation was proven with Igor `ddcc4c5` (dry run, no network). History kept. **Release candidate (not pinned):** Igor `173a101` (`program/release-candidate`), a merge of `e8a5d4c` and `ddcc4c5` from `37368dc`, is the commit the suite would pin. Against that exact pair: Igor tests 248 pass (2 skipped); the paired dry run refuses with fix steps without VM settings and exits 0 with placeholder settings; a public checkout without the private module refuses with fix steps; `test:stex-igor-sync` passes. The paid live verifier was not run. **Gate before release:** the owner authorizes the pin move to `173a101`, then the paired invocation is re-proven at that pin | — | The owner's release decision and the pin move | REVIEW |
 | H3.1 | Suite graph reads: discover, search, traverse, resolve | MVP-21, MVP-73 | H1.2 | BLOCKED |
 | H3.2 | Mediated Knowledge retrieval; trace of retrieval before selection. The signed-in editorial slice resolves a private Frige decision and exact revision before a conversation turn. The general graph retrieval path still depends on H3.1. [Evidence](../verification/signed-in-editorial.md) | MVP-20–MVP-26 | H3.1, H1.3 | PARTIAL (local) |
@@ -244,6 +244,20 @@ This is a first pass. Task H0.2 refines it into a per-path migration ledger.
     is not pushed. It persists through the workspace store's atomic JSON
     pattern, adding no database. The backend charter's PostgreSQL note and
     the handbook's SQLite proposal still need a decision.
+- **2026-12-07, reconciliation and book design by conversation:**
+  - The owner handed off the uncommitted Igor edits ("reconcile them all
+    to the new changes"). They are preserved unmodified as
+    `owner/house-style-wip` (`ae716e9`) and merged on Igor
+    `program/reconcile`; the owner's checkout is untouched.
+  - Suite `program/reconcile` merges H1.2 creation, the parallel
+    H1.3–H2.1 line and the owner's house-style branch, with imports under
+    Apply (H2.5).
+  - Book design by conversation (D-039): book conversations read the book
+    and propose the book's settings and composition, applied in the
+    conversation. A layout-Apply defect on `main` was found and fixed.
+  - `verify:editorial` passed on the reconciled tree (scripted gateway
+    with real LuaLaTeX).
+  - Flagged for the owner: the Hermes source pin in the handed-off edits.
 - **Remaining gates:**
   - live-model verification of the workflow;
   - the owner's acceptance of H1.2's first slice and of creation;

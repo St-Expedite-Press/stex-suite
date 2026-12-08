@@ -255,7 +255,7 @@ additively: a profile without them is unchanged and keeps its hash.
 | Field | Keys | Allowed settings |
 | --- | --- | --- |
 | `sections` | A section's top-level folder name (at most 255 characters), as in the graph's `book.sections[].folder` | `fontSize` with `leading`, `opensRecto`, `headText` (the recto running head: 1–120 characters on one line) |
-| `nodes` | A piece's node id | `fontSize` with `leading`, `opensRecto` |
+| `nodes` | A piece's node id | `fontSize` with `leading`, `opensRecto`, `opensVerso` (the piece opens on the next left-hand page, for example an epigraph facing a preface; not with `opensRecto`) |
 
 - The nearest level that sets a value wins: the piece, then its section, then
   the book.
@@ -264,6 +264,15 @@ additively: a profile without them is unchanged and keeps its hash.
   section each time, and its override applies to each run.
 - Trim, margins, body font, folios and running heads stay book-wide.
   Footnotes keep the book's note size whatever size their piece is set in.
+- The book setting `movementOpening` is `standard` (the default, stored as
+  absent so existing books keep their hash) or
+  `title-recto-epigraph-verso`: a section opened by a section note prints the
+  note's heading alone on a recto, the rest of the note (its epigraph) on the
+  facing verso, or a blank verso when there is none, and the section's first
+  piece on the next recto. A note whose rest is only a `*(no epigraph …)*`
+  line has no epigraph: that line is a composition instruction, listed in the
+  build's `compositionWarnings` and not printed.
+- Trims: 5 × 7, 5 × 8, 5.5 × 8.5, 6 × 9, 6.14 × 9.21 and 8.5 × 11 in.
 - Size and leading are set together, with the book's rules: size 8–18pt,
   leading 8–30pt and not below the size. An empty value counts as not set.
   No value is LaTeX.
@@ -285,6 +294,34 @@ additively: a profile without them is unchanged and keeps its hash.
 - Each page-map node for a piece that prints records the settings it was
   typeset with as
   `layout: {fontSize, leading, sizeFrom: "book" | "section" | "element", opensRecto}`.
+
+### Book design by conversation
+
+A book conversation is offered the book itself: the table of contents, then
+every piece in reading order, within the 60,000-character source budget and
+the inference service's 80-source bound. Pieces that do not fit are listed
+in `withheldNodes`, by title.
+
+The conversation may propose the book's own settings as a layout change at
+level `book`:
+
+`layout: { set: { trimSize?, margins?, bodyFont?, fontSize?, leading?, runningHeads?, folios?, rectoOpeners?, headTitle?, movementOpening? }, summary }`
+
+- `null` returns a setting to the house. Margins and leading the book never
+  saved follow the house for a new trim or size, as in the Design panel.
+- The contract's `set-layout` change has `level: "book"`, `target: "book"`,
+  `nodeId: null` and `inherited: null`. Its `before` and `after` hold every
+  book-level setting; `baseHash` and `afterHash` are the profile's design
+  hashes (16 hex digits).
+- Only the author's Apply, bound to those hashes, writes it (D-038); the
+  undo is the author's bound rollback and restores the profile exactly.
+  Section and piece overrides are kept.
+- Unknown keys, invalid values, a proposal that changes nothing and `clear`
+  are set aside with a reason. A profile changed since makes Apply `stale`.
+
+The workstation shows the proposal in the conversation as the settings it
+changes, before → after, with **Apply** and **Reject**; an applied one
+offers **Roll back**.
 
 ### Selected passages
 

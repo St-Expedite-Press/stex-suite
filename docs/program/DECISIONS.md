@@ -875,3 +875,28 @@ the coordinating agent's defaults and stand until the owner says otherwise.
 ## Open decisions for the owner
 
 See [the handoff](HANDOFF.md#current-work).
+
+## D-039 — Book design is made by conversation, applied in the conversation
+
+- **Decided by:** owner, 2026-12-07. Shown a book conversation in which Igor
+  could only describe the house style: "need this stuff to change also, like
+  i should be able to make changes directly by talking to the agent", and
+  "we are imagining that most of this work occurs conversationally and not
+  through manual panels". The owner chose an Apply button in the
+  conversation and the Programme's composition rules in the same delivery.
+- **Decision.**
+  - **Reading.** A book conversation is offered the book's pieces, not only
+    its table of contents, within the turn's bounds.
+  - **Proposing.** A book conversation may propose the book's own settings
+    and its composition; a piece conversation may also place a piece on a
+    verso. Igor proposes rather than sending the author to a panel.
+  - **Applying.** Every proposal is applied only by the author's Apply in
+    the conversation, bound to the profile hash, and undone only by the
+    author's bound rollback (D-038). A grant never applies one.
+  - **Composition.** Movement openings (title recto, epigraph verso, blank
+    verso without one) and verso pieces become design settings; the
+    6.14 × 9.21 in trim is added.
+- **Not yet.** Igor's workspace conversation (`stex.frige.operations.v1`)
+  has no design operation; adding one is a separate additive contract step.
+- **Affects:** Frige (store, assembler, design settings, contract schema),
+  the workstation conversation, the inference adapter (stex-igor).

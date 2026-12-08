@@ -8,6 +8,7 @@ then use a report here to inspect the command output and limits behind it.
 
 | Area | Report | Current limit |
 | --- | --- | --- |
+| Reconciliation and book design by conversation (H2.5, D-039) | [Evidence](book-design-by-conversation.md) | Local `program/reconcile` branches. Store, HTTP, conversational and real LuaLaTeX proof tests; `verify:editorial` PASS with a scripted gateway; live model and the workspace conversation open |
 | Suite project directory (handbook program H1.2, first slice) | [Directory evidence](h1.2-suite-projects.md) | Merged to `main` (PR 35), not deployed. Service and HTTP tests and a real-server check over a synthetic seed; read-only; no consumer yet; independent review ACCEPT after one round of fixes; owner acceptance open |
 | Integration delivery sprint (H0.2, H1.3, H1.4, H2.1) | [Paired verification and reconciliation](integration-delivery.md) | Local candidate with scoped Igor book sessions, two-account isolation, restart and rollback, and a real synthetic PDF checked after explicit Apply and typesetting. |
 | Signed-in editorial workflow | [Book handoff, proof and cited recall](signed-in-editorial.md) | Local clean pair on Node 22.23.5 with the recording gateway and a real LuaLaTeX download. The joined release and live model gates remain open. |

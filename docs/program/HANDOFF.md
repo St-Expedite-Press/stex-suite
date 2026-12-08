@@ -31,6 +31,7 @@ next-wave stages below. Those stages remain as history.
 | Merged | Suite PR 35: `program/handbook-mvp` into `main` as `1631740` (2026-12-02). CI was green on the pull request head `5693d33` (gate, and the full test job with private Igor verification) and green on `main` at `1631740`. Records PR 36 merged as `78657b6`. Not deployed; Igor pin unchanged |
 | Never without the owner | Push, merge, deploy, pin move, paid calls, touching `private/engineering-handbook` |
 | Built, not pushed | H1.2 creation, idempotent by (actor, decision) (`POST /api/v1/directory/projects`): 33 tests, a mutation check, independent review ACCEPT after one round of fixes (`8b3109d`) |
+| Reconciled, local | Suite and Igor `program/reconcile`: H1.2 creation, the H1.3–H2.1 line, the owner's house-style work with imports under Apply (H2.5), and book design by conversation (D-039). [Evidence](../verification/book-design-by-conversation.md) |
 | Next integration dependency | Authorize an exact Frige decision/revision read and connect it through the mediated Knowledge phase before tool selection. Carry the scoped conversation into the approved Frige workspace. |
 
 The next-wave program starts from the [reconciled baseline](../verification/next-wave-a-reconciliation.md)
