@@ -1,7 +1,8 @@
 # Reconciliation and book design by conversation (2026-12-07)
 
-**State:** implemented and tested locally on `program/reconcile` in both repositories. Not pushed,
-merged or deployed, and no pin moved. Independent review: see the end of this report.
+**State:** implemented and tested locally on `program/reconcile` in both repositories. Independent
+review round 1 ACCEPT WITH FIXES, round 2 ACCEPT (below). Not pushed, merged or deployed, and no pin
+moved.
 
 | Repository | Base | Reconcile branch |
 | --- | --- | --- |
@@ -83,3 +84,27 @@ layout proposal over HTTP was refused with `400`. Store-level tests bypass the p
   only "no epigraph" instruction recognized is the `*(no epigraph …)*` line.
 - **Not deployed.** The hosted site runs Igor generation 34 and Pantheon generation 6; this needs a
   coordinated release.
+
+## Independent review
+
+A separate, read-only reviewer agent was given the commits, the rules and the H2.3 map, and probed
+temporary books.
+
+**Round 1, at `5cd618a`: ACCEPT WITH FIXES.** It found no path that writes an import, a book design
+change or a layout change without the author's bound Apply. Imports bind every piece through
+`contentHash`. The widened approval hash cannot stand for a text change.
+
+| Finding | Severity | Outcome |
+| --- | --- | --- |
+| 1. A movement opening could drop an editorial note on the heading, or a rest with only a break or notes, without a warning | Medium | Fixed in `0eaf2dd`: heading notes stay with the title, a non-printing rest stays on the title page, and only the reported `*(no epigraph …)*` line is left out |
+| 2. Stale "applied at once" comments on imports | Low | Fixed |
+| 3. Undo restored the design hash but left applied keys pinned in the stored profile | Low | Fixed: the Apply records `storedBefore`, and the undo restores it while it yields the bound hash |
+| 4. A 16-digit approval hash is accepted for every kind (safe: exact comparison) | Low | Pinned by a test |
+| 5. Test gaps | Low | Findings 1, 3 and 4 tested; the first two fail on the previous code |
+
+**Round 2, at `0eaf2dd`: ACCEPT.** All findings are resolved, observed through five shapes of movement
+note, the undo with and without saved section overrides, and a refusal after an outside edit. Two
+Info notes: `storedBefore` is trusted like every stored `before`, guarded by the bound hash; and it
+is recorded even on an Apply that then fails its hash check, which is harmless.
+
+`test:frige` after the fixes: 271 (270 pass, 1 existing skip).
