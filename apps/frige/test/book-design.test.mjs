@@ -206,3 +206,68 @@ test('a real proof places the title on a recto, the epigraph on the facing verso
   assert.ok(box, 'the PDF names its page box');
   assert.ok(Math.abs(Number(box[1]) - 442.08) < 1 && Math.abs(Number(box[2]) - 663.12) < 1, `page box ${box[1]} x ${box[2]}`);
 });
+
+/** A stub inference gateway: every scope turn gets `reply(requestBody)`, and each request body is recorded. */
+async function stubGateway(context, reply) {
+  const http = await import('node:http');
+  const seen = [];
+  const server = http.createServer((request, response) => {
+    const chunks = [];
+    request.on('data', (chunk) => chunks.push(chunk));
+    request.on('end', () => {
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      seen.push(body);
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(reply(body)));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  context.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections?.(); }));
+  return { url: `http://127.0.0.1:${server.address().port}`, seen };
+}
+
+test('by conversation: a book turn reads the pieces, its design proposal waits in the conversation, and Apply and Undo over HTTP change and restore the book', async (context) => {
+  const { spawn } = await import('node:child_process');
+  const proposal = { trimSize: '6.14 × 9.21 in', movementOpening: 'title-recto-epigraph-verso', folios: true };
+  const gateway = await stubGateway(context, () => ({ commentary: 'Here is the house style as book settings.', parts: [], changes: [], layout: { set: proposal, summary: 'The Programme print note.' }, meta: { model: 'stub' } }));
+  const root = await mkdtemp(path.join(os.tmpdir(), 'frige-book-design-http-'));
+  const appDirectory = new URL('..', import.meta.url);
+  const child = spawn(process.execPath, ['server.mjs'], { cwd: appDirectory, env: {
+    ...process.env, STEX_FRIGE_PORT: '4471', STEX_FRIGE_PROJECT_DIR: root, STEX_FRIGE_BOOKS_DIR: path.join(root, 'books'),
+    STEX_FRIGE_BASE_PATH: '/frige', STEX_FRIGE_SHELL_URL: '/', STEX_FRIGE_INFERENCE_MODE: '', STEX_INFERENCE_URL: gateway.url, STEX_FRIGE_CONVERTER_SOCKET: '',
+  } });
+  context.after(async () => { const exited = new Promise((resolve) => child.once('exit', resolve)); child.kill(); await exited; await rm(root, { recursive: true, force: true }); });
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Frige server did not start.')), 5_000);
+    child.stdout.on('data', (data) => { if (data.toString().includes('ready')) { clearTimeout(timeout); resolve(); } });
+    child.on('error', reject);
+  });
+  const base = 'http://127.0.0.1:4471/frige/api/stex/publishing/v1';
+  const json = { 'content-type': 'application/json' };
+  const book = await (await fetch(`${base}/books`, { method: 'POST', headers: json, body: JSON.stringify({ title: 'Conversation Fixture', author: 'A. Author' }) })).json();
+  const route = (suffix) => `${base}${suffix}${suffix.includes('?') ? '&' : '?'}book=${book.id}`;
+  const post = (suffix, body) => fetch(route(suffix), { method: 'POST', headers: json, body: JSON.stringify(body) });
+  const design = async () => (await fetch(route('/project/design'))).json();
+  const before = await design();
+
+  const turn = await post('/scopes/book/turn', { message: 'Apply the house style from the Programme print note.' });
+  const reply = await turn.json();
+  assert.equal(turn.status, 200, JSON.stringify(reply).slice(0, 300));
+  const sent = gateway.seen.at(-1);
+  assert.equal(sent.scope.kind, 'book');
+  assert.ok(sent.scopeSources.length >= 2, 'the book turn carries the table of contents and the pieces');
+  const [change] = reply.changeSet.changes;
+  assert.deepEqual([change.kind, change.level, change.status], ['set-layout', 'book', 'pending']);
+  assert.equal((await design()).hash, before.hash, 'the reply changes nothing');
+
+  const applied = await post('/scopes/book/changes/decide', { changeSetId: reply.changeSet.id, decision: 'accept', expected: expectedOf(reply.changeSet.changes) });
+  assert.equal(applied.status, 200);
+  const after = await design();
+  assert.deepEqual([after.design.trimSize, after.design.movementOpening, after.design.folios], ['6.14 × 9.21 in', 'title-recto-epigraph-verso', true]);
+  assert.equal(after.hash, change.afterHash);
+
+  const decided = await applied.json();
+  const undone = await post(`/contracts/${decided.id}/revert`, { expected: expectedOf(decided.changes) });
+  assert.equal(undone.status, 200);
+  assert.equal((await design()).hash, before.hash, 'Undo restores the book');
+});

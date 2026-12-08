@@ -819,7 +819,10 @@ export const REVIEW_REQUIRED = 'REVIEW_REQUIRED';
 /** The most changes one approval may name (a change contract holds far fewer). */
 export const MAX_APPROVED = 64;
 
-const HASH = /^[a-f0-9]{64}$/;
+// A reviewed change is bound to a text hash (64 hex digits) or, for a layout change, the profile's design hash (16).
+const HASH = /^(?:[a-f0-9]{16}|[a-f0-9]{64})$/;
+// An import's content digest is always a full SHA-256.
+const DIGEST = /^[a-f0-9]{64}$/;
 const NODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const ACTOR = /^[!-~]{1,128}$/;
 
@@ -859,7 +862,7 @@ export function parseApproval(payload, actor) {
       && (entry.nodeId === null || entry.nodeId === undefined || (typeof entry.nodeId === 'string' && NODE.test(entry.nodeId)))
       && typeof entry.baseHash === 'string' && HASH.test(entry.baseHash)
       && typeof entry.afterHash === 'string' && HASH.test(entry.afterHash)
-      && (entry.contentHash === undefined || (typeof entry.contentHash === 'string' && HASH.test(entry.contentHash)));
+      && (entry.contentHash === undefined || (typeof entry.contentHash === 'string' && DIGEST.test(entry.contentHash)));
     if (!ok) throw approvalError(400, 'INVALID_APPROVAL', 'Each reviewed change needs nodeId, baseHash and afterHash (and contentHash for an import).');
     return { nodeId: entry.nodeId ?? null, baseHash: entry.baseHash, afterHash: entry.afterHash, ...(entry.contentHash ? { contentHash: entry.contentHash } : {}) };
   });
