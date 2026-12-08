@@ -19,6 +19,7 @@ every later stage.
 | Protection actions | A daily disk snapshot schedule, and off-host, write-only backup retention with a monthly budget alert |
 | D-032 application profiles (2026-11-29) | Released: Igor generations 28–30 and Pantheon generation 5. See the [D-032 production record](agent-profiles-d032-production.md) |
 | Igor generations 32–33 (2026-11-30) | Released. The cron toolset pin takes effect only after the owner re-applies the Hermes profile script on the VM |
+| Igor generation 35 and Pantheon generation 7 (2026-12-08, coordinated) | Released with the owner's authorization after green CI on suite PR 37 and stex-igor PR 25: explicit Apply (D-038, H2.3, H2.4), imports under Apply (H2.5), the house style (D-037), H1.2–H2.1 (opt-in picker and book sessions) and book design by conversation (D-039). Post-deploy: all ten services active, every loopback health check 200, both public hosts answer, no errors logged. The Pantheon bundle was first built with CRLF scripts and refused safely; rebuilt with LF and installed. Live-model verification remains open. [Evidence](book-design-by-conversation.md) |
 | Igor generation 34 (2026-12-01, D-034 milestone 3) | Released after the live-model acceptance, an independent review and green CI. It is inert until hosted Pantheon sends the workspace surface |
 
 Operational detail (snapshot and bucket identities, regions, service
