@@ -170,11 +170,16 @@ async function main() {
   const sync = spawnSync('uv', ['sync', '--frozen'], { cwd: root, stdio: 'inherit' });
   if (sync.status !== 0 || !existsSync(python)) throw new Error('uv sync --frozen failed; the platform environment is unavailable.');
   if (spawnSync('lualatex', ['--version'], { stdio: 'ignore' }).status !== 0) throw new Error('LuaLaTeX is required: the proof must be real.');
+  // Poppler prints its version and exits 0 on Linux but 99 on Windows builds, so a run is judged by its
+  // output; the page inspection also needs Poppler's -bbox-layout, which Xpdf's pdftotext lacks.
   for (const tool of ['pdftotext', 'pdffonts']) {
-    if (spawnSync(tool, ['-v'], { stdio: 'ignore', windowsHide: true, timeout: 5_000 }).status !== 0) {
+    const probe = spawnSync(tool, ['-v'], { encoding: 'utf8', windowsHide: true, timeout: 5_000 });
+    if (probe.error || ![0, 99].includes(probe.status) || !/version/i.test(`${probe.stdout}${probe.stderr}`)) {
       throw new Error(`${tool} is required to inspect the exported PDF.`);
     }
   }
+  const help = spawnSync('pdftotext', ['-h'], { encoding: 'utf8', windowsHide: true, timeout: 5_000 });
+  if (!`${help.stdout}${help.stderr}`.includes('-bbox-layout')) throw new Error('pdftotext must be the Poppler build (with -bbox-layout) to inspect the exported PDF.');
   await mkdir(outDirectory, { recursive: true });
   const data = await mkdtemp(path.join(os.tmpdir(), 'stex-verify-editorial-'));
   const book = path.join(data, 'books', 'fletcher');
