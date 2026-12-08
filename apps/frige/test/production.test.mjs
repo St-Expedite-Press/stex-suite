@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import childProcess, { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { EventEmitter } from 'node:events';
+import fs, { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { ProjectStore } from '../src/project-store-vault.mjs';
 import { assembleBook, buildBook } from '../src/book-assembler.mjs';
@@ -13,6 +15,53 @@ import { DESIGN_DEFAULTS, designDocument, designHash, normalizeDesign, resolveLa
 import { compilerFindings, runPreflight } from '../src/preflight.mjs';
 
 const hasLuaLaTeX = spawnSync('lualatex', ['--version'], { windowsHide: true }).status === 0;
+
+test('a timed-out book build waits for the compiler to close before removing its directory', async (context) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'frige-timeout-'));
+  const manuscript = path.join(root, 'manuscript');
+  const remove = fs.rm;
+  context.after(() => remove(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  await mkdir(manuscript);
+  await writeFile(path.join(manuscript, 'Programme.md'), '- [Fixture](Fixture.md)\n');
+  await writeFile(path.join(manuscript, 'Fixture.md'), '# Fixture\n\nA test line.\n');
+  const store = new ProjectStore(root);
+  await store.initialize();
+
+  let killedWith;
+  let cleanupStarted = false;
+  const compiler = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(), stderr: new PassThrough(), kill(signal) { killedWith = signal; return true; },
+  });
+  const opened = Promise.withResolvers();
+  context.mock.method(childProcess, 'spawn', () => { opened.resolve(); return compiler; });
+  context.mock.method(fs, 'rm', (file, options) => {
+    if (path.dirname(file) !== store.buildDirectory()) return remove(file, options);
+    cleanupStarted = true;
+    assert.equal(options.maxRetries, 5);
+    return Promise.reject(Object.assign(new Error('Fixture cleanup refusal'), { code: 'EBUSY' }));
+  });
+  syncBuiltinESMExports();
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const pending = buildBook(store);
+  try {
+    await opened.promise;
+    context.mock.timers.tick(30_000);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(killedWith, 'SIGKILL');
+    assert.equal(cleanupStarted, false);
+    compiler.emit('close', null);
+    const result = await pending;
+    assert.equal(result.ok, false);
+    assert.match(result.error, /30-second build limit/);
+    assert.match(result.log, /could not remove the temporary compiler output/);
+    assert.equal(cleanupStarted, true);
+  } finally {
+    compiler.emit('close', null);
+    await pending;
+    context.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+});
 
 test('design profiles validate strictly on save and fall back to defaults on read', () => {
   assert.deepEqual(validateDesign({}).design, { ...DESIGN_DEFAULTS, margins: { ...DESIGN_DEFAULTS.margins } });

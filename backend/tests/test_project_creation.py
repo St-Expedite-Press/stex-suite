@@ -29,9 +29,9 @@ from test_project_directory import SECRET, actor, dump, validate
 
 from stex.config import KnowledgeSettings, Settings
 from stex.main import create_app
-from stex.platform.directory.errors import DirectoryError
-from stex.platform.directory.service import ProjectDirectory, project_id_for
-from stex.platform.directory.store import FILE_NAME, ProjectStore
+from stex.platform.projects.directory.errors import DirectoryError
+from stex.platform.projects.directory.service import ProjectDirectory, project_id_for
+from stex.platform.projects.directory.store import FILE_NAME, ProjectStore
 
 SEED = PROTOCOL / "platform" / "fixtures" / "project-store.v1.seed.json"
 DECISION = "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7"
@@ -218,8 +218,8 @@ def test_an_operating_system_failure_is_unavailable_and_keeps_the_document(
         attempts.append(1)
         raise PermissionError("held open by another program")
 
-    monkeypatch.setattr("stex.platform.directory.store.os.replace", refuse)
-    monkeypatch.setattr("stex.platform.directory.store.time.sleep", lambda _seconds: None)
+    monkeypatch.setattr("stex.platform.projects.directory.store.os.replace", refuse)
+    monkeypatch.setattr("stex.platform.projects.directory.store.time.sleep", lambda _seconds: None)
     with pytest.raises(DirectoryError) as caught:
         ProjectDirectory(ProjectStore(path)).create("ada", request())
     assert (caught.value.status, caught.value.code) == (503, "PROJECT_STORE_UNAVAILABLE")

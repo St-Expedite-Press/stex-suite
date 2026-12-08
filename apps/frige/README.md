@@ -165,6 +165,10 @@ engine also retains its older one-page local-book format:
 
 For a manuscript vault (`?book=<id>`, under `books/`), a proof typesets the
 book in table-of-contents order through the selected scope.
+If LuaLaTeX exceeds the 30-second limit, Frige waits for the killed compiler
+to close before removing its temporary output. The last successful proof
+stays available. The compiler report keeps the timeout error and records a
+cleanup warning if the temporary output is still locked.
 
 - Each source line is a verse line: its break and leading indentation are
   kept, wrapped lines hang, and blank lines separate stanzas. `*x*`/`_x_`
@@ -221,6 +225,9 @@ book in table-of-contents order through the selected scope.
 - The sidebar is one book tree: the whole book, sections in
   table-of-contents order, and their pieces, with page numbers from the
   current proof's page map. Opening a piece scrolls the viewer to it.
+- **Download PDF** saves the compiler-mapped proof currently shown in the
+  Pantheon viewer. It checks the PDF bytes against the page map's digest
+  before saving. The status panel continues to identify historical proofs.
 - The proof viewer shows spreads (a lone opening recto, then verso + recto)
   or single pages. Zoom by fit width, fit page, preset or −/+, Ctrl/⌘ +
   wheel or pinch, and the + − 0 keys; the page in view is kept across zoom

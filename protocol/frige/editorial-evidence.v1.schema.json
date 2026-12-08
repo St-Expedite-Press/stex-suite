@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "stex.frige.editorial-evidence.v1",
+  "type": "object",
+  "required": ["schemaVersion", "project", "evidence"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": "stex.frige.editorial-evidence.v1" },
+    "project": {
+      "type": "object",
+      "required": ["application", "id", "reference"],
+      "additionalProperties": false,
+      "properties": {
+        "application": { "const": "frige" },
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+        "reference": { "type": "string", "pattern": "^stex://frige/project/[a-z0-9][a-z0-9-]{0,62}$" }
+      }
+    },
+    "evidence": {
+      "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/edit" }]
+    }
+  },
+  "$defs": {
+    "uuid": { "type": "string", "pattern": "^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "edit": {
+      "type": "object",
+      "required": [
+        "decisionId", "contractId", "nodeId", "revisionId", "revisionHash", "beforeHash",
+        "citation", "at", "reason", "title", "before", "after"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "decisionId": { "$ref": "#/$defs/uuid" },
+        "contractId": { "$ref": "#/$defs/uuid" },
+        "nodeId": { "type": "string", "pattern": "^node-[a-f0-9]{20}$" },
+        "revisionId": { "$ref": "#/$defs/uuid" },
+        "revisionHash": { "$ref": "#/$defs/sha256" },
+        "beforeHash": { "$ref": "#/$defs/sha256" },
+        "citation": { "type": "string", "pattern": "^stex://frige/revision/[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$" },
+        "at": { "type": "string", "format": "date-time" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "title": { "type": "string", "maxLength": 256 },
+        "before": { "type": "string", "maxLength": 1600 },
+        "after": { "type": "string", "maxLength": 1600 }
+      }
+    }
+  }
+}

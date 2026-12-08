@@ -538,6 +538,8 @@ report.
   2. Inspect branch, `HEAD`, `git status`, and recent history. Treat
      uncommitted or untracked files as the user's work: preserve them, never
      reset, clean, stash, force-push, delete branches, or overwrite them.
+     For paired STEX checkouts, start with the [repository inventory skill](.agents/skills/stex-repo-inventory/SKILL.md).
+     It reports local revisions, the Igor gitlink and worktree status counts in one command.
   3. Classify each relevant claim as implemented, tested, specified, planned,
      unknown, or conflicting. Code presence is not execution evidence; a
      previous report is a claim to check, not a fact.
@@ -662,6 +664,14 @@ milestone complete, and no delegated task widens its own authority.
 
 See *The documentation duty*. A change is not integrated until its
 documentation is.
+Use the [gate evidence skill](.agents/skills/stex-gate-evidence/SKILL.md) to
+record check outcomes from an existing gate report. Confirm the report still
+matches the tested checkout before making current verification claims.
+For the signed-in editorial workflow, use the skill's paired browser
+procedure to retain the Frige receipt, cited revision and downloaded proof
+with the report for both tested checkouts.
+These development skills and their commands are maintained in the Suite
+checkout. Their use follows the existing development authorization.
 
 ### 7. Milestone loop — between increments
 

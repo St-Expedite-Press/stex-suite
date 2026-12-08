@@ -163,10 +163,46 @@ function studioList(applications, { counts = false } = {}) {
 
 const noscript = '<noscript><p class="stex-meta">Project lists need JavaScript; the studios above still open.</p></noscript>';
 
-/** Renders the command center with its project and Igor entry points. */
-export function homePage(applications) {
-  return shell({ active: 'home', title: 'Home', scripts: ['/projects.js', '/igor.js'], body: `
-    <h1 class="stex-visually-hidden">Pantheon home</h1>
+/**
+ * Renders the opt-in picker with separate live states for projects and conversations.
+ * @param {{ frigeActive: boolean }} options Whether this host mounts Frige.
+ * @returns {string} The shared-shell document.
+ */
+export function pickerPage({ frigeActive }) {
+  return shell({ active: 'home', title: 'Projects and conversations', scripts: ['/picker.js'], styles: ['/picker.css'], body: `
+    <header class="picker-heading">
+      <h1 class="page-title">Projects and conversations</h1>
+      <div class="picker-actions">
+        <a class="stex-button stex-button--primary" href="/igor/new">New conversation</a>
+        <a class="stex-button stex-button--secondary" href="/command-center/">Command center</a>
+      </div>
+    </header>
+    <noscript><p class="stex-meta">Enable JavaScript to list your projects and recent conversations.</p></noscript>
+    <div class="picker-lists" data-picker data-frige-active="${frigeActive}">
+      <section aria-labelledby="picker-projects-title" data-picker-projects>
+        <h2 class="section-title" id="picker-projects-title" tabindex="-1">Projects</h2>
+        <p class="stex-meta" role="status" data-picker-status></p>
+        <ul class="project-list" data-picker-rows hidden></ul>
+        <button class="stex-button stex-button--secondary" type="button" data-picker-retry hidden>Retry projects</button>
+      </section>
+      <section aria-labelledby="picker-conversations-title" data-picker-conversations>
+        <h2 class="section-title" id="picker-conversations-title" tabindex="-1">Recent conversations</h2>
+        <p class="stex-meta" role="status" data-picker-status></p>
+        <ul class="project-list" data-picker-rows hidden></ul>
+        <button class="stex-button stex-button--secondary" type="button" data-picker-retry hidden>Retry conversations</button>
+      </section>
+    </div>` });
+}
+
+/**
+ * Renders the command center with its project and Igor entry points.
+ * @param {object[]} applications Registered applications.
+ * @param {{ separate?: boolean }} [options] Use a separate route when the picker owns Home.
+ * @returns {string} The shared-shell document.
+ */
+export function homePage(applications, { separate = false } = {}) {
+  return shell({ active: separate ? '' : 'home', title: separate ? 'Command center' : 'Home', scripts: ['/projects.js', '/igor.js'], body: `
+    <h1 class="stex-visually-hidden">${separate ? 'Command center' : 'Pantheon home'}</h1>
     <div class="home-lead">
       <section class="continue" aria-labelledby="continue-title" data-projects="continue">
         <p class="eyebrow" id="continue-title">Continue working</p>

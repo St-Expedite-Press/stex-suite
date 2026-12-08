@@ -22,9 +22,12 @@ see [the evidence](../docs/verification/separation-m1.md).
 
 It owns the Suite project records and serves their actor-scoped directory
 ([`stex.platform.project-directory.v1`](../protocol/platform/README.md#project-directory-v1),
-`stex.platform.directory`, `/api/v1/directory`; H1.2: list, get, resolve, and creation idempotent by
-decision id). Membership decides discovery only and grants no source permission. Project records are
-an atomic JSON document, like the workspace records; no database has been introduced.
+`stex.platform.projects.directory`, `/api/v1/directory`; H1.2: list, get, resolve, and creation
+idempotent by decision id). Membership decides discovery only and grants no source permission.
+Project records are an atomic JSON document, like the workspace records; no database has been
+introduced. Igor may assert the signed-in actor with its own credential on the three hosted GET
+routes only; creating a project needs Pantheon's verified actor. Keep that credential out of
+workspace, Knowledge and engine authorization.
 
 It also owns the actor-scoped [`stex.workspace.v1`](../protocol/workspace/README.md) records
 (`stex.workspace`, `/api/v1/workspaces`): presentation state only, validated against the widget registry.
@@ -53,8 +56,8 @@ It also owns the actor-scoped [`stex.workspace.v1`](../protocol/workspace/README
   first: a foreign `Host`, a cross-site fetch or a foreign `Origin` gets
   `403` (DNS-rebinding defence); never bypass it for tests, address the app
   with `conftest.local_client` instead. Secrets (`STEX_PLATFORM_ACTOR_SECRET`,
-  `STEX_KNOWLEDGE_IGOR_SECRET`) come only from ignored local configuration,
-  never code or docs. The knowledge routes are listed once in
+  `STEX_KNOWLEDGE_IGOR_SECRET`, `STEX_PROJECT_DIRECTORY_IGOR_SECRET`) come only
+  from ignored local configuration. Use fixtures for tests. The knowledge routes are listed once in
   `stex/knowledge/contract.py`; their payloads are the published schemas in
   `protocol/knowledge` and `protocol/frige/passages.v1.schema.json`, and
   `backend/tests/test_knowledge_contract.py` fails if the README tables, that

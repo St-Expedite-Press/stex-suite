@@ -117,9 +117,25 @@ local Graph workflow.
 | Checks | scripts/dev starts the local stack. scripts/verify drives disposable browser and API workflows. CI runs deterministic suites. | Private release workflow owns VM deployment and rollback. Live calls require separate authorization and a budget. |
 
 The development roles inherit their session's model and permissions.
-The native Hermes profile catalog is independent. Igor is the default
-conversation profile. Seven specialists are parked, and the default
-runtime toolsets are empty.
+The installed Hermes profiles are Igor, Frige, Knowledge and Seaxneat under
+D-032. Igor is the default conversation profile and runtime toolsets are empty.
+
+- From a Suite checkout, run `node scripts/dev/repo-inventory.mjs --suite "<Suite root>" --igor "<Igor root>"`
+  to record local HEADs, the committed Igor gitlink and worktree status counts.
+  The command uses local Git metadata and disables configured clean filters.
+  Pair it with the remote PR check when a landed revision matters. [Repository inventory skill](../.agents/skills/stex-repo-inventory/SKILL.md)
+- Run `node scripts/verify/summarize-gates.mjs "<report.json>"` for check
+  statuses, test skips and tested revisions from an existing gate report.
+  Check freshness separately with the canonical runner. [Gate evidence skill](../.agents/skills/stex-gate-evidence/SKILL.md)
+
+The development skills are maintained in `.agents/skills/` and linked from the
+engineering charters. The tools use Node and local inputs. `corepack pnpm test:gates`
+exercises them with disposable repositories and reports.
+
+The paired browser verifiers record both Git revisions and require checkout
+roots. Their fixture processes use isolated STEX settings and direct IPv4
+loopback requests. If Node starts with environment proxy support enabled,
+the verifier restarts without it for the browser's debugging connection.
 
 ## Integration and verification
 
@@ -137,7 +153,8 @@ runtime toolsets are empty.
 | `corepack pnpm verify:frige` | Disposable writing, proposal review and real LuaLaTeX proof |
 | `corepack pnpm verify:platform` and `verify:platform-api` | Mounted Seaxneat preview and read-only FastAPI project aggregation |
 | `corepack pnpm verify:igor`, `verify:igor-login` and `verify:knowledge` | Stub inference, disposable sign-in and consent workflows |
-| `corepack pnpm verify:editorial` | The M3 editorial skill workflow (open, grant, revise, proof, undo, revoke) on real processes with a scripted stub gateway and real LuaLaTeX (D-034) |
+| `corepack pnpm verify:editorial` | Scripted editorial browser flow through explicit Apply, undo, restore, typesetting profile and digest-checked PDF export. Uses real LuaLaTeX, `pdffonts` and `pdftotext`. Add `--igor-root "<built Igor checkout>"` for a separate candidate, including the CRLF skill-loader fix on Windows. The fixture uses Times New Roman on Windows and DejaVu Serif elsewhere. Set `STEX_VERIFY_PROOF_FONT` for an installed family that covers the fixture's Unicode. |
+| `corepack pnpm verify:project-directory --igor-root "<Igor candidate root>"` | Signed-in Pantheon through Igor Node and Python to Suite Projects, with fixture accounts, isolation, restart recovery and rollback. Add `--picker` to exercise the picker and a continued book session in Chrome or Edge. Install the Node dependencies in both worktrees and build the candidate with `corepack pnpm build:igor` from Igor before the picker check. The verifier syncs both locked Python environments. |
 | `corepack pnpm verify:editorial-live --key-file <path>` (a suite launcher runs the private verifier from `stex-igor`, or from `STEX_IGOR_DIR`. Without it, the launcher exits 2 with the steps that fix it. The verifier's settings are in that repository's `docs/operations/suite-verification-access.md`) | Owner-run, paid and bounded: the M3 workflow with natural prompts against the pinned Hermes v0.23.4 container and a live Grok model (D-034). Needs a key file outside the repository and an OpenRouter key limited to at most $5. `--boot-check` starts only the keyless container. `--remote-gateway` (owner-chosen) runs the candidate code locally and uses the VM's loopback Igor gateway over an IAP SSH tunnel for inference only; `--dry-run` prints the plan, no `--run` stops after a no-spend pre-flight, `--run` needs `--accept-bound <dollars>` and `--max-spend` (see [the M3 report](verification/skill-first-m3.md)) |
 | `corepack pnpm verify:workspace` | Igor's workspace command, persistence, refusals, undo and outage on real disposable processes with the fake transport (D-033) |
 | `corepack pnpm check:hermes-runtime` | Read-only reconciliation of the installed runtime catalog |

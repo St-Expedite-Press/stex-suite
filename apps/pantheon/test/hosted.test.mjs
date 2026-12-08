@@ -100,6 +100,22 @@ test('if Igor is not in password mode, Igor paths fail closed instead of open', 
   }
 });
 
+test('the opt-in picker sign-in return stays behind the existing Igor session gate', async () => {
+  const admit = createHostedGate(config, {
+    port: 4300, signInNext: '/igor/picker',
+    checkSession: async (cookie) => cookie === good ? { username: 'owner@example.test', role: 'owner' } : null,
+  });
+  const request = (url, cookie) => ({ method: 'GET', url, headers: { host: config.publicHost, cookie } });
+  for (const pathname of ['/home/', '/igor/picker', '/command-center/']) {
+    await assert.rejects(admit(request(pathname)), (error) =>
+      error instanceof HostedRefusal && error.status === 303 && error.location === '/igor/login?next=%2Figor%2Fpicker');
+  }
+  for (const pathname of ['/igor/api/directory/v1/projects', '/igor/api/conversations']) {
+    await assert.rejects(admit(request(pathname)), (error) => error instanceof HostedRefusal && error.status === 401);
+  }
+  assert.equal((await admit(request('/igor/picker', good))).user?.username, 'owner@example.test');
+});
+
 test('the session check trusts only a password-mode answer from Igor and fails closed', async (context) => {
   const seen = [];
   const igor = await stubIgor(4491, seen);
@@ -135,7 +151,7 @@ test('hosted Pantheon requires an Igor session, composes Igor, and keeps the ses
   context.after(() => { igor.close(); frige.close(); });
   const root = await mkdtemp(path.join(os.tmpdir(), 'stex-hosted-'));
   const child = spawn(process.execPath, ['server.mjs'], { cwd: appDirectory, env: {
-    ...process.env, STEX_PANTHEON_PORT: '4495', STEX_PANTHEON_PUBLIC_ORIGIN: config.publicOrigin,
+    ...process.env, STEX_PANTHEON_PORT: '4495', STEX_PANTHEON_PICKER: '', STEX_PANTHEON_PUBLIC_ORIGIN: config.publicOrigin,
     STEX_IGOR_URL: 'http://127.0.0.1:4493', STEX_FRIGE_URL: 'http://127.0.0.1:4494', STEX_FRIGE_BOOKS_DIR: root,
     STEX_SEAXNEAT_URL: 'http://127.0.0.1:4496', STEX_PANTHEON_DEFERRED: 'seaxneat',
   } });

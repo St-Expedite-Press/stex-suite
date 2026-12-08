@@ -89,7 +89,9 @@ function validateJournal(journal) {
     const decisions = new Set();
     for (const decision of piece.decisions) {
       if (!isId(decision?.id) || decisions.has(decision.id) || !ids.has(decision.revisionId)
-        || decision.provenance?.role !== 'author' || !isDate(decision.at) || !validDecisionReason(decision.reason)) throw unavailable();
+        || !validProvenance(decision.provenance, false) || decision.provenance.role !== 'author'
+        || (decision.contractId !== undefined && (!isId(decision.contractId) || !decision.provenance.actor))
+        || !isDate(decision.at) || !validDecisionReason(decision.reason)) throw unavailable();
       decisions.add(decision.id);
     }
     revisions.set(id, ids);
@@ -233,19 +235,22 @@ export class EditorialJournal {
   }
 
   decisions(journal, nodeId, before) {
-    return { schemaVersion, nodeId, ...pageOf(journal.pieces[nodeId]?.decisions ?? [], before) };
+    return { schemaVersion, nodeId, ...pageOf((journal.pieces[nodeId]?.decisions ?? []).filter((entry) => !entry.contractId), before) };
   }
 
-  async decision(journal, node, payload) {
+  async decision(journal, node, payload, confirmation = null) {
     const { reason } = payload ?? {};
     if (!validDecisionReason(reason)) throw invalid('An editorial decision needs a reason of 1 to 4,000 characters.');
     this.checkBase(journal, node, payload);
     const revision = await this.#observe(journal, node);
     const decisions = journal.pieces[node.id].decisions;
     const trimmed = reason.trim();
-    const existing = decisions.find((entry) => entry.revisionId === revision.id && entry.reason === trimmed);
+    const existing = decisions.find((entry) => entry.revisionId === revision.id && entry.reason === trimmed &&
+      entry.contractId === confirmation?.contractId && entry.provenance.actor === confirmation?.actor);
     if (existing) return { schemaVersion, nodeId: node.id, ...existing };
-    const record = { id: randomUUID(), at: now(), revisionId: revision.id, reason: trimmed, provenance: author };
+    const record = { id: randomUUID(), at: now(), revisionId: revision.id, reason: trimmed,
+      provenance: confirmation ? { ...author, actor: confirmation.actor } : author,
+      ...(confirmation && { contractId: confirmation.contractId }) };
     decisions.push(record);
     await this.#save(journal);
     return { schemaVersion, nodeId: node.id, ...record };

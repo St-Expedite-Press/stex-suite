@@ -31,12 +31,18 @@ export async function createProofViewer(root, { describePage, onSelectPage, vend
   const custom = new Option('', 'custom'); custom.hidden = true;
   zoom.append(new Option('Fit width', 'fit-width'), new Option('Fit page', 'fit-page'), ...[0.5, 0.75, 1, 1.25, 1.5, 2].map((value) => new Option(value === 1 ? 'Actual size' : `${value * 100}%`, String(value))), custom);
   const zoomGroup = Object.assign(document.createElement('span'), { className: 'viewer-zoom' }); zoomGroup.append(zoomOut, zoom, zoomIn);
-  toolbar.append(previous, position, next, mode, zoomGroup);
+  const download = button('Download PDF', 'Download the proof shown here');
+  download.classList.add('proof-download');
+  download.hidden = true;
+  const downloadStatus = Object.assign(document.createElement('span'), { className: 'stex-meta' });
+  downloadStatus.setAttribute('role', 'status');
+  toolbar.append(previous, position, next, mode, zoomGroup, download, downloadStatus);
   const scroller = Object.assign(document.createElement('div'), { className: 'viewer-pages', tabIndex: 0 });
   scroller.setAttribute('aria-label', 'Proof pages');
   root.replaceChildren(toolbar, scroller);
 
   let documentTask = null; let pdf = null; let map = null; let rows = []; let slots = new Map(); let pageSize = null; let observer = null; let highlighted = [0, 0];
+  let downloadName = null;
   // 'fit-width', 'fit-page', or a magnification where 1 is the printed size.
   let zoomSetting = 'fit-width'; let renderGeneration = 0;
   // A proof of one section starts mid-book; captions, sides and the readout use book page numbers.
@@ -165,6 +171,30 @@ export async function createProofViewer(root, { describePage, onSelectPage, vend
   zoom.addEventListener('change', () => { if (zoom.value !== 'custom') setZoom(zoom.value.startsWith('fit') ? zoom.value : Number(zoom.value)); });
   zoomIn.addEventListener('click', () => stepZoom(1)); zoomOut.addEventListener('click', () => stepZoom(-1));
   previous.addEventListener('click', () => step(-1)); next.addEventListener('click', () => step(1));
+  download.addEventListener('click', async () => {
+    if (!pdf || !downloadName || download.disabled) return;
+    const displayed = pdf;
+    const recorded = map.pdfSha256;
+    const name = downloadName;
+    download.disabled = true;
+    downloadStatus.textContent = '';
+    try {
+      const bytes = await displayed.getData();
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+      if (displayed !== pdf || name !== downloadName) return;
+      if (Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('') !== recorded) {
+        downloadStatus.textContent = 'The proof has changed. Reload it before downloading.';
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      Object.assign(document.createElement('a'), { href: url, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    } catch {
+      if (displayed === pdf && name === downloadName) downloadStatus.textContent = 'The proof could not be downloaded. Try again.';
+    } finally {
+      if (displayed === pdf && name === downloadName) download.disabled = false;
+    }
+  });
   scroller.addEventListener('scroll', updatePosition, { passive: true });
   // Ctrl/⌘ + wheel and trackpad pinch zoom around the current page; the redraw waits for the gesture to settle.
   let wheelZoom = null; let wheelTimer = null;
@@ -187,14 +217,27 @@ export async function createProofViewer(root, { describePage, onSelectPage, vend
     // Loading a newer proof keeps the reader on the same page number.
     /** Loads the selected proof revision, replacing the previous document. */
     async load(url, pageMap) {
+      downloadName = null;
+      download.hidden = true;
+      downloadStatus.textContent = '';
       const keep = pdf ? visiblePage() : null;
       const task = pdfjs.getDocument({ url, isEvalSupported: false });
       const prior = documentTask; documentTask = task;
       await prior?.destroy();
       const loaded = await task.promise;
       if (documentTask !== task) return false;
+      const viewport = (await loaded.getPage(1)).getViewport({ scale: 1 });
+      if (documentTask !== task) return false;
       pdf = loaded; map = pageMap;
-      const viewport = (await pdf.getPage(1)).getViewport({ scale: 1 }); pageSize = { width: viewport.width, height: viewport.height };
+      pageSize = { width: viewport.width, height: viewport.height };
+      const proofUrl = new URL(url, window.location.href);
+      const book = proofUrl.searchParams.get('book') || 'book';
+      if (proofUrl.origin === window.location.origin && /^[a-z0-9][a-z0-9-]{0,62}$/.exec(book)?.[0] === book &&
+          globalThis.crypto?.subtle && pageMap?.pagination?.verified && /^[0-9a-f]{64}$/.test(pageMap.pdfSha256 ?? '')) {
+        downloadName = `${book}-proof.pdf`;
+        download.disabled = false;
+        download.hidden = false;
+      }
       build(); if (keep) showPage(Math.min(keep, pdf.numPages));
       return true;
     },

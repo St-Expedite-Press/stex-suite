@@ -10,7 +10,33 @@
     "product": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
     "conversation": { "type": "object", "required": ["messages"], "properties": { "id": { "type": "string", "maxLength": 80 }, "messages": { "type": "array", "minItems": 1, "maxItems": 20 } } },
     "operation": { "type": "object", "required": ["kind"], "properties": { "kind": { "enum": ["conversation", "proposal", "edit", "cancel"] }, "payload": {} } },
-    "context": { "type": "object" },
+    "context": {
+      "type": "object",
+      "properties": {
+        "projectBinding": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["projectId", "revision", "book"],
+          "properties": {
+            "projectId": { "type": "string", "pattern": "^stex://suite/project/[a-z0-9][a-z0-9-]{0,63}$" },
+            "revision": { "type": "integer", "minimum": 1 },
+            "book": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reference", "title"],
+              "properties": {
+                "reference": { "type": "string", "pattern": "^stex://frige/project/[a-z0-9][a-z0-9-]{0,62}$" },
+                "title": { "type": "string", "minLength": 1, "maxLength": 200 }
+              }
+            }
+          }
+        }
+      }
+    },
     "budget": { "type": "object", "required": ["maxContextChars", "maxOutputChars", "timeoutMs"], "properties": { "maxContextChars": { "type": "integer", "minimum": 1 }, "maxOutputChars": { "type": "integer", "minimum": 1 }, "timeoutMs": { "type": "integer", "minimum": 1 } } }
-  }
+  },
+  "allOf": [{
+    "if": { "required": ["context"], "properties": { "context": { "required": ["projectBinding"] } } },
+    "then": { "properties": { "product": { "const": "igor" }, "operation": { "properties": { "kind": { "const": "conversation" } } } } }
+  }]
 }

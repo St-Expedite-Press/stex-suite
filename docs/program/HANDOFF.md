@@ -26,11 +26,12 @@ next-wave stages below. Those stages remain as history.
 | Implemented and tested locally, independent review passed, waiting for the owner | H1.2 first slice (`dea4ad8`, fixes `f7ec604`): the read-only Suite project directory. Round 1 ACCEPT WITH FIXES, round 2 ACCEPT |
 | Backlog | H2.4 findings 4 and 6; H1.1 runtime conformance (BL-1 to BL-3 in the program) |
 | In review | H0.7 (public and private split, local only). The suite would pin Igor `173a101`; the move is deferred to a release the owner authorizes |
-| Remaining gates | Live-model verification; the owner's acceptance of the H1.2 first slice; Igor's admission to the directory (decide with H1.3); H2.5 (imports under Apply, before the house-style branch merges); the H0.7 pin move and release proof |
-| Merged | Suite PR 35: `program/handbook-mvp` into `main` as `1631740` (2026-12-02). CI was green on the pull request head `5693d33` (gate, and the full test job with private Igor verification) and green on `main` at `1631740`. Not deployed; Igor pin unchanged |
-| Never without the owner | Push, merge, deploy, pin move, paid calls, touching the owner's uncommitted Igor edits or `private/engineering-handbook` |
+| Current integration candidate | Suite implementation `89d2926` on `program/integration-delivery` and Igor `c1554db` on `program/h1-3-python-projects`. [Reconciliation, commands and evidence](../verification/integration-delivery.md). Being reconciled with the creation increment and the owner's house-style work on `program/reconcile` |
+| Remaining gates | Live-model verification; the owner's acceptance of the H1.2 first slice; H2.5 (imports under Apply before the house-style branch merges); the H0.7 pin move and release proof |
+| Merged | Suite PR 35: `program/handbook-mvp` into `main` as `1631740` (2026-12-02). CI was green on the pull request head `5693d33` (gate, and the full test job with private Igor verification) and green on `main` at `1631740`. Records PR 36 merged as `78657b6`. Not deployed; Igor pin unchanged |
+| Never without the owner | Push, merge, deploy, pin move, paid calls, touching `private/engineering-handbook` |
 | Built, not pushed | H1.2 creation, idempotent by (actor, decision) (`POST /api/v1/directory/projects`): 33 tests, a mutation check, independent review ACCEPT after one round of fixes (`8b3109d`) |
-| Next ready task | H1.3 (Python Igor backend) with the H1.2 resolve endpoint as its first consumer; H1.2 project creation; H0.2, H0.4 and H0.5 |
+| Next integration dependency | Authorize an exact Frige decision/revision read and connect it through the mediated Knowledge phase before tool selection. Carry the scoped conversation into the approved Frige workspace. |
 
 The next-wave program starts from the [reconciled baseline](../verification/next-wave-a-reconciliation.md)
 and the [resource and knowledge model](../architecture/resource-model.md).

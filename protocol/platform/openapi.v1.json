@@ -76,7 +76,17 @@
           "503": {
             "description": "PROJECTS_MISCONFIGURED or PROJECT_STORE_UNAVAILABLE"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "x-stex-project-directory-token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Igor directory read credential for server-to-server requests. Send with the signed-in actor's x-stex-actor and x-stex-actor-role."
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -85,17 +95,6 @@
         "summary": "Create Project",
         "description": "Create the actor's private project for a confirmed decision (``stex.platform.project-create.v1``).",
         "operationId": "create_project_api_v1_directory_projects_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "description": "stex.platform.project-create.v1 (protocol/platform/project-create.v1.schema.json)"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "201": {
             "description": "Successful Response",
@@ -141,6 +140,17 @@
               }
             }
           }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "stex.platform.project-create.v1 (protocol/platform/project-create.v1.schema.json)"
+              }
+            }
+          }
         }
       }
     },
@@ -161,6 +171,14 @@
               "type": "string",
               "title": "Project Id"
             }
+          },
+          {
+            "name": "x-stex-project-directory-token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Igor directory read credential for server-to-server requests. Send with the signed-in actor's x-stex-actor and x-stex-actor-role."
           }
         ],
         "responses": {
@@ -225,6 +243,14 @@
               "title": "Name"
             },
             "description": "The name or alias to resolve (1 to 200 characters)."
+          },
+          {
+            "name": "x-stex-project-directory-token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Igor directory read credential for server-to-server requests. Send with the signed-in actor's x-stex-actor and x-stex-actor-role."
           }
         ],
         "responses": {

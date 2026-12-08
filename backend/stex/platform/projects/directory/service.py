@@ -34,8 +34,8 @@ from datetime import UTC, datetime
 
 from pydantic import ValidationError
 
-from stex.platform.directory.errors import DirectoryError
-from stex.platform.directory.models import (
+from stex.platform.projects.directory.errors import DirectoryError
+from stex.platform.projects.directory.models import (
     MAX_NAME,
     MAX_PROJECTS,
     RECORD_SCHEMA,
@@ -54,7 +54,7 @@ from stex.platform.directory.models import (
     Resolution,
     Role,
 )
-from stex.platform.directory.store import ProjectStore
+from stex.platform.projects.directory.store import ProjectStore
 
 MAX_CANDIDATES = 8
 MIN_SUGGESTION_CHARACTERS = 3

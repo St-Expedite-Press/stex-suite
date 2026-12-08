@@ -8,10 +8,18 @@ import { MAIN, connectSessions, turnPath, turnsPath } from './sessions.js';
 
 /** Selects the element with the supplied identifier. */
 const $ = (selector) => document.querySelector(selector);
-const book = new URLSearchParams(location.search).get('book');
+const query = new URLSearchParams(location.search);
+const igorConversation = query.get('conversation');
+let book = igorConversation === null ? query.get('book') : null;
 // The studio bar keeps the way back to the library; the rest of the book's hand-offs sit in its More menu.
-if (book) {
+function addBookLinks() {
   const items = document.querySelector('.publishing-toolbar .settings-items');
+  if (!items) return;
+  if (igorConversation) {
+    const link = element('a', '', 'Return to Igor conversation');
+    link.href = `/igor/c/${igorConversation}`;
+    items.append(link);
+  }
   for (const [path, label] of [['/igor/new?project=', 'Discuss with Igor'], ['/graph/?project=', 'Project knowledge']]) {
     const link = document.createElement('a'); link.href = path + encodeURIComponent('stex://frige/project/' + book); link.textContent = label; items.append(link);
   }
@@ -25,7 +33,11 @@ const state = {
   pageMap: null, referenceMap: null, preflight: null, build: null, liveBuild: null,
 };
 /** Resolves the editor endpoint inside the current workspace mount. */
-const apiUrl = (pathname) => `${appUrl(pathname)}${pathname.includes('?') ? '&' : '?'}book=${encodeURIComponent(book || '')}`;
+const apiUrl = (pathname) => {
+  const query = new URLSearchParams({ book: book || '' });
+  if (igorConversation) query.set('conversation', igorConversation);
+  return `${appUrl(pathname)}${pathname.includes('?') ? '&' : '?'}${query}`;
+};
 
 /** Calls the selected publishing endpoint and reports failures to the editor. */
 async function request(url, options = {}) {
@@ -256,6 +268,7 @@ function renderTurns({ follow = false } = {}) {
   const subject = scopeSubject(state.scope);
   const last = renderThread(box, {
     turns, thinking: state.sending === thread, notice: thread.notice, changeSet: ownsChangeSet() ? state.changeSet : null, contracts: state.contracts, drafts: thread.answers, onDecide: decide, onRevert: revert, onAnswer: sendAnswer,
+    onConfirmEdit: igorConversation ? confirmEdit : undefined,
     /** Resolves the mounted URL for a linked conversation artifact. */
     artifactUrl: (id, { download = false } = {}) => apiUrl(`/api/artifacts/${id}/content${download ? '?download=1' : ''}`),
     empty: { title: `Talk with ${subject.name}`, text: subject.reach },
@@ -1049,6 +1062,15 @@ async function submitTurn(payload, retry = null) {
  */
 const reviewedChanges = (changes) => changes.map((change) => ({ nodeId: change.nodeId ?? null, baseHash: change.baseHash, afterHash: change.afterHash }));
 
+async function confirmEdit(contractId, node, baseHash, reason) {
+  const path = `/api/nodes/${node}`;
+  const revision = await request(`${path}/revisions`);
+  if (revision.currentHash !== baseHash) throw new Error('The manuscript has changed since this edit was applied.');
+  return request(`${path}/decisions`, {
+    method: 'POST', body: JSON.stringify({ contractId, baseHash, baseRevisionId: revision.currentRevisionId, reason }),
+  });
+}
+
 /** Sends the author's decision on a pending editorial change. */
 async function decide(nodeId, decision) {
   const scope = state.scope; const changeSet = state.changeSet;
@@ -1290,7 +1312,19 @@ const sessions = connectSessions({
 
 /** Initializes the workspace with its selected source and controls. */
 async function bootstrap() {
+  if (igorConversation !== null) {
+    if (/^[a-z0-9]{12}$/.exec(igorConversation)?.[0] !== igorConversation || query.has('book') || query.has('project')) {
+      throw new Error('Open this workspace from its Igor conversation.');
+    }
+    const reply = await fetch(`${appBase()}/api/stex/book-session/v1/${igorConversation}`, { cache: 'no-store' });
+    const scope = await reply.json();
+    if (reply.status === 403 && scope.code === 'PROJECT_LOCKED') book = scope.book;
+    if (!reply.ok) throw Object.assign(new Error(scope.error || 'The book session is unavailable.'), { code: scope.code });
+    if (scope.schemaVersion !== 'stex.workspace.book-session.v1' || scope.conversationId !== igorConversation) throw new Error('The book session is unavailable.');
+    book = scope.book;
+  }
   if (!book) { location.replace('/frige/'); return; }
+  addBookLinks();
   const [graph, attachments, buildState, liveBuild, pageMap, referenceMap] = await Promise.all([
     request('/api/project/graph'),
     request('/api/project/attachments').catch((error) => { $('#attachment-state').textContent = error.message; return []; }),

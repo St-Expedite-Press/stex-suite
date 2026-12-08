@@ -23,8 +23,8 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from stex.platform.directory.errors import DirectoryError
-from stex.platform.directory.models import STORE_SCHEMA, ProjectStoreDocument
+from stex.platform.projects.directory.errors import DirectoryError
+from stex.platform.projects.directory.models import STORE_SCHEMA, ProjectStoreDocument
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
 # os.replace attempts on a transient PermissionError (Windows sharing), 50 ms apart.

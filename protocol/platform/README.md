@@ -88,10 +88,10 @@ meaning requires `stex.platform.projects.v2`, served alongside v1.
 ## Project directory v1
 
 `stex.platform.project-directory.v1` (handbook task H1.2, MVP-13 and MVP-14) is the Suite
-platform's directory of its own project records. **State:** the first slice (list, get, resolve)
-is on `main` since suite PR 35. Creation, idempotent by decision id, is implemented and tested on
-`program/handbook-mvp`. Nothing consumes the directory yet, and Pantheon does not relay it. Igor's
-server-to-server admission comes with its first consumer (H1.3).
+platform's directory of its own project records. Suite PR 35 landed the initial read routes
+(list, get, resolve). The H1.3 local candidate adds a credential for Igor's server-to-server reads.
+Creation, idempotent by decision id, is implemented and tested on the reconcile branch. Pantheon
+does not relay the directory yet.
 
 ### Records and ownership
 
@@ -182,14 +182,26 @@ directory and gets the framework's plain `404`, identically whatever the id.
 
 ### Identity and failures
 
-Identity follows the workspace routes: with `STEX_PLATFORM_ACTOR_SECRET` set, a verified
-`stex.platform.actor.v1` actor is required (`401 SIGN_IN_REQUIRED`); without it, actor headers are
-ignored and the caller is `local`, and a hosted relay (`x-stex-knowledge-hosted: 1`) is
-`503 PROJECTS_MISCONFIGURED`. Every answer is `cache-control: no-store`.
+With `STEX_PLATFORM_ACTOR_SECRET` set, Pantheon uses its
+[`stex.platform.actor.v1` assertion](#platform-actor-v1). Igor uses the same actor ID format
+and role values from its signed-in server session. It sends `x-stex-actor` and
+`x-stex-actor-role` with `x-stex-project-directory-token` set to
+`STEX_PROJECT_DIRECTORY_IGOR_SECRET`. Suite accepts this credential only on the three
+GET routes above. Keep it on the Suite and Igor servers. Suite requires at least
+32 characters, along with `STEX_PLATFORM_ACTOR_SECRET`, and rejects reuse of
+either `STEX_PLATFORM_ACTOR_SECRET` or `STEX_KNOWLEDGE_IGOR_SECRET`.
+
+When the directory token header is present, its assertion must pass even if the request also
+carries Pantheon's token. A missing, repeated or invalid assertion field gives
+`401 SIGN_IN_REQUIRED`. In local mode without `STEX_PLATFORM_ACTOR_SECRET`, requests without
+the directory token use the single actor `local`. A hosted relay marked
+`x-stex-knowledge-hosted: 1` gets `503 PROJECTS_MISCONFIGURED` in that mode. Every directory
+reply carries `cache-control: no-store`.
 
 | Status | Code | When |
 | --- | --- | --- |
 | 400 | `PROJECT_QUERY_INVALID` | No `name`, more than one, empty, longer than 200 characters, or containing control characters |
+| 401 | `SIGN_IN_REQUIRED` | Hosted identity missing or invalid, or an explicit Igor assertion that did not pass |
 | 400 | `PROJECT_REQUEST_INVALID` | A creation body that is not a valid `stex.platform.project-create.v1` |
 | 403 | `PROJECT_ACTOR_RESERVED` | Creation by the account `local` in hosted mode |
 | 404 | `PROJECT_NOT_FOUND` | Unknown, inaccessible or malformed id |
@@ -198,6 +210,7 @@ ignored and the caller is `local`, and a hosted relay (`x-stex-knowledge-hosted:
 | 422 | `PROJECT_STORE_FULL` | 2,000 projects, or a document over 2 MB |
 | 503 | `PROJECT_STORE_UNAVAILABLE` | The operating system refused a read or write; nothing changed |
 | 500 | `PROJECT_STORE_CORRUPT` | The store is unreadable, too large (2 MB), off-schema, repeats an id, gives a private project members, or lists its owner as a member. Nothing is served or rewritten |
+| 503 | `PROJECTS_MISCONFIGURED` | A hosted relay reached a Suite platform running without an actor secret |
 
 ### Versioning
 

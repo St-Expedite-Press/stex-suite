@@ -18,6 +18,15 @@ only to an engine that verifies it. Keep project access checks with the
 engine. The admitted account selects its own knowledge journal through
 the knowledge service.
 
+The opt-in project and conversation picker inherits Igor's session gate.
+Read Suite projects through Igor's scoped directory route and conversation
+summaries through Igor's existing list. Render owner text inertly, construct
+links from validated IDs, and keep Frige's book access with Frige. Starting
+with Igor sends an explicit project and book choice to Igor's owner route.
+Retry that choice with the same key and navigate only to the verified
+conversation route. The command center is the default Home pending picker
+acceptance.
+
 Preserve the approved Blakean splash and byte-identical artwork, responsive
 composition, masthead/motion behavior, Romantic Instrumentalism, typography
 and shared design tokens. Do not regenerate art, add account flows, or redesign
